@@ -1,6 +1,6 @@
 import { getCredential, putCredential } from "../creds";
 import { obj, type ConnectorPack, type Env } from "../registry";
-import { OpError, str } from "../util";
+import { OpError, randomToken, str } from "../util";
 
 const prefix = "indexnow:";
 const dbPrefix = "cred:" + prefix;
@@ -72,7 +72,7 @@ export async function submitIndexNow(env: Env, args: Record<string, unknown>) {
   const urlList = [...new Set(urls)];
   const key = await savedKey(env, site);
   const response = await fetch("https://api.indexnow.org/indexnow", {
-    method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, redirect: "error",
+    method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, redirect: "manual",
     body: JSON.stringify({ host: new URL(site).hostname, key, urlList }),
   });
   const status = response.status;
@@ -93,6 +93,23 @@ export const indexNowPack: ConnectorPack = {
     return { ok: items.length > 0, items, count: items.length, detail: `Sites verified at setup: ${items.length}` };
   },
   tools: [
+    {
+      name: "indexnow_prepare_site", namespace: "indexnow", setup: true, write: true,
+      description: "Prepare an IndexNow verification file. Publish it at the site's HTTPS root, then call indexnow.verify_site with the same key.",
+      inputSchema: obj({ site_url: siteField }, ["site_url"]),
+      async handler({ env }, args) {
+        const site = siteRoot(args.site_url);
+        if (await getCredential(env, prefix + site)) return { site_url: site, already_configured: true };
+        const key = randomToken("").replaceAll("_", "-");
+        return { site_url: site, key, file_name: key + ".txt", file_contents: key };
+      },
+    },
+    {
+      name: "indexnow_verify_site", namespace: "indexnow", setup: true, write: true,
+      description: "Verify a published IndexNow key file and enable URL submissions for the site.",
+      inputSchema: obj({ site_url: siteField, api_key: { type: "string", description: "Key already published in the root key file." } }, ["site_url", "api_key"]),
+      handler: ({ env }, args) => configureIndexNow(env, args),
+    },
     { name: "indexnow_check_site", namespace: "indexnow", description: "Check that the saved site's public key file still matches.",
       inputSchema: obj({ site_url: siteField }, ["site_url"]), write: false,
       handler: async ({env}, args) => {

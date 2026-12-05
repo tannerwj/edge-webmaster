@@ -64,7 +64,7 @@ export interface NextStep {
 
 export interface StatusBody {
   mode: string;
-  managed_oauth?: boolean;
+  agent_oauth?: boolean;
   bootstrap_open: boolean;
   summary: {
     connections_active: number;
@@ -80,6 +80,7 @@ export interface StatusBody {
 }
 
 export interface AgentToken {
+  expires_at?: number | null;
   id: string;
   name: string;
   scope: string;

@@ -46,9 +46,12 @@ for mode in code raw; do
     echo "PASS Chrome rendered the dashboard sign-in form"
   fi
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/probe.mjs"
+  BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/crawler-operations.mjs"
   if [[ "$mode" == raw ]]; then
     "$wrangler" d1 execute DB --local --env="" --command="INSERT INTO settings (key,value,updated_at) VALUES ('oauth_state:expired','expired',unixepoch()-901),('oauth_state','legacy',unixepoch())"
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/google-flows.mjs"
+    BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/agent-oauth.mjs"
+    BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/provisioning.mjs"
     if [[ -n "${CHROME_BIN:-}" ]]; then
       BASE="$base" SETUP_TOKEN=local-probe CHROME_BIN="$(command -v "$CHROME_BIN")" node "$root/tests/e2e/workspace.mjs"
     fi

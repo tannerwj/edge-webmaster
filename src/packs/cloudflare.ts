@@ -1,0 +1,197 @@
+import { crawlerRuleTools } from "./cloudflare-rules";
+import { getCredential } from "../creds";
+import { obj, type ConnectorPack, type Env, type ToolDef } from "../registry";
+import { isRecord, OpError, str } from "../util";
+
+const API = "https://api.cloudflare.com/client/v4";
+const DASHBOARD = "https://dash.cloudflare.com/";
+const SITE = { type: "string", description: "Canonical zone origin from cloudflare.list_zones, e.g. https://example.com/" };
+
+interface Zone {
+  id: string;
+  name: string;
+  status: string;
+}
+
+export async function cloudflareCall(env: Env, path: string, method = "GET", body?: unknown, allowMissing = false) {
+  const cred = await getCredential<{ api_key: string }>(env, "cloudflare");
+  if (!cred?.api_key) throw new OpError("Cloudflare is not connected. Save a zone-scoped API token in Connections.");
+  const res = await fetch(API + path, {
+    method,
+    headers: { authorization: `Bearer ${cred.api_key}`, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "manual",
+  }).catch(() => { throw new OpError("Could not reach Cloudflare. Try again."); });
+  if (res.status === 404 && allowMissing) return { result: null };
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok || !isRecord(data) || data.success === false || (Array.isArray(data.errors) && data.errors.length)) {
+    const errors = isRecord(data) && Array.isArray(data.errors) ? data.errors : [];
+    const codes = errors.map(e => isRecord(e) && typeof e.code === "number" ? e.code : null).filter(Boolean);
+    throw new OpError(`Cloudflare request failed (HTTP ${res.status}${codes.length ? `, codes ${codes.join(", ")}` : ""}). Check token permissions, zone plan and report range.`);
+  }
+  return data;
+}
+
+async function zones(env: Env, page = 1, name?: string) {
+  const params = new URLSearchParams({ page: String(page), per_page: "50" });
+  if (name) params.set("name", name);
+  const data = await cloudflareCall(env, "/zones?" + params);
+  if (!Array.isArray(data.result)) throw new OpError("Cloudflare did not return a zone list.");
+  const items = (data.result as Zone[]).map(z => ({
+    zone_id: z.id, site_url: `https://${z.name}/`, status: z.status,
+  }));
+  const info = data.result_info;
+  const more = isRecord(info) && typeof info.total_pages === "number" && info.total_pages > page;
+  return { zones: items, next_page: more ? page + 1 : null };
+}
+
+export async function cloudflareZoneId(env: Env, site: unknown) {
+  const url = URL.parse(str(site));
+  if (!url || url.href !== site || url.href !== `https://${url.hostname}/` || !url.hostname.includes(".")) {
+    throw new OpError("Use the exact HTTPS zone origin returned by cloudflare.list_zones.");
+  }
+  const result = await zones(env, 1, url.hostname);
+  const matches = result.zones.filter(z => z.site_url === site);
+  const id = matches[0]?.zone_id;
+  if (matches.length !== 1 || !id || !/^[a-f0-9]{32}$/i.test(id)) throw new OpError("The token must expose exactly one Cloudflare zone with this name.");
+  return id;
+}
+
+const values = (...options: string[]) => ({ type: "string", enum: options });
+const block = values("disabled", "block", "only_on_ad_pages");
+const toggle = { type: "boolean" };
+const controls = {
+  ai_bots_protection: block,
+  ai_search: block,
+  ai_training: values(...block.enum, "disallow"),
+  ai_user: block,
+  bot_preference_sync_enabled: toggle,
+  is_robots_txt_managed: toggle,
+  cf_robots_variant: values("off", "policy_only"),
+  crawler_protection: values("enabled", "disabled"),
+};
+
+function controlChanges(args: Record<string, unknown>) {
+  const updates: Record<string, unknown> = {};
+  for (const [key, schema] of Object.entries(controls)) {
+    if (!Object.hasOwn(args, key)) continue;
+    const value = args[key];
+    const valid = "enum" in schema ? schema.enum.includes(str(value)) : typeof value === "boolean";
+    if (!valid) throw new OpError(`Invalid value for ${key}.`);
+    updates[key] = value;
+  }
+  if (!Object.keys(updates).length) throw new OpError("Specify at least one AI crawl control to update.");
+  return updates;
+}
+
+function effectiveControls(data: unknown) {
+  if (!isRecord(data)) throw new OpError("Cloudflare did not return the Bot Management settings.");
+  return Object.fromEntries(Object.entries(data).filter(([key]) => Object.hasOwn(controls, key)));
+}
+
+const reports = {
+  activity: "datetimeHour userAgent clientRequestHTTPHost edgeResponseStatus",
+  paths: "clientRequestHTTPHost clientRequestPath edgeResponseStatus",
+  transfers: "userAgent clientRequestHTTPHost",
+  referrals: "datetimeHour clientRefererHost",
+};
+const text = { type: "string" };
+
+function reportOptions(args: Record<string, unknown>) {
+  const report = str(args.report) || "activity";
+  if (!Object.hasOwn(reports, report)) throw new OpError("Choose activity, paths, transfers or referrals.");
+  const days = args.days ?? 1;
+  if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30) throw new OpError("Days must be an integer from 1 to 30.");
+  const ids = args.detection_ids;
+  if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > 30 ||
+      ids.some(id => !Number.isInteger(id) || id <= 0 || id > 2147483647))) throw new OpError("Enter 1–30 positive bot detection IDs.");
+  const agent = str(args.user_agent) || "GPTBot";
+  if (!/^[a-z0-9 /.-]{1,80}$/i.test(agent)) throw new OpError("Enter a literal user-agent substring of up to 80 characters.");
+  return { report: report as keyof typeof reports, days, ids: ids as number[] | undefined, agent };
+}
+
+async function crawlReport(env: Env, args: Record<string, unknown>) {
+  const { report, days, ids, agent } = reportOptions(args);
+  const zone = await cloudflareZoneId(env, args.site_url);
+  const end = new Date();
+  const start = new Date(end.getTime() - days * 86400000);
+  const filter = report === "referrals"
+    ? 'OR: [{clientRefererHost: "chatgpt.com"}, {clientRefererHost_like: "%.chatgpt.com"}, {clientRefererHost: "perplexity.ai"}, {clientRefererHost_like: "%.perplexity.ai"}]'
+    : ids ? `botDetectionIds_hasany: [${ids.join(",")}]` : `userAgent_like: ${JSON.stringify("%" + agent + "%")}`;
+  const dimensions = ids && report !== "referrals" ? reports[report] + " botDetectionIds" : reports[report];
+  const order = report === "transfers" ? "sum_edgeResponseBytes_DESC" : "count_DESC";
+  const query = `{ viewer { zones(filter: {zoneTag: "${zone}"}) { httpRequestsAdaptiveGroups(
+    filter: {datetime_geq: "${start.toISOString()}", datetime_leq: "${end.toISOString()}", requestSource: "eyeball", ${filter}}
+    limit: 100, orderBy: [${order}]) {
+      count dimensions { ${dimensions} } sum { edgeResponseBytes }
+    } } } }`;
+  const data = await cloudflareCall(env, "/graphql", "POST", { query });
+  const viewer = isRecord(data.data) ? data.data.viewer : null;
+  const result = isRecord(viewer) && Array.isArray(viewer.zones) ? viewer.zones[0] : null;
+  if (!isRecord(result) || !Array.isArray(result.httpRequestsAdaptiveGroups)) throw new OpError("Cloudflare did not return analytics for this zone.");
+  return {
+    start: start.toISOString(), end: end.toISOString(), limit: 100,
+    attribution: report === "referrals" ? "ChatGPT and Perplexity referrers" : ids ? "Cloudflare detection IDs" : `Reported user-agent contains ${agent}`,
+    rows: result.httpRequestsAdaptiveGroups,
+  };
+}
+
+export const cloudflareZoneTool = (method: string, description: string, handler: ToolDef["handler"], fields = {}, write = false, required = ["site_url"]): ToolDef => ({
+  name: `cloudflare_${method}`, namespace: "cloudflare", description, write, destructive: write,
+  inputSchema: obj({ site_url: SITE, ...fields }, required), handler,
+});
+
+export const cloudflarePack: ConnectorPack = {
+  id: "cloudflare-ai-crawl",
+  name: "Cloudflare AI Crawl Control",
+  namespace: "cloudflare",
+  authType: "api-key",
+  blurb: "See AI crawler requests at Cloudflare’s edge and manage AI crawler policies and per-crawler blocks.",
+  provider: "Cloudflare",
+  connectionId: "cloudflare",
+  setupKind: "api-key",
+  authLabel: "Zone-scoped API token",
+  access: "Read + write actions",
+  examples: ["Find paths requested by AI crawlers", "See ChatGPT and Perplexity referrals on supported plans", "Manage Cloudflare robots.txt and AI bot policies"],
+  recommendation: "Works with sites proxied through Cloudflare.",
+  setupFields: [{ key: "api_key", label: "Cloudflare API token", type: "password" }],
+  credentialsPresent: async env => Boolean((await getCredential<{ api_key: string }>(env, "cloudflare"))?.api_key),
+  health: async env => {
+    const result = await zones(env);
+    const items = result.zones.map(z => z.site_url);
+    if (!items.length) return { ok: false, detail: "This token cannot see any Cloudflare zones." };
+    await cloudflareCall(env, `/zones/${await cloudflareZoneId(env, items[0])}/bot_management`);
+    const detail = result.next_page ? "Zone discovery and Bot Management read succeeded. More zones are available via MCP." :
+      "Zone discovery and Bot Management read succeeded.";
+    return { ok: true, detail, items };
+  },
+  tools: [
+    {
+      name: "cloudflare_list_zones", namespace: "cloudflare", write: false,
+      description: "List zones permitted by the saved API token. Use the exact site_url for reports and settings.",
+      inputSchema: obj({ page: { type: "integer", minimum: 1 } }),
+      handler: ({ env }, args) => {
+        const page = args.page ?? 1;
+        if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1) throw new OpError("Page must be a positive integer.");
+        return zones(env, page);
+      },
+    },
+    cloudflareZoneTool("get_ai_crawl_report", "Report AI crawler activity, paths, data transfer or ChatGPT and Perplexity referrals. Defaults to the last day and GPTBot. User-agent strings are self-reported; detection IDs and referrer analytics require eligible plans.",
+      ({ env }, args) => crawlReport(env, args), {
+        report: values(...Object.keys(reports)), days: { type: "integer", minimum: 1, maximum: 30 },
+        user_agent: text, detection_ids: { type: "array", items: { type: "integer" } },
+      }),
+    cloudflareZoneTool("get_ai_crawl_settings", "Read zone-wide AI crawler settings and where to manage individual crawlers.",
+      async ({ env }, args) => {
+        const data = await cloudflareCall(env, `/zones/${await cloudflareZoneId(env, args.site_url)}/bot_management`);
+        return { settings: effectiveControls(data.result), individual_crawlers: DASHBOARD };
+      }),
+    cloudflareZoneTool("update_ai_crawl_settings", "Update the specified zone-wide crawler controls. Read current settings first. Changes may affect search, training and assistant access for the whole zone.",
+      async ({ env }, args) => {
+        const changes = controlChanges(args);
+        const data = await cloudflareCall(env, `/zones/${await cloudflareZoneId(env, args.site_url)}/bot_management`, "PUT", changes);
+        return effectiveControls(data.result);
+      }, controls, true),
+    ...crawlerRuleTools(cloudflareZoneTool, cloudflareZoneId, cloudflareCall),
+  ],
+};

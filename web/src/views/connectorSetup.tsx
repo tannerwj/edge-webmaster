@@ -42,6 +42,7 @@ const PROJECT_STEP: Step = {
 
 const API_LINKS = [
   { label: "Search Console API", href: "https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" },
+  { label: "Site Verification API", href: "https://console.cloud.google.com/apis/library/siteverification.googleapis.com" },
   { label: "Analytics Data API", href: "https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com" },
   { label: "Analytics Admin API", href: "https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com" },
 ];
@@ -460,8 +461,8 @@ function FieldSteps({
   const steps: Step[] = [
     ...stepsBefore,
     {
-      title: c.id === "pagespeed-crux" ? "Paste the API key" : "Paste the API key here",
-      instruction: "Paste the key, then Save.",
+      title: c.id === "cloudflare-ai-crawl" ? "Save the API token" : "Save the API key",
+      instruction: "Paste the credential, then select Save.",
       content: fieldContent,
     },
     {
@@ -530,4 +531,15 @@ export function PageSpeedSetup({ c, refresh, onTest }: { c: Connector; refresh: 
       />
     </div>
   );
+}
+
+export function CloudflareSetup({ c, refresh, onTest }: { c: Connector; refresh: () => void; onTest: () => Promise<TestResult> }) {
+  return <FieldSteps c={c} refresh={refresh} onTest={onTest}
+    successHint="Success confirms zone discovery and Bot Management read access on the first zone."
+    stepsBefore={[{
+      title: "Create a Cloudflare API token",
+      instruction: "Start with Zone Read, Analytics Read and Bot Management Read. Under Zone Resources, include only the sites you want to connect. Use Bot Management Write in place of Read for zone-wide changes. Add Zone WAF Read or Write if agents should view or manage individual crawler blocks.",
+      links: [{ label: "Open Cloudflare API tokens", href: "https://dash.cloudflare.com/profile/api-tokens" }],
+    }]}
+  />;
 }

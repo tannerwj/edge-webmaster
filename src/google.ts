@@ -18,7 +18,9 @@ export interface GoogleServiceAccount {
 
 export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/webmasters",
+  "https://www.googleapis.com/auth/siteverification.verify_only",
   "https://www.googleapis.com/auth/analytics.readonly",
+  "https://www.googleapis.com/auth/analytics.edit",
 ];
 
 export type GoogleAuthSource = "oauth" | "service_account";

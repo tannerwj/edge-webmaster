@@ -21,52 +21,53 @@ function withHeaders(res: Response): Response {
   return out;
 }
 
-const NON_SPA_PATHS = new Set([
-  "/health",
-  "/auth/google/callback",
-  "/.well-known/oauth-protected-resource/mcp",
-  "/setup-agent.md",
-]);
-
 function isSpaPath(path: string): boolean {
   if (path.startsWith("/api/") || path.startsWith("/mcp")) return false;
-  if (NON_SPA_PATHS.has(path)) return false;
   return !/\.[A-Za-z0-9]+$/.test(path);
 }
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(req.url);
-    const path = url.pathname;
-    let res: Response;
-    if (path === "/favicon.ico" || path === "/apple-touch-icon.png" || path === "/about" || path.startsWith("/about/")) {
-      res = publicInfo(path, req.method);
-    } else if (path === "/mcp" || path === "/mcp/" || path === "/mcp/token") {
-      res = await handleMcp(req, env, ctx);
-    } else if (path === "/auth/google/callback") {
-      res = await handleGoogleCallback(req, env);
-    } else if (path.startsWith("/api/")) {
-      res = await handleApi(req, env, ctx, path);
-    } else if (path === "/health") {
-      res = new Response(JSON.stringify({ ok: true, name: "edge-webmaster", version: VERSION }), {
-        headers: { "content-type": "application/json" },
-      });
-    } else if (path === "/.well-known/oauth-protected-resource/mcp") {
-      res = new Response(
-        JSON.stringify({
-          resource: `${url.origin}/mcp`,
-          authorization_servers: env.ACCESS_MCP_AUD && env.ACCESS_TEAM_DOMAIN ? [url.origin] : [],
-          bearer_methods_supported: ["header"],
-        }),
-        { headers: { "content-type": "application/json" } },
-      );
-    } else if (path === "/setup-agent.md") {
-      res = await handleSetupAgentDoc(req, env);
-    } else if ((req.method === "GET" || req.method === "HEAD") && isSpaPath(path)) {
-      res = new Response(req.method === "HEAD" ? null : UI_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-    } else {
-      res = new Response("Not found", { status: 404 });
+    if (env.OAUTH_KV) {
+      const { routeAgentOAuth } = await import("./agent-oauth");
+      const oauth = routeAgentOAuth(req, env, ctx);
+      if (oauth) return oauth;
     }
-    return withHeaders(res);
+    return routeRequest(req, env, ctx);
   },
 };
+
+async function routeRequest(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  let res: Response;
+  if (path === "/favicon.ico" || path === "/apple-touch-icon.png" || path === "/about" || path.startsWith("/about/")) {
+    res = publicInfo(path, req.method);
+  } else if (path === "/mcp" || path === "/mcp/" || path === "/mcp/token") {
+    res = await handleMcp(req, env, ctx);
+  } else if (path === "/auth/google/callback") {
+    res = await handleGoogleCallback(req, env);
+  } else if (path.startsWith("/api/")) {
+    res = await handleApi(req, env, ctx, path);
+  } else if (path === "/health") {
+    res = new Response(JSON.stringify({ ok: true, name: "edge-webmaster", version: VERSION }), {
+      headers: { "content-type": "application/json" },
+    });
+  } else if (path === "/.well-known/oauth-protected-resource/mcp") {
+    res = new Response(
+      JSON.stringify({
+        resource: `${url.origin}/mcp`,
+        authorization_servers: env.ACCESS_MCP_AUD && env.ACCESS_TEAM_DOMAIN ? [url.origin] : [],
+        bearer_methods_supported: ["header"],
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  } else if (path === "/setup-agent.md") {
+    res = await handleSetupAgentDoc(req, env);
+  } else if ((req.method === "GET" || req.method === "HEAD") && isSpaPath(path)) {
+    res = new Response(req.method === "HEAD" ? null : UI_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  } else {
+    res = new Response("Not found", { status: 404 });
+  }
+  return withHeaders(res);
+}

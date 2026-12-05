@@ -1,6 +1,18 @@
+const zone = "a".repeat(32);
+const ruleset = "b".repeat(32);
+const ruleId = "c".repeat(32);
+const phase = "/rulesets/phases/http_request_firewall_custom/entrypoint";
+const unrelatedRule = { id: "d".repeat(32), ref: "existing_rule", action: "skip" };
+let crawlerRule;
+let policy = { ai_bots_protection: "disabled", ai_training: "disabled", is_robots_txt_managed: true };
+let feeds = [];
+let crawlRates = Array(24).fill(5);
+let searchBlocks = [];
+
 // Imported only into the disposable local Worker by local.sh.
 globalThis.fetch = async (input, init) => {
   const url = new URL(input);
+  if (init?.redirect === "error") throw new TypeError("Workers requires follow or manual redirects");
   if (url.href === "https://oauth2.googleapis.com/token") {
     const form = new URLSearchParams(init.body);
     const account = form.get("code") || form.get("refresh_token");
@@ -16,5 +28,118 @@ globalThis.fetch = async (input, init) => {
     const account = new Headers(init.headers).get("authorization").slice(7);
     return Response.json({ rows: [{ keys: [account + " search query"], clicks: 12, impressions: 60 }] });
   }
+  const method = init?.method ?? "GET";
+  const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+  if (url.href === "https://www.googleapis.com/siteVerification/v1/token" && method === "POST" &&
+      body.site?.identifier === "new.example.com" && body.verificationMethod === "DNS_TXT") {
+    return Response.json({ token: "google-site-verification=fixture" });
+  }
+  if (url.href === "https://www.googleapis.com/siteVerification/v1/webResource?verificationMethod=DNS_TXT" &&
+      method === "POST" && body.site?.type === "INET_DOMAIN" && body.site.identifier === "new.example.com") {
+    return Response.json({ id: "verified" });
+  }
+  if (url.hostname === "www.googleapis.com" && method === "PUT" &&
+      decodeURIComponent(url.pathname) === "/webmasters/v3/sites/sc-domain:new.example.com") {
+    return new Response(null, { status: 204 });
+  }
+  if (url.hostname === "api.cloudflare.com" && new Headers(init.headers).get("authorization") === "Bearer cloudflare-fixture") {
+    const base = "/client/v4/zones";
+    const zonePath = base + "/" + zone;
+    if (url.pathname === base) {
+      const matches = [null, "new.example.com"].includes(url.searchParams.get("name"));
+      return Response.json({ success: true, result: matches ? [{ id: zone, name: "new.example.com", status: "active" }] : [] });
+    }
+    if (url.pathname === zonePath + "/bot_management") {
+      if (method === "PUT" && Object.keys(body).join(",") === "ai_training") policy = { ...policy, ...body };
+      if (method === "GET" || method === "PUT") return Response.json({ success: true, result: policy });
+    }
+    if (url.pathname === zonePath + phase && method === "GET") {
+      return Response.json({ success: true, result: { id: ruleset, rules: [unrelatedRule, crawlerRule].filter(Boolean) } });
+    }
+    if (url.pathname === zonePath + "/rulesets/" + ruleset + "/rules" && method === "POST" &&
+        body.action === "block" && body.ref === "edge_webmaster_crawler_gptbot" && body.expression === 'http.user_agent contains "GPTBot"' && !crawlerRule) {
+      crawlerRule = { ...body, id: ruleId };
+      return Response.json({ success: true, result: { id: ruleset, rules: [unrelatedRule, crawlerRule] } });
+    }
+    if (url.pathname === zonePath + "/rulesets/" + ruleset + "/rules/" + ruleId && method === "DELETE" && crawlerRule) {
+      crawlerRule = undefined;
+      return Response.json({ success: true, result: { id: ruleset, rules: [unrelatedRule] } });
+    }
+    if (url.pathname === "/client/v4/graphql" && method === "POST" && body.query.includes('zoneTag: "' + zone + '"') &&
+        body.query.includes('userAgent_like: "%GPTBot%"')) {
+      return Response.json({ data: { viewer: { zones: [{ httpRequestsAdaptiveGroups: [
+        { count: 15, dimensions: { userAgent: "GPTBot", edgeResponseStatus: 200 }, sum: { edgeResponseBytes: 5000 } },
+      ] }] } }, errors: null });
+    }
+  }
+  if (url.hostname === "ssl.bing.com" && url.pathname.endsWith("/GetUserSites")) {
+    return new Response(null, { status: 301, headers: { location: "https://www.bing.com" + url.pathname } });
+  }
+  if (["ssl.bing.com", "www.bing.com"].includes(url.hostname) && url.searchParams.get("apikey") === "bing-fixture") {
+    const site = "https://new.example.com/";
+    const code = "258CAD36B9EEE22F1CFDEB4C239D26BB";
+    if (url.pathname.endsWith("/GetUserSites")) return Response.json({ d: [{ Url: site, AuthenticationCode: code }] });
+    if (method === "GET" && url.searchParams.get("siteUrl") === site) {
+      if (url.pathname.endsWith("/GetUrlSubmissionQuota")) return Response.json({ d: { DailyQuota: 10, MonthlyQuota: 50 } });
+      if (url.pathname.endsWith("/GetContentSubmissionQuota")) return Response.json({ d: { DailyQuota: 3 } });
+      if (url.pathname.endsWith("/GetCrawlSettings")) return Response.json({ d: { CrawlRate: crawlRates, AjaxEnabled: true } });
+      if (url.pathname.endsWith("/GetBlockedUrls")) return Response.json({ d: searchBlocks });
+      if (url.pathname.endsWith("/GetUrlLinks") && url.searchParams.get("link") === JSON.stringify(site + "article?lang=en") &&
+          url.searchParams.get("page") === "0") return Response.json({ d: { TotalPages: 1 } });
+      if (url.pathname.endsWith("/GetFeeds")) return Response.json({ d: feeds });
+      if (url.pathname.endsWith("/GetUrlInfo")) {
+        if (url.searchParams.get("url") === site + "article?lang=en") return Response.json({ d: { Url: site + "article?lang=en" } });
+        return Response.json({ Message: "Expected unquoted URL" }, { status: 400 });
+      }
+    }
+    if (method === "POST" && body.siteUrl === site) {
+      if (url.pathname.endsWith("/SaveCrawlSettings") && body.crawlSettings?.AjaxEnabled === true) {
+        crawlRates = body.crawlSettings.CrawlRate;
+        return Response.json({ d: null });
+      }
+      if (url.pathname.endsWith("/SubmitContent") && body.url === site + "article?lang=en" &&
+          body.dynamicServing === 0 && atob(body.httpMessage).startsWith("HTTP/1.1 200 OK\r\n") &&
+          atob(body.httpMessage).includes("Content-Length: 10\r\n\r\n")) return Response.json({ d: null });
+      if (url.pathname.endsWith("/FetchUrl") && body.url === site + "article?lang=en") return Response.json({ d: null });
+      if (url.pathname.endsWith("/AddBlockedUrl") && body.blockedUrl?.EntityType === 0 && body.blockedUrl?.RequestType === 1) {
+        searchBlocks = [body.blockedUrl];
+        return Response.json({ d: null });
+      }
+      if (url.pathname.endsWith("/RemoveBlockedUrl") && searchBlocks[0]?.Url === body.blockedUrl?.Url) {
+        searchBlocks = [];
+        return Response.json({ d: null });
+      }
+      if (url.pathname.endsWith("/RemoveSite")) return Response.json({ d: null });
+      if (url.pathname.endsWith("/SubmitUrlBatch") && body.urlList?.length === 1 && body.urlList[0] === site + "article?lang=en") return Response.json({ d: null });
+      if (url.pathname.endsWith("/RemoveFeed") && feeds.includes(body.feedUrl)) {
+        feeds = feeds.filter(feed => feed !== body.feedUrl);
+        return Response.json({ d: null });
+      }
+      if (url.pathname.endsWith("/AddSite")) return Response.json({ d: null });
+      if (url.pathname.endsWith("/VerifySite")) return Response.json({ d: true });
+      if (url.pathname.endsWith("/SubmitFeed") && body.feedUrl === site + "sitemap.xml") {
+        feeds = [body.feedUrl];
+        return Response.json({ d: null });
+      }
+    }
+  }
+  if (url.hostname === "analyticsadmin.googleapis.com") {
+    if (url.pathname === "/v1beta/properties" && method === "GET" && url.searchParams.get("filter") === "parent:accounts/12") {
+      return Response.json({ properties: [{ name: "properties/42", displayName: "Existing site", timeZone: "America/Denver", currencyCode: "USD" }] });
+    }
+    if (url.pathname === "/v1beta/properties" && method === "POST" && body.parent === "accounts/12" &&
+        body.displayName === "New site" && body.timeZone === "America/Denver" && body.currencyCode === "USD") {
+      return Response.json({ name: "properties/43", ...body });
+    }
+    if (url.pathname === "/v1beta/properties/43/dataStreams") {
+      if (method === "GET") return Response.json({ dataStreams: [] });
+      if (body.type === "WEB_DATA_STREAM" && body.webStreamData?.defaultUri === "https://new.example.com") {
+        return Response.json({ name: "properties/43/dataStreams/99", webStreamData: { measurementId: "G-FIXTURE" } });
+      }
+    }
+  }
+  const keyFile = /^\/([A-Za-z0-9-]{43})\.txt$/.exec(url.pathname);
+  if (url.origin === "https://new.example.com" && keyFile) return new Response(keyFile[1]);
+  if (url.hostname === "api.indexnow.org" && /^[A-Za-z0-9-]{43}$/.test(body.key) && body.host === "new.example.com") return new Response(null, { status: 202 });
   throw new Error("Unexpected outbound request in local probe");
 };

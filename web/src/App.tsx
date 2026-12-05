@@ -1,3 +1,4 @@
+import { Feedback } from "./views/Feedback";
 import { WorkspaceMark, NavIcon } from "./components/WorkspaceMark";
 import { Reports } from "./views/Reports";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -132,7 +133,8 @@ export function App() {
   else if (path === "/reports") view = <Reports connectors={status.connectors} />;
   else if (path === "/connections") view = <ConnectionsOverview status={status} />;
   else if (connectorMatch && connector) view = <ConnectorPage key={connector.id} connector={connector} all={status.connectors} refresh={loadStatus} />;
-  else if (path === "/tokens") view = <Tokens connectors={status.connectors} managedOAuth={Boolean(status.managed_oauth)} />;
+  else if (path === "/tokens") view = <Tokens connectors={status.connectors} agentOAuth={Boolean(status.agent_oauth)} />;
+  else if (path === "/feedback") view = <Feedback />;
   else if (path === "/activity") view = <Activity />;
   else view = <NotFound />;
 

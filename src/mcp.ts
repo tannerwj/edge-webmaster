@@ -1,3 +1,5 @@
+import { feedbackTool } from "./feedback";
+import { getPlaybook, playbookCatalog, playbookTool } from "./playbooks";
 import { packStatuses, searchTools, type Env, type ToolDef } from "./registry";
 import { PACKS } from "./packs";
 import { liveToolsFor } from "./runtime";
@@ -14,7 +16,7 @@ const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: 
 const INSTRUCTIONS =
   "Webmaster tools for the sites connected to this self-hosted Edge Webmaster deployment. " +
   "Prefer the execute tool: one JS snippet against the typed connector proxies, chaining calls and filtering in code — only the return value comes back. " +
-  "Use search_tools to discover what is connected, and individual tools for single calls in raw mode.";
+  "Use search_tools to discover what is connected, get_playbook for reusable workflows, and individual tools for single calls in raw mode.";
 
 type RpcId = string | number | null;
 interface RpcBody {
@@ -53,7 +55,7 @@ function executeToolDef(tools: ToolDef[]): Record<string, unknown> {
       properties: { code: { type: "string", description: "JS statements using the listed connector namespaces and console." } },
       required: ["code"],
     },
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: !tools.some(tool => tool.write), destructiveHint: tools.some(tool => tool.destructive) },
   };
 }
 
@@ -62,18 +64,9 @@ function rawToolDef(tool: ToolDef): Record<string, unknown> {
     name: tool.name,
     description: tool.description,
     inputSchema: tool.inputSchema,
-    annotations: { readOnlyHint: !tool.write, destructiveHint: false },
+    annotations: { readOnlyHint: !tool.write, destructiveHint: Boolean(tool.destructive) },
   };
 }
-
-const PERFORMANCE_REVIEW_PROMPT = {
-  name: "performance_review",
-  description: "Review one site's search performance: period totals with deltas, top queries and pages, sitemap health.",
-  arguments: [
-    { name: "site_url", description: "Search Console property, e.g. sc-domain:example.com", required: true },
-    { name: "days", description: "Period length in days (default 28)", required: false },
-  ],
-};
 
 async function readBody(req: Request): Promise<RpcBody | Response> {
   let parsed: unknown;
@@ -112,10 +105,8 @@ function isCodeMode(env: Env): boolean {
 async function toolsList(env: Env, auth: AgentToken): Promise<Record<string, unknown>> {
   const tools = await liveToolsFor(env, auth.grants);
   const visible = tools.filter((t) => !t.write || auth.scope === "write");
-  if (isCodeMode(env)) {
-    return { tools: [SEARCH_TOOL, executeToolDef(visible)] };
-  }
-  return { tools: [SEARCH_TOOL, executeToolDef(visible), ...visible.map(rawToolDef)] };
+  const standard = [SEARCH_TOOL, executeToolDef(visible), rawToolDef(feedbackTool), rawToolDef(playbookTool)];
+  return { tools: isCodeMode(env) ? standard : [...standard, ...visible.map(rawToolDef)] };
 }
 
 async function callTool(
@@ -130,13 +121,13 @@ async function callTool(
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
   if (name === "search_tools") {
     const tools = await liveToolsFor(env, auth.grants);
-    const found = searchTools(tools.filter((tool) => !tool.write || auth.scope === "write"), str(args.query));
+    const found = searchTools([...tools.filter((tool) => !tool.write || auth.scope === "write"), feedbackTool, playbookTool], str(args.query));
     return ok({
       content: [
         {
           type: "text",
           text: JSON.stringify(
-            found.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, write: t.write })),
+            found.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, write: t.write, destructive: Boolean(t.destructive) })),
             null,
             2,
           ),
@@ -145,10 +136,10 @@ async function callTool(
     });
   }
   if (name === "execute") {
-    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, scope: auth.scope }));
+    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, scope: auth.scope, grants: auth.grants }));
   }
   const tools = await liveToolsFor(env, auth.grants);
-  const tool = tools.find((t) => t.name === name);
+  const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
   if (!tool) {
     const statuses = await packStatuses(env, PACKS);
     const known = statuses.flatMap((s) => s.pack.tools);
@@ -160,9 +151,9 @@ async function callTool(
     }
     return rpcError(id, -32602, `Unknown tool: ${name}`);
   }
-  if (tool.write && auth.scope !== "write") {
+  if (tool.write && tool !== feedbackTool && auth.scope !== "write") {
     return json(
-      { jsonrpc: "2.0", id, error: { code: -32001, message: `${name} needs a write-scope token; this token is read-only.` } },
+      { jsonrpc: "2.0", id, error: { code: -32001, message: `${name} requires write access. This connection is read-only.` } },
       403,
       { "WWW-Authenticate": 'Bearer error="insufficient_scope"' },
     );
@@ -182,7 +173,10 @@ async function callTool(
   }
 }
 
-function simpleResult(body: RpcBody): unknown {
+function simpleResult(body: RpcBody, scope: AgentToken["scope"]): unknown {
+  const instructions = INSTRUCTIONS + (scope === "write"
+    ? " This connection has read and write access to its permitted tools. Use search_tools to discover available write operations."
+    : " This connection has read-only access to its permitted webmaster tools.");
   switch (body.method) {
     case "initialize": {
       const asked = typeof body.params.protocolVersion === "string" ? body.params.protocolVersion : "";
@@ -190,7 +184,7 @@ function simpleResult(body: RpcBody): unknown {
         protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0],
         capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        instructions,
       };
     }
     case "server/discover":
@@ -198,28 +192,12 @@ function simpleResult(body: RpcBody): unknown {
         supportedVersions: [MODERN_VERSION, ...LEGACY_VERSIONS],
         capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        instructions,
       };
     case "ping":
       return {};
     case "prompts/list":
-      return { prompts: [PERFORMANCE_REVIEW_PROMPT] };
-    case "prompts/get": {
-      const site = str(body.params.arguments && isRecord(body.params.arguments) ? body.params.arguments.site_url : "");
-      const days = str(body.params.arguments && isRecord(body.params.arguments) ? body.params.arguments.days : "") || "28";
-      return {
-        description: PERFORMANCE_REVIEW_PROMPT.description,
-        messages: [
-          {
-            role: "user",
-            content: {
-              type: "text",
-              text: `Run a performance review for ${site || "the site"} over the last ${days} days: call gsc_performance_review (or the gsc.performance_review proxy in execute), then summarize what changed versus the previous period, the top queries and pages, and any sitemap problems. Flag queries ranking 4-15 with high impressions as low-hanging fruit.`,
-            },
-          },
-        ],
-      };
-    }
+      return { prompts: playbookCatalog() };
     default:
       return undefined;
   }
@@ -238,11 +216,11 @@ async function authenticate(req: Request, env: Env, ctx: ExecutionContext): Prom
   return email ? { id: "access:" + email, name: email, scope: "read" } : null;
 }
 
-export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext, approved?: AgentToken): Promise<Response> {
   if (req.method !== "POST") {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Use POST." } }, 405, { allow: "POST" });
   }
-  const auth = await authenticate(req, env, ctx);
+  const auth = approved ?? await authenticate(req, env, ctx);
   if (!auth) {
     return json(
       {
@@ -262,7 +240,20 @@ export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext): 
   const id = body.id ?? null;
   if (body.method === "tools/call") return callTool(env, ctx, auth, id, body.params);
   if (body.method === "tools/list") return json({ jsonrpc: "2.0", id, result: await toolsList(env, auth) });
-  const result = simpleResult(body);
+  if (body.method === "prompts/get") {
+    try {
+      const args = isRecord(body.params.arguments) ? body.params.arguments : {};
+      const playbook = getPlaybook(str(body.params.name), args);
+      return json({ jsonrpc: "2.0", id, result: {
+        description: playbook.description,
+        messages: [{ role: "user", content: { type: "text", text: playbook.instructions } }],
+      } });
+    } catch (error) {
+      if (!(error instanceof OpError)) throw error;
+      return rpcError(id, -32602, error.message);
+    }
+  }
+  const result = simpleResult(body, auth.scope);
   if (result !== undefined) return json({ jsonrpc: "2.0", id, result });
   return rpcError(id, -32601, `Method not found: ${body.method}`);
 }

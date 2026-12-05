@@ -123,6 +123,50 @@ async function inspectUrl(ctx: ToolCtx, site: string, url: string) {
   });
 }
 
+const VERIFICATION = "https://www.googleapis.com/siteVerification/v1";
+function verificationSite(value: unknown) {
+  const site = str(value);
+  const domain = /^sc-domain:((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})$/i.exec(site)?.[1];
+  if (domain) return { type: "INET_DOMAIN", identifier: domain.toLowerCase() };
+  const url = URL.parse(site);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash || url.search) {
+    throw new OpError("Use a Search Console domain or URL-prefix property.");
+  }
+  return { type: "SITE", identifier: url.href };
+}
+
+function ownershipTool(action: "proof" | "verify"): ConnectorPack["tools"][number] {
+  return {
+    name: `gsc_${action === "proof" ? "get_verification_proof" : "verify_site"}`,
+    namespace: "gsc",
+    description: action === "proof" ? "Get the DNS TXT record or public file needed to prove Search Console ownership." : "Ask Google to check the published ownership proof and add the property to Search Console.",
+    inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
+    write: true,
+    async handler({ env }, args) {
+      const site = verificationSite(args.site_url);
+      const domain = site.type === "INET_DOMAIN";
+      const verificationMethod = domain ? "DNS_TXT" : "FILE";
+      if (action === "proof") {
+        const result = await googleFetch(env, VERIFICATION + "/token", {
+          method: "POST", body: JSON.stringify({ site, verificationMethod }),
+        });
+        const token = str(result.token);
+        if (!token || (!domain && !/^google[a-z0-9]+\.html$/i.test(token))) {
+          throw new OpError("Google did not return a usable verification proof.");
+        }
+        return domain ? { type: "TXT", name: site.identifier, value: token }
+          : { url: new URL(token, site.identifier).href, file_name: token, contents: `google-site-verification: ${token}` };
+      }
+      await googleFetch(env, VERIFICATION + "/webResource?verificationMethod=" + verificationMethod, {
+        method: "POST", body: JSON.stringify({ site }),
+      });
+      const property = domain ? "sc-domain:" + site.identifier : site.identifier;
+      await googleFetch(env, `${API}/sites/${encodeURIComponent(property)}`, { method: "PUT" });
+      return { site_url: property, verified: true };
+    },
+  };
+}
+
 export const gscPack: ConnectorPack = {
   id: "google-search-console",
   name: "Google Search Console",
@@ -152,6 +196,18 @@ export const gscPack: ConnectorPack = {
     return { ok: true, detail: `${entries.length} properties visible`, count: entries.length, items };
   },
   tools: [
+    ownershipTool("proof"),
+    ownershipTool("verify"),
+    {
+      name: "gsc_add_site", namespace: "gsc", description: "Add a property to Search Console. Use the verification tools to prove ownership.",
+      inputSchema: obj({ site_url: SITE_URL }, ["site_url"]), write: true,
+      async handler({ env }, args) {
+        verificationSite(args.site_url);
+        const site = str(args.site_url);
+        await googleFetch(env, `${API}/sites/${encodeURIComponent(site)}`, { method: "PUT" });
+        return { site_url: site, added: true };
+      },
+    },
     {
       name: "gsc_list_sites",
       namespace: "gsc",
@@ -217,7 +273,7 @@ export const gscPack: ConnectorPack = {
     {
       name: "gsc_submit_sitemap",
       namespace: "gsc",
-      description: "Submit a sitemap URL to Google for a property. Requires a write-scope agent token.",
+      description: "Submit a sitemap URL to Google for a property.",
       inputSchema: obj(
         { site_url: SITE_URL, sitemap_url: { type: "string" } },
         ["site_url", "sitemap_url"],

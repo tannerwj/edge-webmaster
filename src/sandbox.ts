@@ -1,3 +1,4 @@
+import type { Grants } from "./grants";
 import { PACKS } from "./packs";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { toolForProxy } from "./registry";
@@ -9,6 +10,7 @@ import { isRecord, OpError } from "./util";
 interface SandboxProps {
   tokenId: string;
   scope: "read" | "write";
+  grants?: Grants | null;
 }
 
 export const EXECUTE_WALL_SECONDS = 90;
@@ -22,7 +24,9 @@ export class WebmasterCodeSandbox extends WorkerEntrypoint<Env> {
     // Props are issued by the parent Worker for this authenticated execute request.
     const active = props.tokenId.startsWith("access:")
       ? { id: props.tokenId, scope: "read" as const, grants: null }
-      : await tokenStillActive(this.env, props.tokenId);
+      : props.tokenId.startsWith("oauth:")
+        ? { id: props.tokenId, scope: props.scope, grants: props.grants }
+        : await tokenStillActive(this.env, props.tokenId);
     if (!active) throw new Error("credential rejected");
     const tools = await liveToolsFor(this.env, active.grants);
     const tool = toolForProxy(tools, namespace, method);
@@ -32,7 +36,7 @@ export class WebmasterCodeSandbox extends WorkerEntrypoint<Env> {
       );
     }
     if (tool.write && active.scope !== "write") {
-      throw new Error(`${tool.name} needs a write-scope token; this token is read-only.`);
+      throw new Error(`${tool.name} requires write access. This connection is read-only.`);
     }
     try {
       return await tool.handler({ env: this.env, tokenId: active.id, scope: active.scope }, args ?? {});
@@ -137,7 +141,7 @@ export async function runExecute(
   env: Env,
   ctx: WaitCtx,
   code: string,
-  auth: { tokenId: string; scope: "read" | "write" },
+  auth: SandboxProps,
 ): Promise<{ content: { type: string; text: string }[]; isError?: boolean }> {
   const started = Date.now();
   const fail = (text: string) => {
@@ -151,7 +155,7 @@ export async function runExecute(
   if (typeof sandboxExport !== "function") return fail("Error: sandbox entrypoint unavailable.");
   let worker: WorkerStub;
   try {
-    const props: SandboxProps = { tokenId: auth.tokenId, scope: auth.scope };
+    const props = auth;
     const bridge: unknown = Reflect.apply(sandboxExport, undefined, [{ props }]);
     worker = env.LOADER.load({
       compatibilityDate: "2026-10-06",

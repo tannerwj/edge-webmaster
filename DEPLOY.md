@@ -9,41 +9,39 @@
 
 For manual installation, run `npm ci`, create a D1 database with `npx wrangler d1 create edge-webmaster`, and copy its ID into the top-level `DB` binding in your clone. Run `npm run build`, `npx wrangler deploy --dry-run`, then `npm run deploy`. Supply the two secrets with `npx wrangler secret put NAME`. The dashboard requires authentication even during first setup.
 
+## Enable agent sign-in
+
+Use browser OAuth when a person can approve the connection and the client can keep and refresh its grant. This works for a desktop assistant or a hosted bot acting on your behalf. Use a dedicated scoped bearer token for unattended jobs that must run independently of your sign-in or for clients that only accept an Authorization header. Give each automation its own credential and restrict it to the connectors, properties, and actions it needs.
+
+New installs use the `OAUTH_KV` binding to store OAuth clients and grants. For an existing Worker, create a dedicated KV namespace and attach it under Worker settings → Bindings as `OAUTH_KV`. Add the same binding with its namespace ID to the Wrangler environment you deploy, and set `PUBLIC_URL` to the canonical dashboard origin. Keep the namespace stable across releases. Apply D1 migrations before deploying the update.
+
+If Cloudflare Access covers your dashboard hostname, configure these protocol paths to reach the Worker directly. Edge Webmaster authenticates each MCP request. Disable Cloudflare-managed OAuth on the old `/mcp` application when moving to this setup.
+
+- `/mcp` for new clients. Existing Edge Webmaster OAuth clients on `/mcp/connect` and token clients on `/mcp/token` can keep using those paths.
+- `/agent-oauth/token` and `/agent-oauth/register`
+- `/.well-known/oauth-authorization-server`
+- `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, and `/.well-known/oauth-protected-resource/mcp/connect`
+
+Keep `/agent-oauth/authorize` and `/api/agent-connections` behind your dashboard administrator policy. Set `ACCESS_TEAM_DOMAIN` and `ACCESS_ADMIN_AUD` to that policy's team origin and application audience. If you previously used Cloudflare-managed OAuth, reconnect those clients to `/mcp` to get a grant issued by Edge Webmaster. Existing grants issued by Edge Webmaster continue to work at the URL where they were approved.
+
+Test a signed-out `/mcp` request for a Worker OAuth challenge, then approve a read-only grant and run a report. For rollback, restore the previous Worker and Access policy configuration. Keep the KV namespace to preserve Edge Webmaster grants.
+
 ## Give an agent access
 
-**Scoped token.** In **Agent access → Agent tokens**, choose a name and read or write access. For a personal assistant, leave **All connectors and properties** selected. For a project, choose the connectors and optionally enter exact property identifiers from that provider. Use the full Search Console property (including `sc-domain:` or the URL prefix), the verified Bing URL, or a numeric GA4 property ID. PageSpeed tests public URLs and supports connector-level selection. Property-limited tokens see their assigned identifiers in tool descriptions. Account-wide discovery operations are hidden for those connectors. Copy the token once and configure the client with the endpoint and header shown.
+For browser OAuth, copy the URL from **Agent access** into your agent and choose **Read only** or **Read and write** on the consent screen. You can revoke that connection in **Your connected agents**.
 
-### Browser sign-in with managed OAuth
+For an unattended client, open **Automation tokens**, choose the lifetime and permissions, and limit the connectors or sites the client needs. Tokens default to 90 days, with lifetimes from 1 to 365 days. Existing tokens keep their original expiration. Copy the new token once and use it with the same `/mcp` URL. Clients that ask for HTTP headers use `Authorization` and the value from **Copy header value**. Use exact property IDs, such as a full Search Console property, a verified Bing URL, or a numeric GA4 property ID.
 
-The deploy button installs the Worker and database in your account. Open **Agent access → Cloudflare Access → Configure Access for this installation** for the interactive checklist. Set up Access once for each hostname. You need a Cloudflare Zero Trust team, an allowed login method and a domain you control in the account.
+## Onboard a website from an agent
 
-1. **Attach your hostname.** In Workers & Pages → your Worker → Settings → Domains & Routes, add a Custom Domain, such as `webmaster.example.com`. Open the dashboard there. Use that origin for provider OAuth callbacks too.
-2. **Protect the dashboard.** In Zero Trust → Access controls → Applications → Add an application → Self-hosted, add the entire hostname. Select your identity provider and an **Allow** policy limited to administrator emails or a trusted admin group. Save its Application Audience (AUD) Tag.
-3. **Protect the agent endpoint.** Add a second self-hosted app on the same hostname with path `/mcp`. Use an **Allow** policy for your trusted report readers. These identities can read all connected properties. In **Advanced settings**, enable **Managed OAuth** and **Dynamic Client Registration**. Desktop clients using ephemeral local callbacks need the localhost and loopback options. For a hosted client, enter its documented redirect URI under Allowed redirect URIs. Save and copy the agent app’s own AUD. [Cloudflare managed OAuth settings](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
-4. **Bind the Worker to your Access apps.** Under Worker Settings → Variables and Secrets add these text variables and deploy. Later deploys preserve dashboard-managed variables.
+Use a **Read and write** agent connection, a connected Bing Webmaster API key, and a Google connection authorized for Search Console verification and Analytics editing. For an existing Google connection, enable Site Verification API and reconnect Google to grant the new scopes. Choose an existing GA4 account where that Google identity can create properties.
 
-   | Variable | Value from your account |
-   | --- | --- |
-   | `PUBLIC_URL` | HTTPS origin of your custom hostname |
-   | `ACCESS_TEAM_DOMAIN` | HTTPS origin of your Zero Trust team, such as `https://your-team.cloudflareaccess.com` |
-   | `ACCESS_ADMIN_AUD` | Dashboard application's AUD |
-   | `ACCESS_MCP_AUD` | Agent application's AUD (must differ from the dashboard AUD) |
+1. **Search Console.** Ask the agent to use `gsc.get_verification_proof` for an exact property such as `sc-domain:example.com`. Publish the returned DNS TXT record, or publish the returned HTML file for a URL-prefix property. Then use `gsc.verify_site` to check ownership and add the property. Submit the site's published sitemap with `gsc.submit_sitemap`.
+2. **Bing.** Use `bing.add_site` for the HTTPS site URL and publish the returned ownership meta tag. Run `bing.verify_site` after the tag goes live, then use `bing.submit_sitemap`.
+3. **GA4.** Choose the account, property name, time zone and currency. Use `ga4.create_property` and `ga4.create_web_stream`, install the Google tag with the returned measurement ID using the site's existing consent configuration, then check Realtime after a test visit. Check for an existing property and stream before retrying an uncertain create.
+4. **IndexNow.** Use `indexnow.prepare_site` to generate the key file and publish it at the HTTPS root. Use `indexnow.verify_site` with that key. After verification, use `indexnow.submit_urls` when URLs change.
 
-5. **Check and connect.** Reload **Agent access** on the custom domain. **Check Access discovery** sends a signed-out MCP request and follows the challenge to its public resource metadata. Add the displayed `https://<your-host>/mcp` to an OAuth-capable remote HTTP MCP client. Sign in and approve it. In code mode the agent sees `search_tools` and `execute`.
-6. **Run a real report.** In **Site reports**, choose **Mobile page speed**, enter your public homepage and click **Run report**. If Google’s anonymous quota is exhausted, connect a PageSpeed API key. Click **Copy task for agent**, paste it into the connected agent, and confirm it returns a mobile score for the same URL. Separate Lighthouse runs can give slightly different scores.
-7. **Limit other entry points.** Once the custom hostname works, disable other Worker hostnames if every request should pass through Access. Reflect that choice in your clone’s Wrangler configuration (`workers_dev: false` and `preview_urls: false`) and retain your custom domain route on redeploy. For Google branding pages see **Connect Google** below.
-
-**Scoped bearer clients on the same hostname.** Create a separate self-hosted Access app for the more specific path `/mcp/token` and give just that app a Bypass policy for Everyone. The Worker authenticates issued tokens on that route. Set the client URL to `https://<your-host>/mcp/token` with its bearer header. Keep the hostname-wide dashboard app and the `/mcp` OAuth app on their restricted Allow policies.
-
-| Symptom | What to check |
-| --- | --- |
-| Discovery redirects to browser login or reports no Access challenge | Confirm the agent app matches the custom hostname and `/mcp`, has an Allow policy and has Managed OAuth enabled. |
-| Google works in the dashboard but the agent gets `invalid_target` | Check Managed OAuth on the **agent** Access app and the exact MCP resource URL. |
-| Client registration or redirect rejected | Enable dynamic registration and allow the callback used by that client. |
-| Origin rejects the request after successful sign-in | Check the HTTPS team origin, distinct AUD values and allowed identity. |
-| Scoped token client opens a login page | Check the separate path-specific app and the client’s `/mcp/token` URL. |
-
-**Rollback.** To stop browser-based agent access, disable Managed OAuth on the agent app and remove `ACCESS_MCP_AUD` from the Worker. Keep the restricted Access policy in place. Remove the token-path exception if you also want to stop external bearer clients. Use the dashboard’s setup token if you need to correct Worker audience variables after signing in through Access.
+The provider calls run through Edge Webmaster. To complete all four steps autonomously, give the agent an authorized way to edit the target DNS zone and publish the target site. For a site on Cloudflare, the agent can use its separate Cloudflare DNS connection and the site's normal deployment workflow. Grant those permissions for the intended site. Check the published proof or tag before requesting verification, and wait for DNS propagation if needed.
 
 ## Connect IndexNow
 
@@ -68,7 +66,7 @@ grants. Follow the wizard's seven steps:
 
 1. Create a Google Cloud project.
 2. Enable the APIs: Google Search Console API, Google Analytics Data API,
-   Google Analytics Admin API.
+   Google Analytics Admin API, and Site Verification API.
 3. Set up the OAuth consent screen at
    <https://console.cloud.google.com/auth/audience>. If this is the
    project's first time, start at
@@ -110,8 +108,38 @@ in your Google Cloud project, download its JSON key, paste it into the
 wizard, and add the service account email as a user on each Search Console
 property and GA4 property it should read.
 
+## Cloudflare AI Crawl Control
+
+In **Connections → Cloudflare AI Crawl Control**, create and save a Cloudflare API token. Select **Zone Read**, **Analytics Read**, and **Bot Management Read**. Under **Zone Resources**, choose only the zones you want to expose. For zone-wide policy changes, use **Bot Management Write**. For per-crawler blocks, add **Zone WAF Read** to see the rules or **Zone WAF Write** to manage them. **Test connection** checks zone discovery and Bot Management access on the first zone. Run a report in **Site reports** to check analytics access for each zone. [Create a Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)
+
+- **Discovery and analytics.** Find canonical zone origins with `cloudflare.list_zones`. Use `cloudflare.get_ai_crawl_report` for requests, paths, bandwidth, or ChatGPT and Perplexity referrals. Reports return up to 100 grouped rows. Referrers require a paid plan, detection IDs require Bot Management, and the zone plan controls available history. User-agent strings alone can be spoofed. [GraphQL Analytics reference](https://developers.cloudflare.com/ai-crawl-control/reference/graphql-api/)
+- **Zone-wide controls.** Read current values with `cloudflare.get_ai_crawl_settings`, then pass only the fields you intend to change to `cloudflare.update_ai_crawl_settings`. Supported controls include the AI bot block mode, search/training/assistant preferences, managed robots.txt and policy sync, and AI Labyrinth. Save the previous values so you can restore them through the same operation. [Bot Management API](https://developers.cloudflare.com/api/resources/bot_management/)
+- **Individual crawlers.** Use `cloudflare.list_crawler_blocks` for supported crawlers and existing Edge Webmaster blocks. `cloudflare.set_crawler_block` adds a custom WAF rule for the selected crawler's reported user agent. Roll back by setting `blocked: false`. Each block uses one custom rule slot and is applied in your zone's existing ruleset order. Cloudflare dashboard rules and zone-wide policies can still block the same requests. [WAF rule setup](https://developers.cloudflare.com/waf/custom-rules/create-api/)
+- **Agent access.** OAuth **Read and write** permits writes to connected tools when the upstream credential also permits them. Use an automation token with Cloudflare selected and exact HTTPS zone origins, including the trailing slash, to allow only specific zones. Use the saved Cloudflare credential's resource restrictions to cap access for all agents.
+
+Cloudflare Pay Per Crawl billing and the managed canonical redirects for AI training are available in the Cloudflare dashboard. [AI Crawl Control releases](https://developers.cloudflare.com/changelog/product/ai-crawl-control/)
+
+## Bing indexing and sitemaps
+
+Use `bing.get_url_info` to check a page's index details and `bing.get_url_submission_quota` before submitting URLs with `bing.submit_urls`. Supply the verified Bing property and page URLs in that property. Submissions request indexing and consume Bing's quota. To investigate a fetch, use `bing.request_fetch` and then `bing.get_fetch_details`. Use `bing.get_content_submission_quota` and `bing.submit_content` to send published HTML directly. Use `bing.get_crawl_settings` to save the previous 24 hourly rates before changing them with `bing.update_crawl_schedule`. Temporary search result blocks can be listed, added and removed. Sitemap operations include listing, processing details, submitting, and removal. Before removing a sitemap, save its exact URL so you can submit it again if needed. Before removing a site, retain its ownership proof so it can be registered and verified again. [Bing Webmaster API](https://learn.microsoft.com/en-us/bingwebmaster/)
+
+Use `bing.find_ai_performance` for the dashboard location. The AI Performance report is available in Bing Webmaster Tools, where you can select the site and inspect its citations, cited pages and grounding queries. [Bing AI Performance](https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/)
+
 ## Updates and rollback
 
 The top-level configuration belongs to new installations. The named `staging` and `production` environments retain the maintainer deployment bindings. For those environments, apply migrations with `npx wrangler d1 migrations apply DB --env staging --remote` (or `--env production`) before deploying with the corresponding npm script. Configure Access variables on the right environment before upgrading. Existing tokens keep their original access.
 
 Keep a working setup token and the previous Worker version ID before changing Access. Verify login, a read-only MCP call, and tool discovery on staging. If a release fails, roll the Worker back in Deployments, restore the prior Access policies and keep the encryption secret. The grants migration adds a nullable column and is compatible with the previous Worker. Revoke restricted tokens before rolling back to a version that does not enforce grants.
+
+### Verify a live release
+
+Sign in to the deployed site in Chrome. Run a report with a known property and check **Agent access**. If the deployment uses Cloudflare Access, run the repeatable MCP probe with your authenticated session and site identifiers.
+
+```sh
+cloudflared access login https://webmaster.example.com >/dev/null
+EW_ACCESS="$(cloudflared access token --app https://webmaster.example.com)" \
+  BASE=https://webmaster.example.com SITE=https://example.com/ ZONE=https://example.com/ \
+  node tests/e2e/production.mjs
+```
+
+The probe creates and revokes its own OAuth grants. It checks read/write tool discovery, a rejected write using read-only access, token refresh, and live reports from Google, Bing, and a connected Cloudflare zone. The default probe performs no provider writes. Only enable `EW_REPEAT_BING_HOME=yes` for an authorized public homepage and `EW_REPEAT_CRAWL_POLICY=yes` for an authorized zone whose existing settings you can read back. The repeat submission uses one Bing URL-submission slot. On a free Cloudflare zone, AI referral reporting requires a paid plan.

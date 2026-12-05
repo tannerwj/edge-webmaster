@@ -3,6 +3,7 @@ import { isRecord } from "./util";
 
 export interface Env extends CredEnv {
   LOADER?: WorkerLoader;
+  OAUTH_KV?: KVNamespace;
   MCP_MODE?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_ADMIN_AUD?: string;
@@ -22,7 +23,9 @@ export interface ToolDef {
   description: string;
   inputSchema: Record<string, unknown>;
   requiresCredential?: boolean;
+  setup?: boolean;
   write: boolean;
+  destructive?: boolean;
   handler: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -58,7 +61,7 @@ export interface ConnectorPack {
   authType: "oauth" | "api-key" | "optional-key";
   blurb: string;
   provider: string;
-  connectionId: "google" | "bing" | "pagespeed" | "indexnow";
+  connectionId: "google" | "bing" | "pagespeed" | "indexnow" | "cloudflare";
   setupKind: "oauth-or-service-account" | "api-key" | "no-setup-optional-key";
   authLabel: string;
   access: PackAccess;
@@ -156,7 +159,7 @@ export async function packStatuses(
 }
 
 export function liveTools(statuses: PackStatus[]): ToolDef[] {
-  return statuses.filter((s) => s.advertise).flatMap((s) => s.pack.tools.filter((t) => !t.requiresCredential || s.credentialsPresent));
+  return statuses.flatMap(s => s.pack.tools.filter(t => t.setup || (s.advertise && (!t.requiresCredential || s.credentialsPresent))));
 }
 
 export function searchTools(tools: ToolDef[], query: string, limit = 20): ToolDef[] {
@@ -207,7 +210,7 @@ export function toolDeclarations(tools: ToolDef[]): string {
     const method = tool.name.slice(tool.namespace.length + 1);
     const list = byNs.get(tool.namespace) ?? [];
     list.push(
-      `/** ${tool.description}${tool.write ? " (write)" : " (read-only)"} */\n${method}(args: ${schemaToTs(tool.inputSchema)}): Promise<any>;`,
+      `/** ${tool.description}${tool.destructive ? " (write with destructive effects)" : tool.write ? " (write)" : " (read-only)"} */\n${method}(args: ${schemaToTs(tool.inputSchema)}): Promise<any>;`,
     );
     byNs.set(tool.namespace, list);
   }
