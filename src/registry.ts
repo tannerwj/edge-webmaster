@@ -12,6 +12,7 @@ export interface Env extends CredEnv {
 }
 
 export interface ToolCtx {
+  grants?: Record<string, string[]> | null;
   env: Env;
   tokenId: string;
   scope: "read" | "write";

@@ -1,6 +1,7 @@
 import { submitFeedback } from "./feedback";
 import { configureIndexNow, disconnectIndexNow, submitIndexNow } from "./packs/indexnow";
 import { liveToolsFor } from "./runtime";
+import { workspaceRequest } from "./sites/api";
 import { validGrants } from "./grants";
 import { deleteCredential, getCredential, putCredential } from "./creds";
 import {
@@ -313,6 +314,7 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext, p
   if (path === "/api/login" && req.method === "POST") return login(req, env);
   const identity = await resolveIdentity(req, env);
   if (!identity) return json({ error: "Sign in with Access or your setup token." }, 401);
+  if (path.startsWith("/api/workspace/")) return workspaceRequest(req, env, ctx, identity.key);
   if (path === "/api/feedback") return handleFeedback(req, env, identity.key);
   if (path === "/api/me" && req.method === "GET") {
     const theme = await getTheme(env, identity.key);

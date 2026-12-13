@@ -47,6 +47,7 @@ for mode in code raw; do
   fi
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/probe.mjs"
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/crawler-operations.mjs"
+  BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/sites.mjs"
   if [[ "$mode" == raw ]]; then
     "$wrangler" d1 execute DB --local --env="" --command="INSERT INTO settings (key,value,updated_at) VALUES ('oauth_state:expired','expired',unixepoch()-901),('oauth_state','legacy',unixepoch())"
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/google-flows.mjs"

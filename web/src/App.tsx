@@ -1,3 +1,4 @@
+import { Sites } from "./sites/Sites";
 import { Feedback } from "./views/Feedback";
 import { WorkspaceMark, NavIcon } from "./components/WorkspaceMark";
 import { Reports } from "./views/Reports";
@@ -130,6 +131,7 @@ export function App() {
 
   let view: React.ReactNode;
   if (path === "/") view = <Dashboard status={status} />;
+  else if (path === "/sites" || path.startsWith("/sites/")) view = <Sites path={path} connectors={status.connectors} />;
   else if (path === "/reports") view = <Reports connectors={status.connectors} />;
   else if (path === "/connections") view = <ConnectionsOverview status={status} />;
   else if (connectorMatch && connector) view = <ConnectorPage key={connector.id} connector={connector} all={status.connectors} refresh={loadStatus} />;
@@ -159,6 +161,7 @@ export function App() {
         <Link href="/" className="brand sidebar-brand"><WorkspaceMark />Edge Webmaster</Link>
         <nav className="nav" aria-label="Workspace">
           {navLink("/", "Dashboard", path === "/")}
+          {navLink("/sites", "Sites", path.startsWith("/sites"))}
           {navLink("/reports", "Site reports", path === "/reports")}
           {navLink("/connections", "Connections", path.startsWith("/connections"))}
           {navLink("/tokens", "Agent access", path === "/tokens")}

@@ -14,7 +14,7 @@ interface SandboxProps {
 }
 
 export const EXECUTE_WALL_SECONDS = 90;
-const NAMESPACES = PACKS.map((pack) => pack.namespace);
+const NAMESPACES = ["sites", ...PACKS.map((pack) => pack.namespace)];
 const PROXY_PARAMETERS = NAMESPACES.join(", ");
 
 export class WebmasterCodeSandbox extends WorkerEntrypoint<Env> {

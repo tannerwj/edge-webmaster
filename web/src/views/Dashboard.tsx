@@ -1,3 +1,4 @@
+import { SiteDirectory } from "../sites/Sites";
 import { fmtDate, type StatusBody } from "../api";
 import { Link } from "../components/nav";
 import { StatusPill } from "../components/StatusPill";
@@ -18,6 +19,7 @@ export function Dashboard({ status }: { status: StatusBody }) {
         <h1>Workspace overview</h1>
         <Link className="btn-link report-action" href="/reports">Run a report <span aria-hidden="true">↗</span></Link>
       </header>
+      <SiteDirectory connectors={status.connectors} compact />
       <div className="tiles">
         <div className="tile">
           <div className="tile-num">{s.connections_active}/{s.connections_total}</div>

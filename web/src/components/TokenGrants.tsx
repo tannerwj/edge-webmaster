@@ -12,7 +12,7 @@ export function TokenGrants({ connectors, selected, change }: {
       <option value="all">All connectors and properties</option>
       <option value="custom">Choose connectors and properties</option>
     </select>
-    {selected && connectors.map((c) => {
+    {selected && [{ namespace: "sites", name: "Site profiles, research and history" }, ...connectors].map((c) => {
       const ns = c.namespace;
       const enabled = Object.hasOwn(selected, ns);
       return <div key={ns}>
@@ -23,7 +23,7 @@ export function TokenGrants({ connectors, selected, change }: {
           change(next);
         }} /> {c.name}</label>
         {enabled && ns !== "pagespeed" && <label>
-          {ns === "ga4" ? "GA4 numeric property IDs" : "Exact properties from this connector"} (one per line, blank for all)
+          {ns === "ga4" ? "GA4 numeric property IDs" : ns === "sites" ? "HTTPS site roots, including the trailing slash" : "Exact properties from this connector"} (one per line, blank for all)
           <textarea value={selected[ns]} placeholder={ns === "ga4" ? "123456789" : ns === "gsc" ? "sc-domain:example.com" : "https://example.com/"}
             onChange={(e) => change({ ...selected, [ns]: e.target.value })} />
         </label>}
