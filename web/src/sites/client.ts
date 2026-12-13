@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, errText } from "../api";
-import type { Site, SiteChange, SiteSummary, Properties } from "../../../src/sites/model";
+import type { Site, SiteChange } from "../../../src/sites/model";
 
 export type Context = Site & { changes: SiteChange[] };
-export type Listing = SiteSummary & { properties: Properties };
 export const rootPath = (url: string, page = "overview") => "/sites/" + new URL(url).hostname + "/" + page;
 export const lines = (text: string) => text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 export const reason = (err: unknown) => err instanceof Error ? err.message : "Could not complete the request.";

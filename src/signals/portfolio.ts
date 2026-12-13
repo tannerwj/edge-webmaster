@@ -1,0 +1,84 @@
+import { obj, type ToolCtx, type ToolDef } from "../registry";
+import { listSites, type Args } from "../sites/store";
+import { integer } from "../sites/validate";
+import { siteBriefs } from "./brief";
+import { SOURCES, type Brief, type Focus, type Portfolio, type PortfolioItem, type Source } from "./model";
+
+type Recent = Pick<PortfolioItem, "unreviewed" | "last_change" | "site_url">;
+
+async function activity(ctx: ToolCtx, roots: string[]) {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT s.value AS site_url,
+     (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.value AND a.review IS NULL) AS unreviewed,
+     (SELECT max(occurred_at) FROM site_changes c WHERE c.site_url=s.value) AS last_change
+     FROM json_each(?1) s`,
+  ).bind(JSON.stringify(roots)).all<Recent>();
+  return new Map(results.map(r => [r.site_url, r]));
+}
+
+function needsReview(item: PortfolioItem["unreviewed"]): Focus {
+  return { priority: 62, kind: "review", title: "Review AI answers", reason: item + " awaiting review",
+    next_read: "sites.list_answers", page: "visibility/answers?unreviewed=1" };
+}
+
+function collection(sources: Source[], failed: boolean): Focus {
+  return { priority: failed ? 88 : 75, kind: failed ? "retry" : "due",
+    title: failed ? "Resolve a failed collection" : "Collect due reports",
+    reason: sources.map(s => SOURCES[s].name).join(", "), next_read: "sites.get_brief", page: "reports" };
+}
+
+function nextStep(brief: Brief, due: Source[], failed: Source[], unreviewed: number): Focus {
+  const options: Focus[] = [];
+  if (failed.length) options.push(collection(failed, true));
+  if (due.length) options.push(collection(due, false));
+  if (unreviewed) options.push(needsReview(unreviewed));
+  const item = brief.opportunities[0];
+  if (item) options.push({
+    priority: item.priority, kind: item.kind === "threshold" ? "alert" : "opportunity",
+    title: item.title.slice(0, 140), reason: item.evidence.slice(0, 250), next_read: "sites.get_brief", page: "opportunities",
+  });
+  if (!brief.reports.length) options.push({
+    priority: 45, kind: "baseline", title: "Establish a baseline", reason: "No saved reports in scope.",
+    next_read: "sites.get_context", page: "reports",
+  });
+  return options.sort((a, b) => b.priority - a.priority)[0] ?? {
+    priority: 0, kind: "current", title: "No open findings", reason: "Check the latest reports and monitoring coverage.",
+    next_read: "sites.get_brief", page: "overview",
+  };
+}
+
+function summarize(brief: Brief, recent: Recent) {
+  const due = brief.watches.filter(w => w.due).map(w => w.source);
+  const failed = brief.watches.filter(w => w.last_failure).map(w => w.source);
+  return {
+    ...recent, due, failed, alerts: brief.opportunities.filter(o => o.kind === "threshold").length,
+    reports: brief.reports.length, monitors: brief.watches.length, active: brief.opportunities.length,
+    latest_report: Math.max(0, ...brief.reports.map(r => r.captured_at)) || null,
+    focus: nextStep(brief, due, failed, recent.unreviewed),
+  };
+}
+
+function rollup(items: PortfolioItem[]) {
+  return items.reduce((total, s) => ({
+    alerts: total.alerts + s.alerts, due: total.due + s.due.length, active: total.active + s.active,
+    unreviewed: total.unreviewed + s.unreviewed, failed: total.failed + s.failed.length,
+  }), { alerts: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
+}
+
+async function portfolio(ctx: ToolCtx, args: Args): Promise<Portfolio> {
+  const limit = integer(args.limit ?? 12, 1, 25, "Limit");
+  const { sites, next } = await listSites(ctx, { limit, after: args.after });
+  const [briefs, recent] = await Promise.all([siteBriefs(ctx, sites), activity(ctx, sites.map(s => s.site_url))]);
+  const items = sites.map((site, i) => ({
+    ...site, ...summarize(briefs[i]!, recent.get(site.site_url)!),
+  })).sort((a, b) => b.focus.priority - a.focus.priority || a.site_url.localeCompare(b.site_url));
+  return { sites: items, totals: rollup(items), next: next ?? null,
+    coverage: "Ranked within this page of authorized sites. Pass next as after until null. Totals are page-local. Reports reflect current mappings and grants." };
+}
+
+export const portfolioTool: ToolDef = {
+  name: "sites_portfolio", namespace: "sites", write: false,
+  description: "Prioritize work across authorized sites. Returns open alerts, due reports, recent changes and a suggested next read for each. No provider calls. Follow next with after.",
+  inputSchema: obj({ after: { type: "string" }, limit: { type: "integer", maximum: 25 } }),
+  handler: portfolio,
+};

@@ -1,7 +1,10 @@
+import { portfolioTool } from "../signals/portfolio";
+import { watchTools } from "../signals/watches";
 import { visibilityTools } from "../visibility/tools";
 import { siteTool } from "./definition";
 import { SOURCES, REVIEW_STATES } from "../signals/model";
-import { brief, getReport, refreshReports, reportHistory, reviewFinding } from "../signals/store";
+import { brief, reviewFinding } from "../signals/brief";
+import { getReport, refreshReports, reportHistory } from "../signals/store";
 import { obj, type ToolDef } from "../registry";
 import { CHANGE_KINDS, PROVIDERS } from "./model";
 import { changesFor, getSite, listChanges, listSites, recordChange, saveSite } from "./store";
@@ -18,6 +21,8 @@ const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 
 export const siteTools: ToolDef[] = [
   ...visibilityTools,
+  portfolioTool,
+  ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,
     description: "List saved websites and permitted provider mappings. Use next as after to continue.",

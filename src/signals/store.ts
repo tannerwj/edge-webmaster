@@ -3,12 +3,11 @@ import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
 import { choice, integer, listField, textField } from "../sites/validate";
-import { nowSec, OpError, sha256Hex } from "../util";
+import { nowSec, OpError } from "../util";
 import { collect } from "./collect";
-import { SOURCES, REVIEW_STATES, type Source, type ReportData, type Summary, type Brief, type Opportunity, type RefreshResult } from "./model";
-import type { Finding } from "./search";
+import { SOURCES, type Source, type ReportData, type Summary, type RefreshResult } from "./model";
 
-interface Head {
+export interface Head {
   id: string;
   source: Source;
   property: string;
@@ -21,7 +20,7 @@ interface Report extends Head { detail: string }
 type Access = Partial<Record<Source, string>>;
 const keys = Object.keys(SOURCES) as Source[];
 
-function permitted(ctx: ToolCtx, site: Site): Access {
+export function permitted(ctx: ToolCtx, site: Pick<Site, "site_url" | "properties">): Access {
   const out: Access = {};
   for (const source of keys) {
     const ns = SOURCES[source].provider;
@@ -33,13 +32,13 @@ function permitted(ctx: ToolCtx, site: Site): Access {
   return out;
 }
 
-function exactProperty(allowed: Access, source: Source): string {
+export function exactProperty(allowed: Access, source: Source): string {
   const property = allowed[source];
   if (!property) throw new OpError("Link the property in Profile and grant the agent access to this source.");
   return property;
 }
 
-function summaryOf(row: Head): Summary {
+export function summaryOf(row: Head): Summary {
   return { id: row.id, source: row.source, day: row.day, captured_at: row.captured_at, ...JSON.parse(row.summary) };
 }
 
@@ -58,6 +57,16 @@ async function saveReport(ctx: ToolCtx, site: Site, source: Source, property: st
   return summaryOf(record);
 }
 
+export async function collectOne(ctx: ToolCtx, site: Site, source: Source, property: string): Promise<RefreshResult> {
+  try {
+    const report = source === "visibility" ? await visibilitySnapshot(ctx, site) : await collect(ctx, site.site_url, source, property);
+    return { source, report: await saveReport(ctx, site, source, property, report) };
+  } catch (error) {
+    const message = error instanceof OpError ? error.message : "Could not collect this source. Check the connection and try again.";
+    return { source, error: message.slice(0, 350) };
+  }
+}
+
 export async function refreshReports(ctx: ToolCtx, args: Args) {
   const site = await getSite(ctx, args);
   const access = permitted(ctx, site);
@@ -65,15 +74,7 @@ export async function refreshReports(ctx: ToolCtx, args: Args) {
   if (!sources.length) throw new OpError("Select at least one source to refresh.");
   const targets = sources.map(source => ({ source, property: exactProperty(access, source) }));
   const results: RefreshResult[] = [];
-  for (const { source, property } of targets) {
-    try {
-      const report = source === "visibility" ? await visibilitySnapshot(ctx, site) : await collect(ctx, site.site_url, source, property);
-      results.push({ source, report: await saveReport(ctx, site, source, property, report) });
-    } catch (error) {
-      const message = error instanceof OpError ? error.message : "Could not collect this source. Check the connection and try again.";
-      results.push({ source, error: message.slice(0, 350) });
-    }
-  }
+  for (const t of targets) results.push(await collectOne(ctx, site, t.source, t.property));
   return { site_url: site.site_url, results };
 }
 
@@ -111,64 +112,4 @@ export async function getReport(ctx: ToolCtx, args: Args) {
     table_sizes: Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length])),
     tables: Object.fromEntries(selected.map(([name, rows]) => [name, rows.slice(offset, offset + limit)])),
   };
-}
-
-async function latestReports(ctx: ToolCtx, site: Site) {
-  const access = permitted(ctx, site);
-  const query = ctx.env.DB.prepare(
-    `SELECT ${header}, json_extract(detail, '$.findings') AS findings FROM site_reports WHERE id IN (
-       SELECT (SELECT id FROM site_reports WHERE site_url=?1 AND source=allowed.key AND property=allowed.value ORDER BY day DESC LIMIT 1)
-       FROM json_each(?2) AS allowed
-     ) ORDER BY source`,
-  ).bind(site.site_url, JSON.stringify(access));
-  const { results } = await query.all<Head & { findings: string | null }>();
-  return { available: Object.keys(access) as Source[], rows: results };
-}
-
-async function identified(source: Source, property: string, finding: Finding): Promise<Opportunity> {
-  const key = [source, property, finding.kind, finding.query, finding.url, finding.related_url];
-  const id = (await sha256Hex(JSON.stringify(key))).slice(0, 24);
-  return { ...finding, source, id, status: "open", note: "", revision: 0 };
-}
-
-interface Review extends Pick<Opportunity, "status" | "note" | "revision"> { finding_id: string }
-
-async function triage(ctx: ToolCtx, site: Site, items: Opportunity[]) {
-  if (!items.length) return [];
-  const { results } = await ctx.env.DB.prepare(
-    "SELECT finding_id,status,note,revision FROM site_reviews WHERE site_url=?1 AND finding_id IN (SELECT value FROM json_each(?2))",
-  ).bind(site.site_url, JSON.stringify(items.map(i => i.id))).all<Review>();
-  const reviews = new Map(results.map(({ finding_id, ...review }) => [finding_id, review]));
-  return items.map(item => ({ ...item, ...reviews.get(item.id) })).sort((a, b) => b.priority - a.priority);
-}
-
-export async function brief(ctx: ToolCtx, args: Args): Promise<Brief> {
-  const site = await getSite(ctx, args);
-  const { available, rows } = await latestReports(ctx, site);
-  const candidates = await Promise.all(rows.flatMap(row => {
-    const findings: Finding[] = JSON.parse(row.findings ?? "[]");
-    return findings.map(f => identified(row.source, row.property, f));
-  }));
-  const all = await triage(ctx, site, candidates);
-  const active = all.filter(item => !["done", "dismissed"].includes(item.status));
-  const limit = integer(args.limit ?? 12, 1, 150, "Limit");
-  return { site_url: site.site_url, available, reports: rows.map(summaryOf),
-    opportunities: (args.include_reviewed === true ? all : active).slice(0, limit), reviewed: all.length - active.length };
-}
-
-export async function reviewFinding(ctx: ToolCtx, args: Args) {
-  const { site_url, opportunities } = await brief(ctx, { site_url: args.site_url, limit: 150, include_reviewed: true });
-  const item = opportunities.find(f => f.id === args.id);
-  if (!item) throw new OpError("Choose a current opportunity for this site.");
-  const revision = integer(args.revision, 0, Number.MAX_SAFE_INTEGER, "Revision");
-  const status = choice(args.status, REVIEW_STATES);
-  const note = textField(args.note ?? item.note, "Review note", 500);
-  const row = await ctx.env.DB.prepare(
-    `INSERT INTO site_reviews (site_url, finding_id, status, note, updated_at, revision)
-     SELECT ?1,?2,?3,?4,?5,1 WHERE ?6=0 OR EXISTS (SELECT 1 FROM site_reviews WHERE site_url=?1 AND finding_id=?2)
-     ON CONFLICT(site_url,finding_id) DO UPDATE SET status=excluded.status, note=excluded.note, updated_at=excluded.updated_at, revision=site_reviews.revision+1
-     WHERE site_reviews.revision=?6 RETURNING finding_id, status, note, revision`,
-  ).bind(site_url, item.id, status, note, nowSec(), revision).first<Review>();
-  if (!row) throw new OpError("Another reviewer updated this finding. Reload the brief and try again.");
-  return row;
 }

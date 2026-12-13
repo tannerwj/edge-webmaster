@@ -1,3 +1,4 @@
+import type { Watch } from "./monitoring";
 import type { Finding } from "./search";
 
 export const SOURCES = {
@@ -47,6 +48,7 @@ export interface Brief {
   site_url: string;
   available: Source[];
   reports: Summary[];
+  watches: Watch[];
   opportunities: Opportunity[];
   reviewed: number;
 }
@@ -55,4 +57,36 @@ export interface RefreshResult {
   source: Source;
   report?: Summary;
   error?: string;
+}
+
+export interface Focus {
+  priority: number;
+  kind: "alert" | "opportunity" | "due" | "retry" | "review" | "baseline" | "current";
+  title: string;
+  reason: string;
+  page: string;
+  next_read: string;
+}
+
+export interface PortfolioItem {
+  site_url: string;
+  name: string;
+  properties: import("../sites/model").Properties;
+  latest_report: number | null;
+  reports: number;
+  active: number;
+  alerts: number;
+  monitors: number;
+  due: Source[];
+  failed: Source[];
+  unreviewed: number;
+  last_change: number | null;
+  focus: Focus;
+}
+
+export interface Portfolio {
+  sites: PortfolioItem[];
+  next: string | null;
+  totals: { alerts: number; due: number; active: number; unreviewed: number; failed: number };
+  coverage: string;
 }

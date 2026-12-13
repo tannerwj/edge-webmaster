@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Monitoring } from "./Monitoring";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import { fmtDate, type Connector } from "../api";
@@ -72,12 +73,14 @@ export function Signals({ site_url, connectors }: { site_url: string; connectors
   const selected = source ?? data?.reports.find(r => r.source === deepLink)?.source ?? data?.reports[0]?.source;
   if (!data) return <p role="status">{error ?? "Loading sources…"}</p>;
   const success = results.filter(r => r.report);
+  function changed(items: RefreshResult[]) {
+    setResults(items);
+    setSource(items.find(r => r.report)?.source);
+    reload();
+  }
   return <>
-    <Sources site_url={site_url} sources={data.available} connectors={connectors} changed={items => {
-      setResults(items);
-      setSource(items.find(r => r.report)?.source);
-      reload();
-    }} />
+    <Sources site_url={site_url} sources={data.available} connectors={connectors} changed={changed} />
+    <Monitoring data={data} reload={reload} changed={changed} />
     {results.length > 0 && <div className="card" role="status">
       <strong>Saved {success.length} of {results.length} reports</strong>
       {results.filter(r => r.error).map(r => <p className="result-bad" key={r.source}>{SOURCES[r.source].name} · {r.error}</p>)}

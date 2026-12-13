@@ -8,14 +8,15 @@ import { Pulse } from "./Pulse";
 import { Signals } from "./Signals";
 import { Changes, History } from "./Changes";
 import { ProfileForm } from "./Profile";
-import { labels, rootPath, useData, type Context, type Listing } from "./client";
+import { labels, rootPath, useData, type Context } from "./client";
+import { matches, Queues, SiteCard, type Queue } from "./Portfolio";
+import type { Portfolio, PortfolioItem } from "../../../src/signals/model";
 import type { Provider } from "../../../src/sites/model";
 import "./sites.css";
 
-type Page = { sites: Listing[]; next: string | null };
 const tabs = { overview: "Overview", reports: "Reports", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", profile: "Profile" };
 
-function discoveries(connectors: Connector[], sites: Listing[]) {
+function discoveries(connectors: Connector[], sites: PortfolioItem[]) {
   const known = new Set(sites.map(site => new URL(site.site_url).hostname));
   const found = new Map<string, Set<string>>();
   for (const c of connectors) {
@@ -34,28 +35,21 @@ function discoveries(connectors: Connector[], sites: Listing[]) {
 export function SiteDirectory({ connectors, compact = false }: { connectors: Connector[]; compact?: boolean }) {
   const [pages, setPages] = useState([""]);
   const [query, setQuery] = useState("");
-  const { data, error, reload } = useData<Page>("list_sites", { limit: compact ? 4 : 100, after: pages.at(-1) });
+  const [queue, select] = useState<Queue>("all");
+  const { data, error, reload } = useData<Portfolio>("portfolio", { limit: 25, after: pages.at(-1) });
   if (!data) return <p role="status">{error ?? "Loading websites…"} {error && <button onClick={reload}>Retry</button>}</p>;
   const match = (value: string) => value.toLowerCase().includes(query.trim().toLowerCase());
-  const sites = data.sites.filter(site => match(site.name + " " + site.site_url));
-  const suggested = !data.next && pages.length === 1 ? discoveries(connectors, data.sites).filter(([host]) => match(host)) : [];
+  const sites = data.sites.filter(site => matches(site, queue) && match(site.name + " " + site.site_url)).slice(0, compact ? 3 : 25);
+  const suggested = queue === "all" && !data.next && pages.length === 1 ? discoveries(connectors, data.sites).filter(([host]) => match(host)) : [];
   const add = <Link className="btn-link" href="/sites/new">Add site</Link>;
   if (compact && !sites.length) return <section className="card site-cta"><div><h2>Set up your first site</h2>
     <p>Link properties and save a brief your agents can use across sessions.</p></div>{add}</section>;
   return <section className="sites">
-    {compact ? <div className="section-title"><h2>Your sites</h2><Link href="/sites">Manage sites →</Link></div> :
+    {compact ? <div className="section-title"><h2>Site priorities</h2><Link href="/sites">Manage sites →</Link></div> :
       <><div className="overview-head"><h1>Sites</h1>{add}</div>
-        <p className="muted">Open a site to review its evidence, brief an agent or record a change.</p>
+        {!!data.sites.length && <Queues queue={queue} select={select} data={data} />}
         <input type="search" value={query} placeholder="Filter this page by name or domain" aria-label="Filter sites" onChange={e => setQuery(e.target.value)} /></>}
-    {sites.length > 0 ? <div className="site-cards">{sites.map(site => (
-      <Link key={site.site_url} className="site-card" href={rootPath(site.site_url)}>
-        <div className="site-id"><span className="avatar" aria-hidden="true">{site.name.slice(0, 1).toUpperCase()}</span>
-          <div><strong>{site.name}</strong><small>{new URL(site.site_url).hostname}</small></div></div>
-        <div className="property-tags">
-          {Object.keys(site.properties).map(key => <span key={key}>{labels[key as Provider]}</span>)}
-          {!Object.keys(site.properties).length && <small>No linked properties</small>}
-        </div>
-      </Link>))}</div> : <p className="card">{query ? "No matching saved sites on this page." :
+    {sites.length > 0 ? <div className="site-cards">{sites.map(site => <SiteCard key={site.site_url} item={site} compact={compact} />)}</div> : <p className="card">{query || queue !== "all" ? "No matching saved sites on this page." :
         "Add a domain to create a shared workspace for your agents. You can link providers later."}</p>}
     {!compact && <div className="row">
       {pages.length > 1 && <button className="ghost" onClick={() => setPages(pages.slice(0, -1))}>Previous</button>}
