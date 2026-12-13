@@ -1,3 +1,4 @@
+import { inventorySnapshot } from "../pages/audit";
 import { visibilitySnapshot } from "../visibility/reports";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
@@ -59,7 +60,9 @@ async function saveReport(ctx: ToolCtx, site: Site, source: Source, property: st
 
 export async function collectOne(ctx: ToolCtx, site: Site, source: Source, property: string): Promise<RefreshResult> {
   try {
-    const report = source === "visibility" ? await visibilitySnapshot(ctx, site) : await collect(ctx, site.site_url, source, property);
+    const report = source === "visibility" ? await visibilitySnapshot(ctx, site)
+      : source === "inventory" ? await inventorySnapshot(ctx, site.site_url)
+      : await collect(ctx, site.site_url, source, property);
     return { source, report: await saveReport(ctx, site, source, property, report) };
   } catch (error) {
     const message = error instanceof OpError ? error.message : "Could not collect this source. Check the connection and try again.";

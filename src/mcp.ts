@@ -1,3 +1,4 @@
+import { readJson } from "./read-json";
 import { feedbackTool } from "./feedback";
 import { getPlaybook, playbookCatalog, playbookTool } from "./playbooks";
 import { packStatuses, searchTools, type Env, type ToolDef } from "./registry";
@@ -9,7 +10,7 @@ import { accessEmail } from "./access";
 import { authenticateAgentToken, touchToken, trackCall, type AgentToken } from "./store";
 import { json, isRecord, OpError, str } from "./util";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.3.0";
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MODERN_VERSION = "2026-07-28";
 const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: VERSION };
@@ -71,8 +72,10 @@ function rawToolDef(tool: ToolDef): Record<string, unknown> {
 async function readBody(req: Request): Promise<RpcBody | Response> {
   let parsed: unknown;
   try {
-    parsed = await req.json();
-  } catch {
+    parsed = await readJson(req, 1024 * 1024);
+  } catch (error) {
+    if (error instanceof OpError && error.message.startsWith("Request too large"))
+      return rpcError(null, -32600, "Limit MCP requests to 1 MiB. Send a smaller batch.", 413);
     return rpcError(null, -32700, "Parse error.", 400);
   }
   if (Array.isArray(parsed)) return rpcError(null, -32600, "Batching is not supported.", 400);

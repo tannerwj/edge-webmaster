@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+
+export async function pagesUI(page, inspect) {
+  const link = name => page.getByRole("link", { name, exact: true });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const heading = name => page.getByRole("heading", { name, exact: true });
+  const top = async name => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await inspect(name);
+  };
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await link("Pages").click();
+  await heading("URL evidence").waitFor();
+  await page.getByText("Import page inventory", { exact: true }).click();
+  await page.getByLabel("URLs or paths", { exact: true }).fill("/\n/pricing\n/calendar");
+  await button("Import pages").click();
+  await page.getByText("3 saved", { exact: true }).waitFor();
+  await page.getByText("Import page inventory", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Page order" }).selectOption("key_events");
+  await page.locator(".page-row").first().waitFor();
+  await top("page-overview");
+  await page.locator(".page-row").filter({ hasText: "/pricing" }).click();
+  await page.getByText("Edit page record").click();
+  await page.getByLabel("Page title").fill("Studio plans");
+  await page.getByLabel("Page topic").fill("Scheduling");
+  await page.getByLabel("Purchase intent from").fill("5");
+  await page.getByLabel("Internal links have been checked").check();
+  await page.getByLabel(/Outgoing links on this site/).fill("/calendar");
+  await button("Save page record").click();
+  await heading("Studio plans").waitFor();
+  await button("Inspect URL").click();
+  await page.getByText("Google canonical", { exact: false }).first().waitFor();
+  await heading("Verify an indexing gap").waitFor();
+  await page.getByRole("alert").filter({ hasText: "Bing" }).waitFor();
+  await top("page-evidence");
+  await page.getByText("Inspection history", { exact: true }).click();
+  await page.getByRole("cell", { name: "NEUTRAL", exact: true }).waitFor();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await top("page-phone");
+  await page.getByText(/Outgoing links \(1\)/).click();
+  await link("/calendar").click();
+  await page.getByText(/Incoming links \(1\)/).waitFor();
+  assert.ok(page.url().includes("calendar"));
+  await link("← Page explorer").click();
+  await page.locator(".page-row").first().waitFor();
+  await top("page-list-phone");
+  await button("Save inventory report").click();
+  await page.getByText("Saved inventory findings to Opportunities.").waitFor();
+  await link("Overview").click();
+  await heading("Latest reports").waitFor();
+  console.log("PASS Chrome inventory, link navigation, cross-source URL evidence, inspection history and per-provider errors");
+}

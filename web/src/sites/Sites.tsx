@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
+import { PagesView } from "../pages/Pages";
 import { Visibility } from "../visibility/Visibility";
 import { Opportunities } from "./Opportunities";
 import { Pulse } from "./Pulse";
@@ -14,7 +15,7 @@ import type { Portfolio, PortfolioItem } from "../../../src/signals/model";
 import type { Provider } from "../../../src/sites/model";
 import "./sites.css";
 
-const tabs = { overview: "Overview", reports: "Reports", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", profile: "Profile" };
+const tabs = { overview: "Overview", reports: "Reports", pages: "Pages", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", profile: "Profile" };
 
 function discoveries(connectors: Connector[], sites: PortfolioItem[]) {
   const known = new Set(sites.map(site => new URL(site.site_url).hostname));
@@ -108,6 +109,7 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
     {page === "reports" && <Signals site_url={site_url} connectors={connectors} />}
     {page === "opportunities" && <Opportunities site_url={site_url} />}
     {page === "profile" && <ProfileForm connectors={connectors} site={site} />}
+    {page === "pages" && <PagesView site={site} section={section} />}
     {page === "visibility" && <Visibility site={site} section={section} />}
     {page === "changes" && <Changes site_url={site_url} />}
   </>;
@@ -118,7 +120,7 @@ export function Sites({ path, connectors }: { path: string; connectors: Connecto
   const match = path.match(/^\/sites\/([a-z0-9.-]+)\/([a-z-]+)(?:\/(.+))?$/);
   return <div className="sites">
     {path === "/sites/new" ? <><Link href="/sites">← All sites</Link><ProfileForm connectors={connectors} /></> :
-      match && Object.hasOwn(tabs, match[2]!) ? <SiteDetail key={path} site_url={"https://" + match[1] + "/"} page={match[2]!} section={match[3]} connectors={connectors} /> :
+      match && Object.hasOwn(tabs, match[2]!) ? <SiteDetail key={path + location.search} site_url={"https://" + match[1] + "/"} page={match[2]!} section={match[3]} connectors={connectors} /> :
       <Link href="/sites">Back to Sites</Link>}
   </div>;
 }

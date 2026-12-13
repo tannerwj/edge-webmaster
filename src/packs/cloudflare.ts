@@ -93,6 +93,7 @@ const reports = {
   activity: "datetimeHour userAgent clientRequestHTTPHost edgeResponseStatus",
   crawlers: "userAgent clientRequestHTTPHost edgeResponseStatus",
   paths: "clientRequestHTTPHost clientRequestPath edgeResponseStatus",
+  crawler_paths: "userAgent clientRequestHTTPHost clientRequestPath edgeResponseStatus",
   transfers: "userAgent clientRequestHTTPHost",
   referrals: "datetimeHour clientRefererHost",
 };
@@ -100,7 +101,7 @@ const text = { type: "string" };
 
 function reportOptions(args: Record<string, unknown>) {
   const report = str(args.report) || "activity";
-  if (!Object.hasOwn(reports, report)) throw new OpError("Choose activity, crawlers, paths, transfers or referrals.");
+  if (!Object.hasOwn(reports, report)) throw new OpError("Choose activity, crawlers, paths, crawler_paths, transfers or referrals.");
   const days = args.days ?? 1;
   if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30) throw new OpError("Days must be an integer from 1 to 30.");
   const ids = args.detection_ids;
@@ -119,12 +120,13 @@ async function crawlReport(env: Env, args: Record<string, unknown>) {
   const end = new Date();
   const start = new Date(end.getTime() - days * 86400000);
   const bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "GoogleOther", "Amazonbot", "Bytespider"];
+  const grouped = report === "crawlers" || report === "crawler_paths";
   const group = "OR: [" + bots.map(bot => `{userAgent_like: "%${bot}%"}`).join(",") + "]";
   const filter = report === "referrals"
     ? 'OR: [{clientRefererHost: "chatgpt.com"}, {clientRefererHost_like: "%.chatgpt.com"}, {clientRefererHost: "perplexity.ai"}, {clientRefererHost_like: "%.perplexity.ai"}]'
-    : report === "crawlers" ? group
+    : grouped ? group
     : ids ? `botDetectionIds_hasany: [${ids.join(",")}]` : `userAgent_like: ${JSON.stringify("%" + agent + "%")}`;
-  const dimensions = ids && report !== "referrals" && report !== "crawlers" ? reports[report] + " botDetectionIds" : reports[report];
+  const dimensions = ids && report !== "referrals" && !grouped ? reports[report] + " botDetectionIds" : reports[report];
   const order = report === "transfers" ? "sum_edgeResponseBytes_DESC" : "count_DESC";
   const query = `{ viewer { zones(filter: {zoneTag: "${zone}"}) { httpRequestsAdaptiveGroups(
     filter: {datetime_geq: "${start.toISOString()}", datetime_leq: "${end.toISOString()}", requestSource: "eyeball", ${host ? "clientRequestHTTPHost:" + JSON.stringify(host) + "," : ""} ${filter}}
@@ -137,7 +139,7 @@ async function crawlReport(env: Env, args: Record<string, unknown>) {
   if (!isRecord(result) || !Array.isArray(result.httpRequestsAdaptiveGroups)) throw new OpError("Cloudflare did not return analytics for this zone.");
   return {
     start: start.toISOString(), end: end.toISOString(), limit: 100,
-    attribution: report === "referrals" ? "ChatGPT and Perplexity referrers" : report === "crawlers" ? "Reported user-agent matches " + bots.join(", ") : ids ? "Cloudflare detection IDs" : `Reported user-agent contains ${agent}`,
+    attribution: report === "referrals" ? "ChatGPT and Perplexity referrers" : grouped ? "Reported user-agent matches " + bots.join(", ") : ids ? "Cloudflare detection IDs" : `Reported user-agent contains ${agent}`,
     rows: result.httpRequestsAdaptiveGroups,
   };
 }

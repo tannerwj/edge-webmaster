@@ -7,13 +7,13 @@ export function navigate(path: string): void {
 }
 
 export function usePath(): string {
-  const [path, setPath] = useState(() => location.pathname);
+  const [path, setPath] = useState(() => location.pathname + location.search);
   useEffect(() => {
-    const on = () => setPath(location.pathname);
+    const on = () => setPath(location.pathname + location.search);
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
-  return path;
+  return path.split("?")[0]!;
 }
 
 interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {

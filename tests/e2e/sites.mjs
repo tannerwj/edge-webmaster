@@ -18,6 +18,7 @@ await workspace("save_site", { site_url: other, name: "Other", profile: {} });
 const reader = await token("read", { sites: [site_url], ga4: ["123"], gsc: ["sc-domain:example.com"] });
 const writer = await token("write", { sites: [site_url] });
 const unrelated = await token("read", { gsc: ["sc-domain:example.com"] });
+await reader.call("sites_list_sites", { after: "z".repeat(1048576) }, 413);
 const listings = await reader.value("sites_list_sites", {});
 assert.deepEqual(listings.sites.map(s => s.site_url), [site_url]);
 assert.deepEqual(listings.sites[0].properties, { gsc: properties.gsc });
@@ -25,6 +26,7 @@ assert.equal((await unrelated.call("sites_get_context", { site_url })).isError, 
 assert.doesNotMatch(JSON.stringify(await unrelated.list()), /sites_get_context|declare const sites/);
 await reader.call("sites_record_change", { site_url, title: "No" }, 403);
 assert.ok((await writer.call("sites_save_site", { ...input, revision: 1 })).isError);
+assert.ok((await writer.call("sites_save_site", { site_url, name: "Missing profile", revision: 1 })).isError);
 const revised = await writer.value("sites_save_site", { site_url, name: "Harbor v2", profile, revision: 1 });
 assert.deepEqual(revised.properties, {});
 assert.equal(revised.revision, 2);
@@ -34,6 +36,7 @@ const change = { site_url, kind: "deployment", title: "New page", urls: [site_ur
 assert.equal((await writer.value("sites_record_change", change)).created, true);
 assert.equal((await writer.value("sites_record_change", change)).created, false);
 assert.ok((await writer.call("sites_record_change", { ...change, urls: [other] })).isError);
+assert.ok((await writer.call("sites_record_change", { ...change, title: "Conflicting title" })).isError);
 assert.ok((await reader.call("sites_get_context", { site_url: other })).isError);
 const context = await reader.execute(`return await sites.get_context({site_url:"${site_url}"});`);
 assert.deepEqual(context.properties, { gsc: properties.gsc });

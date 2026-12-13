@@ -1,8 +1,8 @@
 {
   "name": "edge-webmaster",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Self-hosted code-mode MCP server for webmaster tools (Google Search Console, GA4, Bing Webmaster, PageSpeed/CrUX) on Cloudflare Workers",
+  "description": "Self-hosted multi-site webmaster dashboard and MCP server for search, analytics, indexing and AI visibility",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -18,8 +18,8 @@
     "fmt:check": "abacus fmt --check",
     "gates": "abacus check",
     "deploy": "wrangler d1 migrations apply DB --remote --env=\"\" && wrangler deploy --env=\"\"",
-    "deploy:prod": "wrangler deploy --env production",
-    "deploy:staging": "wrangler deploy --env staging --keep-vars",
+    "deploy:prod": "npm run build && wrangler d1 migrations apply DB --env production --remote && wrangler deploy --env production --keep-vars",
+    "deploy:staging": "npm run build && wrangler d1 migrations apply DB --env staging --remote && wrangler deploy --env staging --keep-vars",
     "build": "npm run build:frontend"
   },
   "devDependencies": {

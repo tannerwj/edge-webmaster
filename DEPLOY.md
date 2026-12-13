@@ -127,7 +127,7 @@ Use `bing.find_ai_performance` for the dashboard location. The AI Performance re
 
 ## Updates and rollback
 
-The top-level configuration belongs to new installations. The named `staging` and `production` environments retain the maintainer deployment bindings. For those environments, apply migrations with `npx wrangler d1 migrations apply DB --env staging --remote` (or `--env production`) before deploying with the corresponding npm script. Configure Access variables on the right environment before upgrading. Existing tokens keep their original access.
+The top-level configuration belongs to new installations. The named `staging` and `production` environments retain the maintainer deployment bindings. The named scripts `npm run deploy:staging` and `npm run deploy:prod` rebuild the UI, apply that environment’s remote D1 migrations and deploy with existing variables preserved. Confirm the selected account, database IDs and custom domain before running either. Staging uses its own D1 and Access gate. Staging intentionally omits the production OAuth KV namespace. Configure Access variables on the right environment before upgrading. Existing tokens keep their original access.
 
 Keep a working setup token and the previous Worker version ID before changing Access. Verify login, a read-only MCP call, and tool discovery on staging. If a release fails, roll the Worker back in Deployments, restore the prior Access policies and keep the encryption secret. The grants migration adds a nullable column and is compatible with the previous Worker. Revoke restricted tokens before rolling back to a version that does not enforce grants.
 

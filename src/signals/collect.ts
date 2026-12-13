@@ -82,7 +82,10 @@ interface CrawlGroup {
 async function crawl(read: Read, hostname: string, referrals: boolean): Promise<ReportData> {
   const report = referrals ? "referrals" : "crawlers";
   const data = await read<{ rows: CrawlGroup[]; attribution: string; start: string; end: string }>("get_ai_crawl_report", { report, hostname });
-  const rows = data.rows.map(row => ({ ...row.dimensions, requests: row.count, bytes: row.sum?.edgeResponseBytes ?? null }));
+  const flatten = (row: CrawlGroup) => ({ ...row.dimensions, requests: row.count, bytes: row.sum?.edgeResponseBytes ?? null });
+  const rows = data.rows.map(flatten);
+  const paths = referrals ? undefined : await read<{ rows: CrawlGroup[] }>("get_ai_crawl_report",
+    { report: "crawler_paths", hostname }).catch(() => null);
   const sum = (groups: CrawlGroup[]) => groups.reduce((n, g) => n + g.count, 0);
   const failed = sum(data.rows.filter(row => Number(row.dimensions.edgeResponseStatus) >= 400));
   const requests = sum(data.rows);
@@ -94,8 +97,9 @@ async function crawl(read: Read, hostname: string, referrals: boolean): Promise<
   }] : [];
   return {
     period: "24 hours ending " + data.end.slice(0, 16).replace("T", " ") + " UTC",
-    coverage: data.attribution + ". Up to 100 sampled groups on this host. User agents and referrers are self-reported.",
-    metrics, tables: { Requests: rows }, findings,
+    coverage: data.attribution + ". Up to 100 sampled groups per table. User agents and referrers are self-reported." +
+      (paths === null ? " The path breakdown was unavailable." : ""),
+    metrics, tables: { Requests: rows, ...(paths && { Paths: paths.rows.map(flatten) }) }, findings,
   };
 }
 
@@ -113,7 +117,7 @@ async function speed(read: Read, url: string): Promise<ReportData> {
   };
 }
 
-function providerReader(ctx: ToolCtx, source: Source, property: string): Read {
+export function providerReader(ctx: ToolCtx, source: Source, property: string): Read {
   const ns = SOURCES[source].provider;
   const pack = PACKS.find(p => p.namespace === ns);
   return async <T>(name: string, args = {}) => {
@@ -124,7 +128,7 @@ function providerReader(ctx: ToolCtx, source: Source, property: string): Read {
   };
 }
 
-export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source, "visibility">, property: string): Promise<ReportData> {
+export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source, "visibility" | "inventory">, property: string): Promise<ReportData> {
   const read = providerReader(ctx, source, property);
   const hostname = new URL(site).hostname;
   switch (source) {

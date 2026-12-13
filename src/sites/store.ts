@@ -63,7 +63,7 @@ export async function saveSite(ctx: ToolCtx, args: Args) {
   const revision = integer(args.revision ?? 0, 0, Number.MAX_SAFE_INTEGER, "Revision");
   const mapping = permittedMapping(ctx, args, root);
   const name = textField(args.name, "Site name", 100, true);
-  const profile = JSON.stringify(profileFor(args.profile ?? {}));
+  const profile = JSON.stringify(profileFor(args.profile));
   const now = nowSec();
   const stmt = revision === 0 ? ctx.env.DB.prepare(
     `INSERT INTO sites (site_url, name, profile, properties, created_at, updated_at)
@@ -117,5 +117,8 @@ export async function recordChange(ctx: ToolCtx, args: Args) {
   const existing = await ctx.env.DB.prepare(`SELECT ${changeFields} FROM site_changes WHERE site_url=?1 AND external_id=?2`)
     .bind(site_url, external).first<ChangeRow>();
   if (!existing) throw new OpError("Check the deployment history before retrying.");
+  if (existing.title !== title || existing.kind !== kind || existing.notes !== notes || existing.urls !== JSON.stringify(urls) ||
+      (args.occurred_at !== undefined && existing.occurred_at !== occurred))
+    throw new OpError("That external ID belongs to a different site change.");
   return { change: parseChange(existing), created: false };
 }

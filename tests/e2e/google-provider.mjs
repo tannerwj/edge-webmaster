@@ -36,6 +36,15 @@ globalThis.fetch = async (input, init) => {
     const account = form.get("code") || form.get("refresh_token");
     return Response.json({ refresh_token: account, access_token: account, expires_in: 3600 });
   }
+  if (url.href === "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect") {
+    const { inspectionUrl } = JSON.parse(init.body);
+    return Response.json({ inspectionResult: {
+      indexStatusResult: { verdict: "NEUTRAL", coverageState: "Duplicate page", indexingState: "INDEXING_ALLOWED",
+        pageFetchState: "SUCCESSFUL", googleCanonical: new URL("/other", inspectionUrl).href, userCanonical: inspectionUrl,
+        lastCrawlTime: "2026-12-01T09:00:00Z", robotsTxtState: "ALLOWED" },
+      richResultsResult: { verdict: "PASS" },
+    } });
+  }
   if (url.href === "https://www.googleapis.com/webmasters/v3/sites") {
     return Response.json({ siteEntry: [{ siteUrl: "sc-domain:example.com", permissionLevel: "siteOwner" }] });
   }
@@ -117,7 +126,7 @@ globalThis.fetch = async (input, init) => {
     if (url.pathname === "/client/v4/graphql" && method === "POST" && body.query.includes('zoneTag: "' + zone + '"') &&
         body.query.includes('userAgent_like: "%GPTBot%"')) {
       return Response.json({ data: { viewer: { zones: [{ httpRequestsAdaptiveGroups: [
-        { count: 15, dimensions: { userAgent: "GPTBot", edgeResponseStatus: 200 }, sum: { edgeResponseBytes: 5000 } },
+        { count: 15, dimensions: { userAgent: "GPTBot", edgeResponseStatus: 200, ...(body.query.includes("clientRequestPath") ? { clientRequestPath: "/pricing", clientRequestHTTPHost: "new.example.com" } : {}) }, sum: { edgeResponseBytes: 5000 } },
       ] }] } }, errors: null });
     }
   }
@@ -140,6 +149,9 @@ globalThis.fetch = async (input, init) => {
           url.searchParams.get("page") === "0") return Response.json({ d: { TotalPages: 1 } });
       if (url.pathname.endsWith("/GetFeeds")) return Response.json({ d: feeds });
       if (url.pathname.endsWith("/GetUrlInfo")) {
+        if (url.searchParams.get("url") === site + "pricing") return Response.json({ d: {
+          Url: site + "pricing", HttpStatus: 200, IsPage: true, LastCrawledDate: "/Date(1796112000000-0700)/",
+        } });
         if (url.searchParams.get("url") === site + "article?lang=en") return Response.json({ d: { Url: site + "article?lang=en" } });
         return Response.json({ Message: "Expected unquoted URL" }, { status: 400 });
       }

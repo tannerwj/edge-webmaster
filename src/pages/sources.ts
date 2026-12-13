@@ -1,0 +1,150 @@
+import type { ToolCtx } from "../registry";
+import type { Site } from "../sites/model";
+import type { DetailRow, Source } from "../signals/model";
+import { permitted } from "../signals/store";
+import { str } from "../util";
+import { internalLink } from "./normalize";
+import type { PageDetails, PageScope, PageView } from "./model";
+
+type Tables = Record<string, DetailRow[]>;
+type UsePage = (url: string) => PageDetails | undefined;
+interface Snapshot { source: Source; captured_at: number; period: string; data: string }
+interface Mention { citations: string; id: string }
+interface Change { urls: string; title: string; id: string; occurred_at: number }
+
+function num(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function traffic(tables: Tables, use: UsePage, ai: boolean) {
+  for (const row of tables.Pages ?? []) {
+    const page = use(str(row.page));
+    if (!page) continue;
+    const m = page.metrics;
+    if (ai) {
+      m.google_ai_clicks = num(row.clicks);
+      m.google_ai_impressions = num(row.impressions);
+    } else {
+      m.clicks = num(row.clicks);
+      m.impressions = num(row.impressions);
+      m.position = num(row.position);
+      m.ctr = num(row.ctr);
+    }
+  }
+}
+
+function bing(tables: Tables, use: UsePage) {
+  for (const row of tables.Pages ?? []) {
+    const page = use(str(row.Url ?? row.Query));
+    if (!page) continue;
+    page.metrics.bing_clicks = num(row.Clicks);
+    page.metrics.bing_impressions = num(row.Impressions);
+  }
+  for (const row of tables["Crawl issues"] ?? []) {
+    const page = use(str(row.Url));
+    if (page) page.metrics.bing_http = num(row.HttpCode ?? row.HttpStatus);
+  }
+}
+
+function landings(tables: Tables, use: UsePage) {
+  for (const row of tables["Landing pages"] ?? []) {
+    const path = str(row.landingPage);
+    const page = path.startsWith("/") && use(path);
+    if (!page) continue;
+    page.metrics.sessions = num(row.sessions);
+    page.metrics.key_events = num(row.key_events);
+  }
+}
+
+function bots(tables: Tables, use: UsePage, host: string) {
+  for (const row of tables.Paths ?? []) {
+    if (str(row.clientRequestHTTPHost).toLowerCase() !== host) continue;
+    const page = use(str(row.clientRequestPath));
+    if (!page || num(row.requests) === undefined) continue;
+    const m = page.metrics;
+    m.crawler_requests = (m.crawler_requests ?? 0) + Number(row.requests);
+    if (Number(row.edgeResponseStatus) >= 400) m.crawler_errors = (m.crawler_errors ?? 0) + Number(row.requests);
+  }
+}
+
+function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, queries: PageView["queries"]) {
+  const tables: Tables = JSON.parse(row.data ?? "{}");
+  switch (row.source) {
+    case "google_ai": return traffic(tables, use, true);
+    case "search":
+      traffic(tables, use, false);
+      if (!exact) return;
+      for (const item of tables.Queries ?? []) {
+        if (item.page === exact) queries.push({ query: str(item.query), clicks: Number(item.clicks), impressions: Number(item.impressions) });
+      }
+      break;
+    case "analytics": return landings(tables, use);
+    case "bing": return bing(tables, use);
+    case "crawl": return bots(tables, use, host);
+  }
+}
+
+async function savedSources(ctx: ToolCtx, site: Site) {
+  const allowed = permitted(ctx, site);
+  const sources = ["search", "google_ai", "analytics", "bing", "crawl"];
+  const targets = Object.fromEntries(Object.entries(allowed).filter(([key]) => sources.includes(key)));
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT source,captured_at,summary->>'period' AS period,detail->'tables' AS data FROM site_reports WHERE id IN (
+      SELECT (SELECT id FROM site_reports WHERE site_url=?1 AND source=a.key AND property=a.value ORDER BY day DESC LIMIT 1)
+      FROM json_each(?2) a)`,
+  ).bind(site.site_url, JSON.stringify(targets)).all<Snapshot>();
+  return results;
+}
+
+async function localHistory(ctx: ToolCtx, root: string, exact: string) {
+  const [answers, edits] = await Promise.all([
+    ctx.env.DB.prepare(
+      "SELECT id,citations FROM visibility_answers WHERE site_url=?1 ORDER BY observed_at DESC,id LIMIT 501",
+    ).bind(root).all<Mention>(),
+    ctx.env.DB.prepare(
+      `SELECT id,urls,title,occurred_at FROM site_changes WHERE site_url=?1
+       AND (?2='' OR EXISTS(SELECT 1 FROM json_each(urls) WHERE value=?2))
+       ORDER BY occurred_at DESC,id LIMIT 101`,
+    ).bind(root, exact).all<Change>(),
+  ]);
+  return { mentions: answers.results, changes: edits.results };
+}
+
+function applyHistory(rows: Awaited<ReturnType<typeof localHistory>>, use: UsePage, exact: string, limited: string[]) {
+  const examples: string[] = [];
+  const changes: PageView["changes"] = [];
+  if (rows.mentions.length > 500) limited.push("Latest 500 answers");
+  if (rows.changes.length > 100) limited.push("Latest 100 changes");
+  for (const row of rows.mentions.slice(0, 500)) {
+    const urls: string[] = JSON.parse(row.citations);
+    for (const url of urls) {
+      const page = use(url);
+      if (!page) continue;
+      page.metrics.cited_answers = (page.metrics.cited_answers ?? 0) + 1;
+      if (url === exact && examples.length < 12) examples.push(row.id);
+    }
+  }
+  for (const row of rows.changes.slice(0, 100)) {
+    const urls: string[] = JSON.parse(row.urls);
+    for (const url of urls) {
+      const page = use(url);
+      if (page && !page.latest_change) page.latest_change = row.occurred_at;
+    }
+    if (exact) changes.push({ id: row.id, title: row.title, occurred_at: row.occurred_at });
+  }
+  return { examples, changes };
+}
+
+export async function pageSources(ctx: ToolCtx, site: Site, use: UsePage, scope: PageScope, exact: string) {
+  const [reports, history] = await Promise.all([savedSources(ctx, site), localHistory(ctx, site.site_url, exact)]);
+  const queries: PageView["queries"] = [];
+  const own = (raw: string) => {
+    if (!raw || (!raw.startsWith("/") && !raw.startsWith(site.site_url))) return;
+    try { return use(internalLink(raw, site.site_url)); } catch { return; }
+  };
+  for (const row of reports) {
+    scope.reports.push({ source: row.source, captured_at: row.captured_at, period: row.period });
+    applyReport(row, own, new URL(site.site_url).hostname, exact, queries);
+  }
+  return { queries, ...applyHistory(history, own, exact, scope.limited) };
+}

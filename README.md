@@ -19,11 +19,25 @@ Edge Webmaster gives agents a map of the services, properties, and operations th
 
 For manual installation, provider credentials, upgrades and rollback, see the [deployment guide](DEPLOY.md).
 
+## Give an agent a site to manage
+
+In **Sites**, add each HTTPS hostname, confirm the exact provider properties, and save the brand, audience, goals, competitors and verified facts. Collect a baseline in **Reports**. Under **Agent access**, grant the site and only the provider properties that agent needs. A site grant alone lets an agent read shared context and local evidence. It does not grant provider access.
+
+Ask a connected agent to run this read-only check in code mode.
+
+```js
+const { sites: work, next } = await sites.portfolio({ limit: 10 })
+return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, focus, due })), next }
+```
+
+[Read the site operations guide](docs/sites.md) for the URL inventory, report monitors, AI visibility, and repeatable evidence reviews.
+
 ## Choose what to connect
 
 | Provider | What you can do | What you need |
 | --- | --- | --- |
-| Google Search Console | See search queries, clicks and impressions, inspect URLs, and manage sitemaps | Google sign-in or a service account with access to your property |
+| AI visibility | Track questions, compare recommendations, inspect source links and verify claims | Paste answers from any engine or authorize specific web search runs with a site’s OpenAI or Perplexity API key |
+| Google Search Console | Compare search and generative AI traffic, find search opportunities, inspect URLs and manage sitemaps | Google sign-in or a service account with access to your property |
 | Google Analytics 4 | Report on traffic channels, compare periods and query realtime data | The same Google connection, with access to a GA4 property |
 | Bing Webmaster Tools | Manage site verification and sitemaps, check indexing and crawl status, and submit URLs | Bing Webmaster API key and a verified site |
 | PageSpeed Insights and CrUX | Run mobile or desktop lab tests and look up real-user performance and history | Public URL for a lab test. A Google API key and sufficient traffic for CrUX |

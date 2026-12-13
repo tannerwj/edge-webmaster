@@ -1,3 +1,4 @@
+import { pageTools } from "../pages/tools";
 import { portfolioTool } from "../signals/portfolio";
 import { watchTools } from "../signals/watches";
 import { visibilityTools } from "../visibility/tools";
@@ -22,6 +23,7 @@ const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 export const siteTools: ToolDef[] = [
   ...visibilityTools,
   portfolioTool,
+  ...pageTools,
   ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,

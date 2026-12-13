@@ -60,7 +60,7 @@ async function aiPerformance(query: Query, ctx: ToolCtx, args: Args) {
     read(range.current, []), read(range.previous, []), read(range.current, ["page"]), read(range.current, ["date"]),
   ]);
   return { range, scope, current: traffic(current), previous: traffic(previous),
-    trend: withDate(trend), pages: searchRows(pages, "page").slice(0, 20).map(({ page, clicks, impressions, ctr }) => ({ page, clicks, impressions, ctr })),
+    trend: withDate(trend), pages: searchRows(pages, "page").slice(0, 100).map(({ page, clicks, impressions, ctr }) => ({ page, clicks, impressions, ctr })),
     coverage: "Google generative AI features only. No query, position or recommendation data. Empty results are unknown. Coverage begins 2026-05-18." };
 }
 

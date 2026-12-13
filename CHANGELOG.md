@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — 2026-12-13
+
+- Sites now share profiles, property mappings, a change log and a prioritized portfolio across authorized clients.
+- Collect daily site reports, flag thresholds and coordinate due refreshes. Google reports include the generative AI scope and a query and page opportunity review.
+- Join page inventories with inspections, search, analytics, AI crawler paths and citations. Follow internal links and check for duplicated content or outdated crawl evidence.
+- Track AI answers through manual imports or individually approved API runs. Compare brands, quoted attributes, factual discrepancies, recommendations and source priority.
+- Expanded Google, Bing, Cloudflare crawler and IndexNow operations, OAuth consent, reusable workflows and private feedback.
+- Apply migrations through `0010_pages.sql` before activating this version. Existing mappings and token scopes continue to work. Review unrestricted writers before enabling paid runs.
+
 ## 0.2.0 — 2026-11-25
 
 The setup wizard is now a real dashboard, and the Google sign-in flow is
