@@ -1,3 +1,5 @@
+import { visibilityTools } from "../visibility/tools";
+import { siteTool } from "./definition";
 import { SOURCES, REVIEW_STATES } from "../signals/model";
 import { brief, getReport, refreshReports, reportHistory, reviewFinding } from "../signals/store";
 import { obj, type ToolDef } from "../registry";
@@ -8,16 +10,6 @@ const text = { type: "string" };
 const strings = { type: "array", items: text };
 const source = { type: "string", enum: Object.keys(SOURCES) };
 const number = { type: "integer" };
-const root = { ...text, description: "Exact site root, e.g. https://example.com/ (not a provider property)." };
-
-export function siteTool(
-  method: string, description: string, handler: ToolDef["handler"],
-  fields: Record<string, unknown> = {}, required: string[] = [], write = false,
-): ToolDef {
-  return { name: "sites_" + method, namespace: "sites", description, handler, write,
-    inputSchema: obj({ site_url: root, ...fields }, ["site_url", ...required]) };
-}
-
 const profile = obj({
   audience: text, offering: text, market: text, goal: text,
   topics: strings, aliases: strings, competitors: strings, facts: strings,
@@ -25,6 +17,7 @@ const profile = obj({
 const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 
 export const siteTools: ToolDef[] = [
+  ...visibilityTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,
     description: "List saved websites and permitted provider mappings. Use next as after to continue.",

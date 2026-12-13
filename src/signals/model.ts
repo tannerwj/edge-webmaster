@@ -1,6 +1,7 @@
 import type { Finding } from "./search";
 
 export const SOURCES = {
+  visibility: { name: "AI visibility", provider: "sites" },
   search: { name: "Google Search", provider: "gsc" },
   google_ai: { name: "Google AI", provider: "gsc" },
   analytics: { name: "Acquisition", provider: "ga4" },

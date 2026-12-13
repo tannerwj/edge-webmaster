@@ -1,3 +1,4 @@
+import { visibilitySnapshot } from "../visibility/reports";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
@@ -24,7 +25,8 @@ function permitted(ctx: ToolCtx, site: Site): Access {
   const out: Access = {};
   for (const source of keys) {
     const ns = SOURCES[source].provider;
-    if (ns === "pagespeed") {
+    if (ns === "sites") out[source] = site.site_url;
+    else if (ns === "pagespeed") {
       if (!ctx.grants || ctx.grants.pagespeed) out[source] = site.site_url;
     } else if (site.properties[ns]) out[source] = site.properties[ns];
   }
@@ -65,7 +67,7 @@ export async function refreshReports(ctx: ToolCtx, args: Args) {
   const results: RefreshResult[] = [];
   for (const { source, property } of targets) {
     try {
-      const report = await collect(ctx, site.site_url, source, property);
+      const report = source === "visibility" ? await visibilitySnapshot(ctx, site) : await collect(ctx, site.site_url, source, property);
       results.push({ source, report: await saveReport(ctx, site, source, property, report) });
     } catch (error) {
       const message = error instanceof OpError ? error.message : "Could not collect this source. Check the connection and try again.";

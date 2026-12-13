@@ -13,6 +13,24 @@ let searchBlocks = [];
 globalThis.fetch = async (input, init) => {
   const url = new URL(input);
   if (init?.redirect === "error") throw new TypeError("Workers requires follow or manual redirects");
+  if (url.href === "https://api.openai.com/v1/responses" || url.href === "https://api.perplexity.ai/v1/agent") {
+    const data = JSON.parse(init.body);
+    if (new Headers(init.headers).get("authorization") !== "Bearer local-engine-fixture" ||
+        data.store !== false || data.input.includes("DO-NOT-SEND") || data.instructions.includes("DO-NOT-SEND") ||
+        data.tools[0].type !== "web_search" || data.max_output_tokens > 2000 || init.redirect !== "manual") {
+      throw new Error("Incorrect engine request");
+    }
+    if (data.model === "fail") return Response.json({ error: "secret provider diagnostics" }, { status: 429 });
+    const openai = url.hostname === "api.openai.com";
+    const source = "https://reviews.example.org/testing";
+    if ((openai ? data.max_tool_calls : data.max_steps) !== 3) throw new Error("Missing budget");
+    const search = openai ? { type: "web_search_call", action: { type: "search", queries: ["peak pricing"] } }
+      : { type: "search_results", queries: ["peak pricing"], results: [{ id: 1, url: source }, { id: 2, url: "https://unused.example.org/" }] };
+    return Response.json({ status: "completed", output: [search, { type: "message", role: "assistant", content: [
+      { type: "output_text", text: "Peak is cheaper. Harbor has more features. [1]",
+        annotations: openai ? [{ type: "url_citation", url: source }] : [] },
+    ] }] });
+  }
   if (url.href === "https://oauth2.googleapis.com/token") {
     const form = new URLSearchParams(init.body);
     const account = form.get("code") || form.get("refresh_token");

@@ -11,7 +11,7 @@ function Sources({ site_url, sources, connectors, changed }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const configured = (src: Source) => connectors.some(c => c.namespace === SOURCES[src].provider && c.configured);
+  const configured = (src: Source) => src === "visibility" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured);
   const [checked, select] = useState(sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
   async function run() {
     setBusy(true);

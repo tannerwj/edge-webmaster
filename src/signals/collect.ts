@@ -124,7 +124,7 @@ function providerReader(ctx: ToolCtx, source: Source, property: string): Read {
   };
 }
 
-export async function collect(ctx: ToolCtx, site: string, source: Source, property: string): Promise<ReportData> {
+export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source, "visibility">, property: string): Promise<ReportData> {
   const read = providerReader(ctx, source, property);
   const hostname = new URL(site).hostname;
   switch (source) {
