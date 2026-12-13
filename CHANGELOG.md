@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-12-13
+
+- Find existing sites across connected services and review exact host matches before adding profiles. The setup checklist reports missing context, authorized provider coverage and next tasks.
+- Inspect the default URLs on GA4 web streams. Scoped discovery limits property suggestions to granted sites and providers.
+- Plan experiments against logged launches and compare Google Search, Google AI, GA4 or reviewed AI visibility metrics. Inspect eligible samples, missing days, comparison pages and overlapping site changes before recording a decision.
+- Apply migrations through `0011_experiments.sql` before deployment.
+
 ## 0.3.0 — 2026-12-13
 
 - Sites now share profiles, property mappings, a change log and a prioritized portfolio across authorized clients.

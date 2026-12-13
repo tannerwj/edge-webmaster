@@ -9,6 +9,10 @@ Edge Webmaster keeps context and evidence for each HTTPS hostname. Start with on
 3. Link the exact Search Console property, GA4 ID, Bing property, IndexNow root and Cloudflare zone you have verified. Leave unknown properties blank. A domain property or parent zone may span several hosts. Site reports use the selected hostname where the provider supports it. Direct provider grants cover the full granted property.
 4. In **Agent access** grant the saved root under Sites and grant each required provider separately. Start with read access. A scoped writer can update local data but cannot remap provider links. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
 
+**Find sites** checks selected providers on demand. Results distinguish exact origins, domain properties, parent zones, URL prefixes and GA4 web stream defaults. Confirm live hostnames and tags separately. Broad or ambiguous matches are left unselected. Each selected row needs a brand name. Up to twenty sites can be added per page. Existing sites are never overwritten and a failed row can be retried separately.
+
+Agents can call `sites.discover({})` for candidate sites, followed by `sites.readiness({site_url})` on each saved site. Discovery can spend read quota and checks up to ten Analytics properties per request. Use the returned cursors for more results. Individual property grants and limited site lists rely on declared grants instead of listing the whole account. Readiness checks saved state without contacting providers. A scoped writer can add a profile with no property links. Only an unrestricted writer or administrator can set property links. See [Google Analytics web streams](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams/list).
+
 The following example grants a hostname and its Search Console domain property. A site grant alone does not expose Google reports, even when someone has already saved them. A provider grant alone does not reveal the local site. An empty list grants every property in its namespace. Unrestricted credentials can access all sites and connected providers.
 
 ```json

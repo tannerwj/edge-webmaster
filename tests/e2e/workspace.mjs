@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { discoveryUI } from "./discovery-ui.mjs";
 import { experimentUI } from "./experiment-ui.mjs";
 import { pagesUI } from "./pages-ui.mjs";
 import { visibilityUI } from "./visibility-ui.mjs";
@@ -21,6 +22,7 @@ try {
   await page.getByRole("heading", { name: "Workspace overview" }).waitFor();
   await inspect("dashboard");
   await page.getByRole("link", { name: "Sites", exact: true }).click();
+  await discoveryUI(page, inspect);
   await page.getByRole("link", { name: "Add site" }).click();
   await page.getByLabel("Domain", { exact: true }).fill("studio.example.com");
   await page.getByLabel("Brand name").fill("Northwind");

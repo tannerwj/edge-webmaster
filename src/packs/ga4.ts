@@ -91,6 +91,21 @@ async function createWebStream(env: Parameters<typeof googleFetch>[0], args: Rec
   };
 }
 
+async function webStreams(env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+  const query = new URLSearchParams({ pageSize: "200" });
+  if (str(args.page_token)) query.set("pageToken", str(args.page_token));
+  const data = await googleFetch(env, ADMIN + "/" + propertyPath(args) + "/dataStreams?" + query);
+  const rows = Array.isArray(data.dataStreams) ? data.dataStreams : [];
+  const streams = rows.filter(isRecord).flatMap(row => {
+    const stream = row.webStreamData;
+    if (row.type !== "WEB_DATA_STREAM" || !isRecord(stream)) return [];
+    const url = URL.parse(str(stream.defaultUri));
+    if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) return [];
+    return [{ name: str(row.name), default_uri: url.origin, measurement_id: str(stream.measurementId) }];
+  });
+  return { streams, next: str(data.nextPageToken) || null };
+}
+
 export const ga4Pack: ConnectorPack = {
   id: "google-analytics",
   name: "Google Analytics 4",
@@ -150,6 +165,12 @@ export const ga4Pack: ConnectorPack = {
       inputSchema: obj(),
       write: false,
       handler: async (ctx) => googleFetch(ctx.env, `${ADMIN}/accountSummaries?pageSize=200`),
+    },
+    {
+      name: "ga4_list_web_streams", namespace: "ga4", write: false,
+      description: "List a property's web streams with default origins and measurement IDs. Use next as page_token. Confirm tag installation separately.",
+      inputSchema: obj({ property_id: { type: "string" }, page_token: { type: "string" } }, ["property_id"]),
+      handler: ({ env }, args) => webStreams(env, args),
     },
     {
       name: "ga4_get_metadata",

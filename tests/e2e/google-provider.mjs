@@ -75,7 +75,23 @@ globalThis.fetch = async (input, init) => {
       : kind === "landingPage" ? [row("/pricing", 125, 12), row("/calendar", 81, 6)] : [row("", 326, 32)] });
   }
   if (url.hostname === "analyticsadmin.googleapis.com" && url.pathname.endsWith("/accountSummaries")) {
+    if (url.searchParams.get("pageSize") === "200") return Response.json({ accountSummaries: [{ propertySummaries: [
+      { property: "properties/321", displayName: "Unrelated site name" },
+      { property: "properties/322", displayName: "new.example.com" },
+    ] }] });
     return Response.json({ accountSummaries: [] });
+  }
+  if (url.hostname === "analyticsadmin.googleapis.com" && url.pathname.endsWith("/properties/321/dataStreams")) {
+    return Response.json({ dataStreams: [
+      { name: "properties/321/dataStreams/1", type: "WEB_DATA_STREAM",
+        webStreamData: { defaultUri: "https://match.example.com", measurementId: "G-TEST" } },
+      { name: "properties/321/dataStreams/2", type: "WEB_DATA_STREAM",
+        webStreamData: { defaultUri: "https://user:password@invalid.example.com", measurementId: "G-INVALID" } },
+      { name: "properties/321/dataStreams/3", type: "IOS_APP_DATA_STREAM", iosAppStreamData: {} },
+    ] });
+  }
+  if (url.hostname === "analyticsadmin.googleapis.com" && url.pathname.endsWith("/properties/322/dataStreams")) {
+    return Response.json({ error: { message: "Hidden account info" } }, { status: 403 });
   }
   if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/searchAnalytics/query")) {
     const account = new Headers(init.headers).get("authorization").slice(7);

@@ -1,0 +1,42 @@
+import { obj, type ToolCtx, type ToolDef } from "../registry";
+import { OpError } from "../util";
+import type { Discovery } from "./discovery-model";
+import { listing } from "./listings";
+import { matchSites } from "./matching";
+import { PROVIDERS } from "./model";
+import type { Args } from "./store";
+import { choice, integer, listField, textField } from "./validate";
+
+async function discover(ctx: ToolCtx, args: Args): Promise<Discovery> {
+  if (ctx.grants && !ctx.grants.sites) throw new OpError("This agent does not have access to Sites.");
+  const available = PROVIDERS.filter(name => !ctx.grants || ctx.grants[name]);
+  const providers = args.providers === undefined ? available :
+    listField(args.providers, "providers", 5).map(name => choice(name, available));
+  const page = integer(args.cloudflare_page ?? 1, 1, 10000, "Cloudflare page");
+  const offset = integer(args.ga4_offset ?? 0, 0, 1000000, "GA4 property offset");
+  const limit = integer(args.limit ?? 50, 1, 100, "Limit");
+  const after = textField(args.after, "After", 270);
+  const reports = await Promise.all(providers.map(ns => listing(ctx, ns, page, offset)));
+  const matches = matchSites(reports.flatMap(r => r.listings), ctx.grants?.sites);
+  const keys = [...matches.keys()].filter(root => root > after).sort();
+  const roots = keys.slice(0, limit);
+  const { results } = await ctx.env.DB.prepare(
+    "SELECT site_url FROM sites WHERE site_url IN (SELECT value FROM json_each(?1))",
+  ).bind(JSON.stringify(roots)).all<{ site_url: string }>();
+  const saved = new Set(results.map(row => row.site_url));
+  return {
+    candidates: roots.map(site_url => ({ site_url, saved: saved.has(site_url), matches: matches.get(site_url)! })),
+    sources: reports.map(r => r.info), next: keys.length > limit ? roots.at(-1)! : null,
+    ga4_next: reports.find(r => r.info.provider === "ga4")?.next ?? null,
+    cloudflare_next: reports.find(r => r.info.provider === "cloudflare")?.next ?? null,
+    can_link: ctx.scope === "write" && !ctx.grants,
+  };
+}
+
+const int = { type: "integer" };
+export const discoveryTool: ToolDef = {
+  name: "sites_discover", namespace: "sites", write: false, handler: discover,
+  description: "Find candidate HTTPS sites from existing provider lists and up to 10 GA4 web stream lookups. Costs provider read quota. Scoped grants avoid account-wide discovery. Review matches before saving. Use next as after, ga4_next as ga4_offset and cloudflare_next as cloudflare_page.",
+  inputSchema: obj({ providers: { type: "array", items: { type: "string", enum: PROVIDERS } },
+    after: { type: "string" }, limit: int, ga4_offset: int, cloudflare_page: int }),
+};

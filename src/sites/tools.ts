@@ -3,6 +3,8 @@ import { pageTools } from "../pages/tools";
 import { portfolioTool } from "../signals/portfolio";
 import { watchTools } from "../signals/watches";
 import { visibilityTools } from "../visibility/tools";
+import { readinessTool } from "./readiness";
+import { discoveryTool } from "./discover";
 import { siteTool } from "./definition";
 import { SOURCES, REVIEW_STATES } from "../signals/model";
 import { brief, reviewFinding } from "../signals/brief";
@@ -24,6 +26,8 @@ const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 export const siteTools: ToolDef[] = [
   ...visibilityTools,
   portfolioTool,
+  discoveryTool,
+  readinessTool,
   ...pageTools,
   ...experimentTools,
   ...watchTools,

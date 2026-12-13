@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { workspace } from "./site-client.mjs";
+
+export async function discoveryUI(page, inspect) {
+  const site_url = "https://match.example.com/";
+  const root = "https://example.com/";
+  const link = name => page.getByRole("link", { name, exact: true });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const toggle = name => page.getByRole("checkbox", { name, exact: true });
+  const input = host => page.getByLabel("Brand name for " + host);
+  await link("Find sites").click();
+  await button("Find matching sites").click();
+  await toggle("match.example.com").waitFor();
+  assert.ok(await button("Add selected sites (0)").isDisabled());
+  await toggle("match.example.com").check();
+  await input("match.example.com").fill("Lark Calendar");
+  assert.equal(await page.locator("select[name$=ga4]").inputValue(), "321");
+  assert.equal(await page.locator("select[name$=gsc]").inputValue(), "");
+  await toggle("example.com").check();
+  await input("example.com").fill("Main Studio");
+  await inspect("find-sites");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await input("match.example.com").scrollIntoViewIfNeeded();
+  await inspect("find-sites-phone");
+  await workspace("save_site", { site_url: root, name: "Existing studio", profile: { goal: "Preserve me" } });
+  await button("Add selected sites (2)").click();
+  await page.getByRole("alert").filter({ hasText: /already exists/ }).waitFor();
+  await link("match.example.com →").click();
+  await page.getByRole("heading", { name: "Setup checklist" }).waitFor();
+  await page.getByText(/Provider coverage/).click();
+  await page.getByText(/No saved reports for this mapping/).first().waitFor();
+  await inspect("setup-phone");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await inspect("setup");
+  const site = await workspace("get_context", { site_url });
+  assert.equal(site.name, "Lark Calendar");
+  assert.deepEqual(site.properties, { ga4: "321" });
+  assert.equal((await workspace("get_context", { site_url: root })).profile.goal, "Preserve me");
+  await link("← All sites").click();
+  console.log("PASS Chrome provider discovery, reviewed property links, partial batch recovery, existing data preserved, readiness");
+}

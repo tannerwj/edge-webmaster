@@ -21,7 +21,7 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 ## Give an agent a site to manage
 
-In **Sites**, add each HTTPS hostname, confirm the exact provider properties, and save the brand, audience, goals, competitors and verified facts. Collect a baseline in **Reports**. Under **Agent access**, grant the site and only the provider properties that agent needs. A site grant alone lets an agent read shared context and local evidence. It does not grant provider access.
+Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Under **Agent access**, grant the site and only the provider properties that agent needs. A site grant alone lets an agent read shared context and local evidence. It does not grant provider access.
 
 Ask a connected agent to run this read-only check in code mode.
 

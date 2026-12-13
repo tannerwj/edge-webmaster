@@ -109,3 +109,10 @@
 .periods > div { background: var(--surface-muted); padding: 9px 12px; border-radius: 6px; }
 .periods > div:nth-child(2) { border: 1px dashed var(--line); background: transparent; }
 .experiment .metrics-row dd { overflow-wrap: anywhere; }
+
+.sites fieldset.discovery-group { border: none; margin: 0; padding: 0; min-width: 0; }
+.sites .candidate { margin: 10px 0 0; }
+.candidate .site-fields { margin-bottom: 0; }
+.candidate:has(:checked) { border-color: var(--accent-text); }
+.candidate small { margin-top: 4px; }
+.candidate label { min-width: 0; }
