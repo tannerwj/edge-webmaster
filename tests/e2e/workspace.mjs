@@ -22,7 +22,7 @@ try {
     assert.equal(icon.headers()["content-type"], type);
   }
   await page.getByRole("link", { name: "Agent access" }).click();
-  await page.getByRole("button", { name: /^Cloudflare Access/ }).click();
+  await page.getByRole("heading", { name: "Your connected agents" }).waitFor();
   await page.getByRole("button", { name: "Copy URL" }).waitFor();
   await inspect("agent-access");
   await page.getByRole("link", { name: "Dashboard" }).click();
@@ -32,6 +32,18 @@ try {
   await page.getByRole("button", { name: "Run report", exact: true }).click();
   await page.getByRole("cell", { name: "last search query" }).waitFor();
   await inspect("site-report");
+  await page.getByRole("link", { name: "Connections", exact: true }).click();
+  await page.locator("section").filter({ has: page.getByRole("heading", { name: "Cloudflare AI Crawl Control" }) }).getByRole("link", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Save the API token" }).click();
+  await page.getByLabel("Cloudflare API token").fill("cloudflare-fixture");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved. Now test the connection.").waitFor();
+  await page.getByRole("link", { name: "Site reports", exact: true }).click();
+  await page.getByRole("radio", { name: /AI crawler activity/ }).check();
+  await page.getByLabel("Cloudflare zone origin").fill("https://new.example.com/");
+  await page.getByRole("button", { name: "Run report", exact: true }).click();
+  await page.getByRole("cell", { name: "GPTBot", exact: true }).waitFor();
+  await inspect("crawler-report");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("combobox", { name: "Choose a report" }).waitFor();
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -39,6 +51,19 @@ try {
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("link", { name: "Connections", exact: true }).click();
   await page.getByRole("heading", { name: "Connections", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: /Setup session/ }).click();
+  await page.getByRole("link", { name: "Send feedback" }).click();
+  await page.getByRole("heading", { name: "Maintainer inbox" }).waitFor();
+  await page.getByLabel("Title").fill("Synthetic browser report");
+  await page.getByText("Add structured details", { exact: true }).click();
+  await page.getByLabel("Actual result").fill("A synthetic result from Chrome");
+  await page.getByRole("button", { name: "Send feedback" }).click();
+  await page.getByText(/Filed with this deployment/).waitFor();
+  await page.getByText(/Synthetic browser report · new/).click();
+  await page.getByText("A synthetic result from Chrome", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "acknowledged" }).click();
+  await page.getByText(/Synthetic browser report · acknowledged/).waitFor();
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: /Setup session/ }).click();
   await page.getByRole("button", { name: "Dark", exact: true }).click();
@@ -49,9 +74,10 @@ try {
   await inspect("mobile-connections");
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("link", { name: "Agent access" }).click();
-  await page.getByRole("button", { name: /^Agent tokens/ }).click();
+  await page.getByText("Automation tokens", { exact: true }).click();
   await page.setViewportSize({ width: 320, height: 720 });
   await page.getByLabel("Token name").fill("mobile check");
+  await page.getByLabel("Expires in").selectOption("7");
   await page.getByRole("button", { name: "Create token", exact: true }).click();
   await page.getByRole("button", { name: "Revoke mobile check" }).waitFor();
   await page.getByRole("button", { name: "Revoke mobile check" }).click();
@@ -59,7 +85,7 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0));
   await inspect("mobile-agent");
   assert.deepEqual(errors, []);
-  console.log("PASS desktop and mobile Chrome navigation, Search Console report, and dark theme");
+  console.log("PASS desktop and mobile Chrome navigation, Search Console and Cloudflare reports, and dark theme");
 } finally {
   await browser.close();
 }

@@ -13,16 +13,17 @@ export async function createAgentToken(
   env: Env,
   name: string,
   scope: "read" | "write",
-  grants: Grants | null = null,
-): Promise<{ token: string; record: AgentToken }> {
+  grants: Grants | null,
+  expiresAt: number,
+): Promise<{ token: string; record: AgentToken & { expires_at: number } }> {
   const token = randomToken("ew_");
   const id = randomToken("tok_").slice(0, 16);
   await env.DB.prepare(
-    "INSERT INTO agent_tokens (id, name, token_hash, scope, created_at, grants) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    "INSERT INTO agent_tokens (id, name, token_hash, scope, created_at, grants, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
   )
-    .bind(id, name, await sha256Hex(token), scope, nowSec(), JSON.stringify(grants))
+    .bind(id, name, await sha256Hex(token), scope, nowSec(), JSON.stringify(grants), expiresAt)
     .run();
-  return { token, record: { id, name, scope, grants } };
+  return { token, record: { id, name, scope, grants, expires_at: expiresAt } };
 }
 
 export async function authenticateAgentToken(env: Env, raw: string): Promise<AgentToken | null> {

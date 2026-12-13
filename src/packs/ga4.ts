@@ -32,6 +32,64 @@ async function runReport(ctx: { env: Parameters<typeof googleFetch>[0] }, args: 
   });
 }
 
+async function matchingResources(env: Parameters<typeof googleFetch>[0], endpoint: string, field: string, matches: (item: Record<string, unknown>) => boolean) {
+  const found: Record<string, unknown>[] = [];
+  let pageToken = "";
+  do {
+    const url = new URL(endpoint);
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const data = await googleFetch(env, url.href);
+    const rows = data[field];
+    if (Array.isArray(rows)) found.push(...rows.filter(isRecord).filter(matches));
+    pageToken = str(data.nextPageToken);
+  } while (pageToken);
+  if (found.length > 1) throw new OpError("Several matching resources exist. Select the intended resource by its ID.");
+  return found[0];
+}
+
+async function createProperty(env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+  const account = str(args.account_id).replace(/^accounts\//, "");
+  const displayName = str(args.display_name).trim();
+  const timeZone = str(args.time_zone).trim();
+  const currencyCode = str(args.currency_code).trim().toUpperCase();
+  if (!/^\d+$/.test(account) || !displayName || !timeZone || !/^[A-Z]{3}$/.test(currencyCode)) {
+    throw new OpError("Provide a numeric account ID, property name, IANA time zone and three-letter currency code.");
+  }
+  const endpoint = ADMIN + "/properties";
+  const parent = "accounts/" + account;
+  const existing = await matchingResources(env, endpoint + "?" + new URLSearchParams({ filter: "parent:" + parent }), "properties", row => row.displayName === displayName);
+  if (existing) {
+    if (existing.timeZone !== timeZone || existing.currencyCode !== currencyCode) throw new OpError("A property with that name has different settings. Choose a different name or use the existing property ID.");
+    return { property: existing, created: false };
+  }
+  const property = await googleFetch(env, endpoint, {
+    method: "POST", body: JSON.stringify({ parent, displayName, timeZone, currencyCode }),
+  });
+  return { property, created: true };
+}
+
+async function createWebStream(env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+  const endpoint = `${ADMIN}/${propertyPath(args)}/dataStreams`;
+  const url = URL.parse(str(args.site_url));
+  const displayName = str(args.display_name).trim();
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.href !== url.origin + "/" || !displayName) {
+    throw new OpError("Provide a web stream name and the site's HTTP or HTTPS homepage.");
+  }
+  const defaultUri = url.origin;
+  const existing = await matchingResources(env, endpoint, "dataStreams", row =>
+    row.type === "WEB_DATA_STREAM" && isRecord(row.webStreamData) && URL.parse(str(row.webStreamData.defaultUri))?.origin === defaultUri);
+  const stream = existing ?? await googleFetch(env, endpoint, {
+    method: "POST", body: JSON.stringify({ type: "WEB_DATA_STREAM", displayName, webStreamData: { defaultUri } }),
+  });
+  const measurementId = isRecord(stream.webStreamData) ? str(stream.webStreamData.measurementId) : "";
+  if (!/^G-[A-Z0-9]+$/.test(measurementId)) throw new OpError("GA4 did not return a valid web measurement ID. Check the stream in Google Analytics.");
+  return {
+    stream, created: !existing, measurement_id: measurementId,
+    tag_source: `https://www.googletagmanager.com/gtag/js?id=${measurementId}`,
+    next_step: "Configure the existing Google tag with this measurement ID, or install it using the site's consent settings. Confirm a test visit in GA4 Realtime.",
+  };
+}
+
 export const ga4Pack: ConnectorPack = {
   id: "google-analytics",
   name: "Google Analytics 4",
@@ -42,7 +100,7 @@ export const ga4Pack: ConnectorPack = {
   connectionId: "google",
   setupKind: "oauth-or-service-account",
   authLabel: "OAuth or service account",
-  access: "Read-only",
+  access: "Read + write actions",
   examples: [
     "Report sessions, users and conversions for a GA4 property",
     "Compare traffic between two periods",
@@ -71,6 +129,18 @@ export const ga4Pack: ConnectorPack = {
     return { ok: true, detail: `${count} properties visible`, count, items, propertyIds };
   },
   tools: [
+    {
+      name: "ga4_create_property", namespace: "ga4", write: true,
+      description: "Create a GA4 property in an existing Analytics account, or reuse a matching property. Requires Analytics Edit access.",
+      inputSchema: obj({ account_id: { type: "string" }, display_name: { type: "string" }, time_zone: { type: "string" }, currency_code: { type: "string" } }, ["account_id", "display_name", "time_zone", "currency_code"]),
+      handler: ({ env }, args) => createProperty(env, args),
+    },
+    {
+      name: "ga4_create_web_stream", namespace: "ga4", write: true,
+      description: "Create or reuse a GA4 web stream for a site and return its measurement ID for installing the Google tag.",
+      inputSchema: obj({ property_id: { type: "string" }, display_name: { type: "string" }, site_url: { type: "string" } }, ["property_id", "display_name", "site_url"]),
+      handler: ({ env }, args) => createWebStream(env, args),
+    },
     {
       name: "ga4_list_properties",
       namespace: "ga4",

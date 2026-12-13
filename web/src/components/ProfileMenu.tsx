@@ -1,3 +1,4 @@
+import { Link } from "./nav";
 import { useEffect, useRef, useState } from "react";
 import { api, type Me, type ThemePref } from "../api";
 
@@ -76,6 +77,7 @@ export function ProfileMenu({
               </button>
             ))}
           </div>
+          <p><Link href="/feedback" onClick={() => setOpen(false)}>Send feedback</Link></p>
           <button type="button" className="ghost profile-logout" onClick={() => void logout()}>
             Log out
           </button>

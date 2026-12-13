@@ -23,6 +23,11 @@
       "migrations_dir": "migrations"
     }
   ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV"
+    }
+  ],
   "worker_loaders": [
     {
       "binding": "LOADER"
@@ -69,7 +74,13 @@
           "binding": "LOADER"
         }
       ],
-      "workers_dev": false
+      "workers_dev": false,
+      "kv_namespaces": [
+        {
+          "binding": "OAUTH_KV",
+          "id": "d5ab547286a2403093123d9721f0616e"
+        }
+      ]
     }
   }
 }

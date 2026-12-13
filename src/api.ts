@@ -1,3 +1,4 @@
+import { submitFeedback } from "./feedback";
 import { configureIndexNow, disconnectIndexNow, submitIndexNow } from "./packs/indexnow";
 import { liveToolsFor } from "./runtime";
 import { validGrants } from "./grants";
@@ -135,6 +136,7 @@ async function statusBody(env: Env) {
     mode: env.MCP_MODE ?? "code",
     bootstrap_open: false,
     managed_oauth: Boolean(env.ACCESS_MCP_AUD && env.ACCESS_TEAM_DOMAIN),
+    agent_oauth: Boolean(env.OAUTH_KV),
     summary,
     dashboard: summary,
     connectors: statuses.map((s) => {
@@ -298,12 +300,10 @@ async function disconnectConnector(env: Env, id: string): Promise<Response> {
     invalidateGoogleTokenCache();
   } else if (id === "indexnow") {
     await disconnectIndexNow(env);
-  } else if (id === "bing-webmaster") {
-    await deleteCredential(env, "bing");
-  } else if (id === "pagespeed-crux") {
-    await deleteCredential(env, "pagespeed");
   } else {
-    return json({ error: "Unknown connector." }, 404);
+    const pack = PACKS.find(candidate => candidate.id === id);
+    if (!pack) return json({ error: "Unknown connector." }, 404);
+    await deleteCredential(env, pack.connectionId);
   }
   return json({ ok: true });
 }
@@ -311,9 +311,9 @@ async function disconnectConnector(env: Env, id: string): Promise<Response> {
 export async function handleApi(req: Request, env: Env, ctx: ExecutionContext, path: string): Promise<Response> {
   const url = new URL(req.url);
   if (path === "/api/login" && req.method === "POST") return login(req, env);
-  if (path === "/api/feedback" && req.method === "POST") return handleFeedback(req, env);
   const identity = await resolveIdentity(req, env);
   if (!identity) return json({ error: "Sign in with Access or your setup token." }, 401);
+  if (path === "/api/feedback") return handleFeedback(req, env, identity.key);
   if (path === "/api/me" && req.method === "GET") {
     const theme = await getTheme(env, identity.key);
     return json({ email: identity.email, identity: identity.identity, preferences: { theme } });
@@ -422,7 +422,7 @@ Add ${origin}/mcp as a remote HTTP MCP server. Sign in with Cloudflare Access wh
 function setupAgentDoc(origin: string): string {
   return `# Edge Webmaster agent setup
 
-Add a remote HTTP MCP server at ${origin}/mcp/token.
+Add a remote HTTP MCP server at ${origin}/mcp.
 Set the Authorization header from the token created in Agent access:
 
     Authorization: Bearer <YOUR_TOKEN>
@@ -479,8 +479,14 @@ async function routeConnectors(req: Request, env: Env, ctx: ExecutionContext, pa
   return null;
 }
 
+function tokenLifetime(value: unknown) {
+  const days = value ?? 90;
+  if (typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= 365) return nowSec() + days * 86_400;
+  return null;
+}
+
 async function routeTokens(req: Request, env: Env, ctx: ExecutionContext, path: string): Promise<Response | null> {
-  if (path === "/api/tokens" && req.method === "GET") return json({ tokens: await listAgentTokens(env) });
+  if (req.method === "GET" && path === "/api/tokens") return json({ tokens: await listAgentTokens(env) });
   if (path === "/api/tokens" && req.method === "POST") {
     const body = await readObject(req);
     if (body instanceof Response) return body;
@@ -488,7 +494,9 @@ async function routeTokens(req: Request, env: Env, ctx: ExecutionContext, path: 
     const scope = str(body.scope) === "write" ? "write" : "read";
     const grants = body.grants ?? null;
     if (grants !== null && !validGrants(grants)) return json({ error: "Check the connector selection and property identifiers." }, 400);
-    const created = await createAgentToken(env, name, scope, grants);
+    const expiresAt = tokenLifetime(body.expires_in_days);
+    if (expiresAt === null) return json({ error: "Token lifetime must be between 1 and 365 days." }, 400);
+    const created = await createAgentToken(env, name, scope, grants, expiresAt);
     audit(ctx, env, "setup-ui", "token.create", `${name}:${scope}`);
     return json({ token: created.token, record: created.record });
   }
@@ -514,21 +522,25 @@ async function metrics(env: Env): Promise<Record<string, unknown>> {
   return { window_days: 7, tools: byTool.results ?? [], audit: recentAudit.results ?? [] };
 }
 
-async function handleFeedback(req: Request, env: Env): Promise<Response> {
+async function handleFeedback(req: Request, env: Env, actor: string): Promise<Response> {
+  if (req.method === "GET") {
+    const rows = await env.DB.prepare("SELECT id,ts,role,message,type,title,status,details FROM feedback ORDER BY id DESC LIMIT 100").all();
+    return json({ reports: rows.results });
+  }
   const body = await readObject(req);
   if (body instanceof Response) return body;
-  const message = str(body.message).slice(0, 4000);
-  if (!message) return json({ error: "message is required." }, 400);
-  const role = str(body.role) || "user";
-  const result = await env.DB.prepare(
-    "INSERT INTO feedback (ts, role, message, context) VALUES (?1, ?2, ?3, ?4)",
-  )
-    .bind(nowSec(), role, message, str(body.context).slice(0, 500))
-    .run();
-  return json({
-    receipt: `feedback #${result.meta.last_row_id}`,
-    note: "Stored on this deployment. The maintainer reviews feedback from the setup page; for bugs that affect everyone, also open an issue on the project repository.",
-  });
+  if (req.method === "PATCH" && Number.isSafeInteger(body.id) &&
+      ["acknowledged", "planned", "finished", "declined"].includes(str(body.status))) {
+    const result = await env.DB.prepare("UPDATE feedback SET status=?1 WHERE id=?2").bind(body.status, body.id).run();
+    return result.meta.changes ? json({ ok: true }) : json({ error: "Report not found." }, 404);
+  }
+  if (req.method !== "POST") return json({ error: "Unsupported feedback request." }, 405);
+  try {
+    return json(await submitFeedback(env, actor, body));
+  } catch (error) {
+    if (error instanceof OpError) return json({ error: error.message }, 400);
+    throw error;
+  }
 }
 
 export async function handleGoogleCallback(req: Request, env: Env): Promise<Response> {

@@ -227,12 +227,12 @@ describe("pagespeed pack against a mocked Google upstream", () => {
 });
 
 describe("IndexNow agent grants", () => {
-  it("enforces the exact site grant before either checking a file or submitting", async () => {
+  it("enforces the exact site grant on setup, checking and submission", async () => {
     const ctx = ctxFor(makeEnv(new FakeD1()));
     const upstream = vi.fn();
     vi.stubGlobal("fetch", upstream);
     const tools = grantTools(indexNowPack.tools, { indexnow: ["https://example.com/"] });
-    expect(tools.map(t => t.write)).toEqual([false, true]);
+    expect(tools.map(t => t.write)).toEqual([true, true, false, true]);
     for (const t of tools) {
       await expect(async () => t.handler(ctx, { site_url: "https://other.example/" })).rejects.toThrow("access to that property");
     }

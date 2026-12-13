@@ -4,7 +4,7 @@ import { api, errText, type Connector, type StatusBody } from "../api";
 import { Link } from "../components/nav";
 import { StatusPill } from "../components/StatusPill";
 import { TestConnectionButton } from "../components/TestConnectionButton";
-import { BingSetup, GoogleSetup, PageSpeedSetup, ResultLine, runTest, type TestResult } from "./connectorSetup";
+import { BingSetup, CloudflareSetup, GoogleSetup, PageSpeedSetup, ResultLine, runTest, type TestResult } from "./connectorSetup";
 
 export function ConnectionsOverview({ status }: { status: StatusBody }) {
   return (
@@ -98,6 +98,7 @@ export function ConnectorPage({
           {isGoogle && <GoogleSetup packs={googlePacks.length ? googlePacks : [connector]} refresh={refresh} onTest={test} />}
           {connector.id === "bing-webmaster" && <BingSetup c={connector} refresh={refresh} onTest={test} />}
           {connector.id === "pagespeed-crux" && <PageSpeedSetup c={connector} refresh={refresh} onTest={test} />}
+          {connector.id === "cloudflare-ai-crawl" && <CloudflareSetup c={connector} refresh={refresh} onTest={test} />}
           {connector.id === "indexnow" && <IndexNowSetup sites={connector.health?.items ?? []} refresh={refresh} />}
         </div>
       </section>
@@ -122,6 +123,7 @@ export function ConnectorPage({
           <div className="card">
             <p className="tags small muted">{connector.provider} • {connector.auth_label} • {connector.access}</p>
             <p>{connector.description}</p>
+            {connector.namespace === "bing" && <p className="small"><a href="https://www.bing.com/webmasters/">Open Bing AI Performance in Webmaster Tools</a></p>}
             {connector.examples.length > 0 && (
               <>
                 <p className="small label-strong">What your agent can do</p>
