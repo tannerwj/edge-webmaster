@@ -21,6 +21,22 @@ globalThis.fetch = async (input, init) => {
   if (url.href === "https://www.googleapis.com/webmasters/v3/sites") {
     return Response.json({ siteEntry: [{ siteUrl: "sc-domain:example.com", permissionLevel: "siteOwner" }] });
   }
+  if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/runPagespeed")) {
+    return Response.json({ id: url.searchParams.get("url"), lighthouseResult: {
+      categories: { performance: { score: 0.69 } }, audits: { "largest-contentful-paint": { displayValue: "4.5 s" } },
+    } });
+  }
+  if (url.hostname === "analyticsdata.googleapis.com" && url.pathname.endsWith("/properties/321:runReport")) {
+    const req = JSON.parse(init.body);
+    const filter = req.dimensionFilter.filter;
+    if (!filter || filter.fieldName !== "hostName" || filter.stringFilter.matchType !== "EXACT") throw new Error("Expected exact host filter");
+    const kind = req.dimensions[0]?.name;
+    const row = (label, sessions, keyEvents) => ({
+      dimensionValues: label ? [{ value: label }] : [], metricValues: [{ value: String(sessions) }, { value: String(keyEvents) }],
+    });
+    return Response.json({ rows: kind === "sessionSource" ? [row("google", 250, 19), row("chatgpt.com", 75, 12), row("fakechatgpt.com", 1, 1)]
+      : kind === "landingPage" ? [row("/pricing", 125, 12), row("/calendar", 81, 6)] : [row("", 326, 32)] });
+  }
   if (url.hostname === "analyticsadmin.googleapis.com" && url.pathname.endsWith("/accountSummaries")) {
     return Response.json({ accountSummaries: [] });
   }
@@ -95,6 +111,9 @@ globalThis.fetch = async (input, init) => {
     const code = "258CAD36B9EEE22F1CFDEB4C239D26BB";
     if (url.pathname.endsWith("/GetUserSites")) return Response.json({ d: [{ Url: site, AuthenticationCode: code }] });
     if (method === "GET" && url.searchParams.get("siteUrl") === site) {
+      if (url.pathname.endsWith("/GetPageStats")) return Response.json({ d: [{ Url: site + "article", Clicks: 120, Impressions: 700 }] });
+      if (url.pathname.endsWith("/GetCrawlIssues")) return Response.json({ d: [{ Url: site + "old", HttpCode: 404 }] });
+      if (url.pathname.endsWith("/GetQueryStats")) return Response.json({ d: [{ Query: "team scheduler", Clicks: 90 }] });
       if (url.pathname.endsWith("/GetUrlSubmissionQuota")) return Response.json({ d: { DailyQuota: 10, MonthlyQuota: 50 } });
       if (url.pathname.endsWith("/GetContentSubmissionQuota")) return Response.json({ d: { DailyQuota: 3 } });
       if (url.pathname.endsWith("/GetCrawlSettings")) return Response.json({ d: { CrawlRate: crawlRates, AjaxEnabled: true } });

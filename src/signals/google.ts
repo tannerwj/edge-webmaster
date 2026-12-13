@@ -64,6 +64,17 @@ async function aiPerformance(query: Query, ctx: ToolCtx, args: Args) {
     coverage: "Google generative AI features only. No query, position or recommendation data. Empty results are unknown. Coverage begins 2026-05-18." };
 }
 
+async function searchPerformance(query: Query, ctx: ToolCtx, args: Args) {
+  const { base, range } = reportInput(args);
+  const read = async (dates: object, dimensions: string[]) => (await query(ctx, {
+    ...base, ...dates, dimensions, row_limit: 100,
+  })).rows;
+  const [current, previous, trend] = await Promise.all([
+    read(range.current, []), read(range.previous, []), read(range.current, ["date"]),
+  ]);
+  return { range, current: searchMetrics(current[0]), previous: searchMetrics(previous[0]), trend: withDate(trend) };
+}
+
 async function opportunities(query: Query, ctx: ToolCtx, args: Args) {
   const { base, range } = reportInput(args);
   const rowLimit = clampInt(args.row_limit, 100, 25000, 2500);
@@ -93,6 +104,12 @@ const basicFields = {
 
 export function googleReports(query: Query): ToolDef[] {
   return [
+    {
+      name: "gsc_get_trend", namespace: "gsc", write: false,
+      description: "Get finalized web search totals and daily trend vs the previous period, optionally limited to a URL prefix, country and device.",
+      inputSchema: obj(basicFields, ["site_url"]),
+      handler: (ctx, args) => searchPerformance(query, ctx, args),
+    },
     {
       name: "gsc_find_opportunities", namespace: "gsc", write: false,
       description: "Find near-page-one queries, low CTR vs position peers, overlapping pages and content decay with evidence and next steps. Increase row_limit for deeper analysis.",

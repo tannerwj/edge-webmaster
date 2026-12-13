@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findOpportunities, searchRows, type SearchRow } from "../src/signals/search";
 import { googleReports, searchScope } from "../src/signals/google";
+import { aiSource } from "../src/signals/acquisition";
 import { dates } from "../src/signals/period";
 import type { ToolCtx } from "../src/registry";
 
@@ -46,6 +47,13 @@ describe("opportunity evidence", () => {
       previous: { start_date: "2024-02-18", end_date: "2024-02-24" },
     });
     expect(() => dates(7, "2023-02-29")).toThrow();
+  });
+});
+
+describe("GA4 referral attribution", () => {
+  it("recognizes exact and subdomain AI hosts without matching lookalike or missing sources", () => {
+    expect(["chatgpt.com", "www.perplexity.ai", "Claude.ai", "gemini.google.com"].every(aiSource)).toBe(true);
+    expect(["", "(direct)", "chatgpt.com.example.org", "unrelatedchatgpt.com", "google.com"].some(aiSource)).toBe(false);
   });
 });
 

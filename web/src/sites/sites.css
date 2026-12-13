@@ -55,3 +55,32 @@
 .finding .priority { color: var(--accent-text); background: var(--surface-muted); border: 1px solid var(--line); border-radius: 8px; font: 650 16px/1.4 ui-monospace,monospace; padding: 5px 8px; }
 .finding p { margin: 6px 0; }
 .finding .next-action { color: var(--muted); }
+.source-list { display: flex; gap: 6px; flex-wrap: wrap; border: none; margin: 0; padding: 0; }
+.source-list legend { font-size: 13px; margin-bottom: 6px; }
+.source-list label { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; margin: 0; cursor: pointer; }
+.source-list label:has(:checked) { border-color: var(--accent-text); color: var(--accent-text); background: var(--surface-muted); }
+.source-list input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+.pulse, .metrics-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,165px),1fr)); gap: 10px; margin: 12px 0; }
+.pulse a, .metrics-row > div { display: grid; gap: 4px; padding: 14px; text-decoration: none; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.metrics-row > div { background: var(--bg); }
+.metrics-row dt { color: var(--muted); font-size: 13px; }
+.pulse a:hover { border-color: var(--accent-text); }
+.pulse strong, .metrics-row dd { font-size: 27px; font-weight: 650; margin: 0; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.sites .compact-select, .sites .trend select { margin: 0; width: auto; max-width: 100%; }
+.sites section h3 { margin-top: 14px; }
+.sites .finding h3 { margin: 0; }
+.data-table { overflow-x: auto; margin-bottom: 8px; }
+.data-table td, .data-table th { max-width: 340px; min-width: 64px; vertical-align: top; font-variant-numeric: tabular-nums; }
+.data-table th { white-space: nowrap; }
+.data-table td:first-child { min-width: 130px; }
+.trend { margin: 24px 0; }
+.trend figcaption, .axis { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.axis { font-size: 12px; margin: 6px 0; color: var(--muted); }
+.bars { display: flex; align-items: end; gap: 3px; height: 140px; margin: 14px 0 0; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to top, transparent 0 34px, var(--line) 34px 35px); }
+.bars span { flex: 1; min-height: 1px; background: var(--accent-text); border-radius: 3px 3px 0 0; }
+.bars span:hover { opacity: .7; }
+@media (max-width: 460px) {
+  .pulse, .metrics-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pulse a, .metrics-row > div { padding: 10px; }
+  .bars { gap: 1px; }
+}

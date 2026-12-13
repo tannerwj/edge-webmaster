@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { Link } from "../components/nav";
+import { CopyButton } from "../components/CopyButton";
+import { fmtDate, type Connector } from "../api";
+import { SOURCES, type Brief, type ReportData, type RefreshResult, type Source, type Summary } from "../../../src/signals/model";
+import { reason, rootPath, useData, workspace } from "./client";
+import { DataTable, MetricsRow, Trend } from "./Numbers";
+
+function Sources({ site_url, sources, connectors, changed }: {
+  site_url: string; sources: Source[]; connectors: Connector[]; changed: (value: RefreshResult[]) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const configured = (src: Source) => connectors.some(c => c.namespace === SOURCES[src].provider && c.configured);
+  const [checked, select] = useState(sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
+  async function run() {
+    setBusy(true);
+    setError("");
+    try {
+      const { results } = await workspace<{ results: RefreshResult[] }>("refresh", { site_url, sources: checked });
+      changed(results);
+    } catch (err) { setError(reason(err)); }
+    finally { setBusy(false); }
+  }
+  return <section className="card">
+    <div className="card-head"><h2>Collect reports</h2><Link className="small" href={rootPath(site_url, "profile")}>Link properties →</Link></div>
+    <p className="muted">Save one snapshot per source per UTC day. Refreshing replaces today’s snapshot. Provider quotas apply.</p>
+    <fieldset className="source-list" disabled={busy}><legend>Sources</legend>
+      {sources.map(key => <label key={key}><input type="checkbox" disabled={!configured(key)} checked={checked.includes(key)}
+        onChange={e => select(e.target.checked ? [...checked, key] : checked.filter(k => k !== key))} />
+        {SOURCES[key].name}{!configured(key) && " · connect first"}</label>)}
+    </fieldset>
+    <div className="row"><button onClick={() => void run()} disabled={!checked.length || busy}>
+      {busy ? "Collecting…" : `Refresh selected (${checked.length})`}</button>
+      <Link href="/connections">Manage connections</Link>
+    </div>
+    {sources.includes("referrals") && <small>AI referrals require an eligible Cloudflare plan.</small>}
+    {error && <p className="result-bad" role="alert">{error}</p>}
+  </section>;
+}
+
+function ReportDetail({ site_url, source }: { site_url: string; source: Source }) {
+  const [id, select] = useState("");
+  const history = useData<{ history: Summary[] }>("report_history", { site_url, source, limit: 100 });
+  const { data, error } = useData<ReportData & Summary>("get_report", { site_url, source, id, limit: 100 });
+  return <section className="card">
+    <div className="card-head">
+      <h2>{SOURCES[source].name}</h2>
+      {history.data && <select className="compact-select" value={id} aria-label="Saved snapshot" onChange={e => select(e.target.value)}>
+        {history.data.history.map((h, i) => <option key={h.id} value={i ? h.id : ""}>{h.day}{i === 0 ? " · latest" : ""}</option>)}
+      </select>}
+    </div>
+    {history.error && <p role="alert">{history.error}</p>}
+    {data ? <>
+      <p className="muted small">{data.period} · Saved {fmtDate(data.captured_at)}</p>
+      <MetricsRow metrics={data.metrics} previous={data.previous} />
+      <p className="muted small">{data.coverage}</p>
+      {data.series && data.series.length > 0 && <Trend series={data.series} />}
+      {Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
+        <h3>{name}</h3><DataTable rows={rows} />
+      </section>)}
+      <CopyButton label="Copy snapshot JSON" value={JSON.stringify(data, null, 2)} />
+    </> : <p role="status">{error ?? "Loading snapshot…"}</p>}
+  </section>;
+}
+
+export function Signals({ site_url, connectors }: { site_url: string; connectors: Connector[] }) {
+  const { data, error, reload } = useData<Brief>("get_brief", { site_url });
+  const [source, setSource] = useState<Source>();
+  const [results, setResults] = useState<RefreshResult[]>([]);
+  const deepLink = new URLSearchParams(location.search).get("source");
+  const selected = source ?? data?.reports.find(r => r.source === deepLink)?.source ?? data?.reports[0]?.source;
+  if (!data) return <p role="status">{error ?? "Loading sources…"}</p>;
+  const success = results.filter(r => r.report);
+  return <>
+    <Sources site_url={site_url} sources={data.available} connectors={connectors} changed={items => {
+      setResults(items);
+      setSource(items.find(r => r.report)?.source);
+      reload();
+    }} />
+    {results.length > 0 && <div className="card" role="status">
+      <strong>Saved {success.length} of {results.length} reports</strong>
+      {results.filter(r => r.error).map(r => <p className="result-bad" key={r.source}>{SOURCES[r.source].name} · {r.error}</p>)}
+      {success.length > 0 && <p><Link href={rootPath(site_url, "opportunities")}>View opportunities →</Link></p>}
+    </div>}
+    {selected && <><label>Saved reports<select value={selected} onChange={e => setSource(e.target.value as Source)}>
+      {data.reports.map(r => <option key={r.source} value={r.source}>{SOURCES[r.source].name} · {r.day}</option>)}
+    </select></label>
+      <ReportDetail key={selected} source={selected} site_url={site_url} /></>}
+  </>;
+}

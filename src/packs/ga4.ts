@@ -1,3 +1,4 @@
+import { acquisitionTool } from "../signals/acquisition";
 import { googleConfigured, googleFetch } from "../google";
 import { obj, type ConnectorPack } from "../registry";
 import { clampInt, isRecord, OpError, str, strList } from "../util";
@@ -129,6 +130,7 @@ export const ga4Pack: ConnectorPack = {
     return { ok: true, detail: `${count} properties visible`, count, items, propertyIds };
   },
   tools: [
+    acquisitionTool,
     {
       name: "ga4_create_property", namespace: "ga4", write: true,
       description: "Create a GA4 property in an existing Analytics account, or reuse a matching property. Requires Analytics Edit access.",

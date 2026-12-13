@@ -1,0 +1,57 @@
+import type { Finding } from "./search";
+
+export const SOURCES = {
+  search: { name: "Google Search", provider: "gsc" },
+  google_ai: { name: "Google AI", provider: "gsc" },
+  analytics: { name: "Acquisition", provider: "ga4" },
+  bing: { name: "Bing Webmaster", provider: "bing" },
+  crawl: { name: "AI crawlers", provider: "cloudflare" },
+  referrals: { name: "AI referrals", provider: "cloudflare" },
+  speed: { name: "Mobile speed", provider: "pagespeed" },
+  indexnow: { name: "IndexNow", provider: "indexnow" },
+} as const;
+
+export type Source = keyof typeof SOURCES;
+export type Metrics = Record<string, number | null>;
+export type DetailRow = Record<string, string | number | null>;
+export const REVIEW_STATES = ["open", "planned", "in_progress", "done", "dismissed"] as const;
+export type ReviewState = typeof REVIEW_STATES[number];
+
+export interface ReportData {
+  period: string;
+  coverage: string;
+  metrics: Metrics;
+  previous?: Metrics;
+  series?: DetailRow[];
+  tables?: Record<string, DetailRow[]>;
+  findings?: Finding[];
+}
+
+export interface Summary extends Pick<ReportData, "period" | "coverage" | "metrics" | "previous"> {
+  id: string;
+  source: Source;
+  captured_at: number;
+  day: string;
+}
+
+export interface Opportunity extends Finding {
+  source: Source;
+  id: string;
+  status: ReviewState;
+  revision: number;
+  note: string;
+}
+
+export interface Brief {
+  site_url: string;
+  available: Source[];
+  reports: Summary[];
+  opportunities: Opportunity[];
+  reviewed: number;
+}
+
+export interface RefreshResult {
+  source: Source;
+  report?: Summary;
+  error?: string;
+}

@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
+import { Opportunities } from "./Opportunities";
+import { Pulse } from "./Pulse";
+import { Signals } from "./Signals";
 import { Changes, History } from "./Changes";
 import { ProfileForm } from "./Profile";
 import { labels, rootPath, useData, type Context, type Listing } from "./client";
@@ -9,7 +12,7 @@ import type { Provider } from "../../../src/sites/model";
 import "./sites.css";
 
 type Page = { sites: Listing[]; next: string | null };
-const tabs = { overview: "Overview", changes: "Changes", profile: "Profile" };
+const tabs = { overview: "Overview", reports: "Reports", opportunities: "Opportunities", changes: "Changes", profile: "Profile" };
 
 function discoveries(connectors: Connector[], sites: Listing[]) {
   const known = new Set(sites.map(site => new URL(site.site_url).hostname));
@@ -106,7 +109,9 @@ function SiteDetail({ site_url, page, connectors }: { site_url: string; page: st
     </header>
     <nav className="site-tabs" aria-label="Site workspace">{Object.entries(tabs).map(([slug, label]) =>
       <Link key={slug} href={rootPath(site_url, slug)} aria-current={page === slug ? "page" : undefined}>{label}</Link>)}</nav>
-    {page === "overview" && <SiteOverview site={site} />}
+    {page === "overview" && <><Pulse site_url={site_url} /><SiteOverview site={site} /></>}
+    {page === "reports" && <Signals site_url={site_url} connectors={connectors} />}
+    {page === "opportunities" && <Opportunities site_url={site_url} />}
     {page === "profile" && <ProfileForm connectors={connectors} site={site} />}
     {page === "changes" && <Changes site_url={site_url} />}
   </>;

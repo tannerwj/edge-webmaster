@@ -1,9 +1,12 @@
+import { SOURCES, REVIEW_STATES } from "../signals/model";
+import { brief, getReport, refreshReports, reportHistory, reviewFinding } from "../signals/store";
 import { obj, type ToolDef } from "../registry";
 import { CHANGE_KINDS, PROVIDERS } from "./model";
 import { changesFor, getSite, listChanges, listSites, recordChange, saveSite } from "./store";
 
 const text = { type: "string" };
 const strings = { type: "array", items: text };
+const source = { type: "string", enum: Object.keys(SOURCES) };
 const number = { type: "integer" };
 const root = { ...text, description: "Exact site root, e.g. https://example.com/ (not a provider property)." };
 
@@ -27,6 +30,16 @@ export const siteTools: ToolDef[] = [
     description: "List saved websites and permitted provider mappings. Use next as after to continue.",
     inputSchema: obj({ after: text, limit: number }), handler: listSites,
   },
+  siteTool("get_brief", "Read latest saved source summaries and ranked opportunities. Only returns evidence for the site's current mapping and your provider grants.",
+    brief, { include_reviewed: { type: "boolean" }, limit: number }),
+  siteTool("refresh", "Collect and save selected reports. Read-only at providers, one snapshot per UTC day per source. Inspect results for individual failures.",
+    refreshReports, { sources: { type: "array", items: source } }, ["sources"], true),
+  siteTool("report_history", "List saved daily snapshots, newest first. Use before (YYYY-MM-DD) for earlier dates.",
+    reportHistory, { source, before: text, limit: number }, ["source"]),
+  siteTool("get_report", "Read a saved snapshot or the latest for this source. Use table, offset and limit to page through inventory.",
+    getReport, { source, id: text, table: text, offset: number, limit: number }, ["source"]),
+  siteTool("review_opportunity", "Track an opportunity using its id and current revision from get_brief. No site or provider changes.",
+    reviewFinding, { id: text, revision: number, note: text, status: { ...text, enum: REVIEW_STATES } }, ["id", "revision", "status"], true),
   siteTool("get_context", "Read a site's profile, competitors, authorized properties, revision and latest changes.",
     async (ctx, args) => {
       const site = await getSite(ctx, args);

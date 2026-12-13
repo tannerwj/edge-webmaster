@@ -91,6 +91,7 @@ function effectiveControls(data: unknown) {
 
 const reports = {
   activity: "datetimeHour userAgent clientRequestHTTPHost edgeResponseStatus",
+  crawlers: "userAgent clientRequestHTTPHost edgeResponseStatus",
   paths: "clientRequestHTTPHost clientRequestPath edgeResponseStatus",
   transfers: "userAgent clientRequestHTTPHost",
   referrals: "datetimeHour clientRefererHost",
@@ -99,7 +100,7 @@ const text = { type: "string" };
 
 function reportOptions(args: Record<string, unknown>) {
   const report = str(args.report) || "activity";
-  if (!Object.hasOwn(reports, report)) throw new OpError("Choose activity, paths, transfers or referrals.");
+  if (!Object.hasOwn(reports, report)) throw new OpError("Choose activity, crawlers, paths, transfers or referrals.");
   const days = args.days ?? 1;
   if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 30) throw new OpError("Days must be an integer from 1 to 30.");
   const ids = args.detection_ids;
@@ -107,21 +108,26 @@ function reportOptions(args: Record<string, unknown>) {
       ids.some(id => !Number.isInteger(id) || id <= 0 || id > 2147483647))) throw new OpError("Enter 1–30 positive bot detection IDs.");
   const agent = str(args.user_agent) || "GPTBot";
   if (!/^[a-z0-9 /.-]{1,80}$/i.test(agent)) throw new OpError("Enter a literal user-agent substring of up to 80 characters.");
-  return { report: report as keyof typeof reports, days, ids: ids as number[] | undefined, agent };
+  const host = str(args.hostname).toLowerCase();
+  if (host && !/^[a-z0-9.-]{1,253}$/.test(host)) throw new OpError("Use a hostname without a path.");
+  return { report: report as keyof typeof reports, days, host, ids: ids as number[] | undefined, agent };
 }
 
 async function crawlReport(env: Env, args: Record<string, unknown>) {
-  const { report, days, ids, agent } = reportOptions(args);
+  const { report, days, ids, agent, host } = reportOptions(args);
   const zone = await cloudflareZoneId(env, args.site_url);
   const end = new Date();
   const start = new Date(end.getTime() - days * 86400000);
+  const bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "GoogleOther", "Amazonbot", "Bytespider"];
+  const group = "OR: [" + bots.map(bot => `{userAgent_like: "%${bot}%"}`).join(",") + "]";
   const filter = report === "referrals"
     ? 'OR: [{clientRefererHost: "chatgpt.com"}, {clientRefererHost_like: "%.chatgpt.com"}, {clientRefererHost: "perplexity.ai"}, {clientRefererHost_like: "%.perplexity.ai"}]'
+    : report === "crawlers" ? group
     : ids ? `botDetectionIds_hasany: [${ids.join(",")}]` : `userAgent_like: ${JSON.stringify("%" + agent + "%")}`;
-  const dimensions = ids && report !== "referrals" ? reports[report] + " botDetectionIds" : reports[report];
+  const dimensions = ids && report !== "referrals" && report !== "crawlers" ? reports[report] + " botDetectionIds" : reports[report];
   const order = report === "transfers" ? "sum_edgeResponseBytes_DESC" : "count_DESC";
   const query = `{ viewer { zones(filter: {zoneTag: "${zone}"}) { httpRequestsAdaptiveGroups(
-    filter: {datetime_geq: "${start.toISOString()}", datetime_leq: "${end.toISOString()}", requestSource: "eyeball", ${filter}}
+    filter: {datetime_geq: "${start.toISOString()}", datetime_leq: "${end.toISOString()}", requestSource: "eyeball", ${host ? "clientRequestHTTPHost:" + JSON.stringify(host) + "," : ""} ${filter}}
     limit: 100, orderBy: [${order}]) {
       count dimensions { ${dimensions} } sum { edgeResponseBytes }
     } } } }`;
@@ -131,7 +137,7 @@ async function crawlReport(env: Env, args: Record<string, unknown>) {
   if (!isRecord(result) || !Array.isArray(result.httpRequestsAdaptiveGroups)) throw new OpError("Cloudflare did not return analytics for this zone.");
   return {
     start: start.toISOString(), end: end.toISOString(), limit: 100,
-    attribution: report === "referrals" ? "ChatGPT and Perplexity referrers" : ids ? "Cloudflare detection IDs" : `Reported user-agent contains ${agent}`,
+    attribution: report === "referrals" ? "ChatGPT and Perplexity referrers" : report === "crawlers" ? "Reported user-agent matches " + bots.join(", ") : ids ? "Cloudflare detection IDs" : `Reported user-agent contains ${agent}`,
     rows: result.httpRequestsAdaptiveGroups,
   };
 }
@@ -176,10 +182,10 @@ export const cloudflarePack: ConnectorPack = {
         return zones(env, page);
       },
     },
-    cloudflareZoneTool("get_ai_crawl_report", "Report AI crawler activity, paths, data transfer or ChatGPT and Perplexity referrals. Defaults to the last day and GPTBot. User-agent strings are self-reported; detection IDs and referrer analytics require eligible plans.",
+    cloudflareZoneTool("get_ai_crawl_report", "Report AI crawler activity, multiple crawlers, paths, data transfer or ChatGPT and Perplexity referrals. Defaults to the last day and GPTBot. User-agent strings are self-reported; detection IDs and referrer analytics require eligible plans.",
       ({ env }, args) => crawlReport(env, args), {
         report: values(...Object.keys(reports)), days: { type: "integer", minimum: 1, maximum: 30 },
-        user_agent: text, detection_ids: { type: "array", items: { type: "integer" } },
+        hostname: text, user_agent: text, detection_ids: { type: "array", items: { type: "integer" } },
       }),
     cloudflareZoneTool("get_ai_crawl_settings", "Read zone-wide AI crawler settings and where to manage individual crawlers.",
       async ({ env }, args) => {
