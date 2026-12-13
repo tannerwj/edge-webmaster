@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { token, workspace } from "./site-client.mjs";
+
+const site_url = "https://test-kitchen.example.com/";
+const url = site_url + "pricing";
+const control_url = site_url + "control";
+const properties = { gsc: "sc-domain:example.com", ga4: "321" };
+const args = { site_url };
+const site = { ...args, properties, name: "Arch", profile: { competitors: ["Beacon"] } };
+await workspace("save_site", site);
+const writer = await token("write", { sites: [site_url], gsc: [properties.gsc], ga4: [properties.ga4] });
+const viewer = await token("read", { sites: [site_url], gsc: [properties.gsc] });
+const local = await token("write", { sites: [site_url] });
+const occurred_at = Date.parse("2026-09-15T13:00:00Z") / 1000;
+const event = { ...args, title: "Added examples to plans", kind: "content", urls: [url], occurred_at };
+const { change } = await workspace("record_change", event);
+const plan = { ...args, title: "Compare plan clicks", hypothesis: "Examples online increase clicks", source: "search", metric: "clicks",
+  days: 7, url, control_url, minimum_change: 50, external_id: "plan-1" };
+await viewer.call("sites_plan_experiment", plan, 403);
+assert.ok((await local.call("sites_plan_experiment", plan)).isError);
+assert.ok((await writer.call("sites_plan_experiment", { ...plan, control_url: url })).isError);
+const { experiment } = await writer.value("sites_plan_experiment", plan);
+assert.equal(experiment.state, "planned");
+assert.equal((await writer.value("sites_plan_experiment", plan)).created, false);
+assert.ok((await writer.call("sites_plan_experiment", { ...plan, minimum_change: 2 })).isError);
+const edit = { ...args, id: experiment.id, revision: 1 };
+assert.equal((await local.value("sites_list_experiments", args)).experiments.length, 0);
+assert.ok((await local.call("sites_start_experiment", { ...edit, change_id: change.id })).isError);
+const both = (await workspace("record_change", { ...event, urls: [url, control_url] })).change;
+await workspace("start_experiment", { ...edit, change_id: both.id }, 400);
+const launch = await writer.value("sites_start_experiment", { ...edit, change_id: change.id });
+assert.equal(launch.state, "due");
+assert.equal(launch.windows.before.end_date, "2026-09-14");
+assert.equal(launch.windows.after.start_date, "2026-09-16");
+assert.equal(launch.windows.due_on, "2026-09-25");
+assert.equal(launch.windows.retrospective, true);
+assert.equal((await viewer.value("sites_portfolio", {})).totals.experiments, 1);
+assert.equal((await local.value("sites_portfolio", {})).totals.experiments, 0);
+assert.ok((await writer.call("sites_measure_experiment", edit)).isError);
+await workspace("save_site", { ...site, revision: 1, properties: { gsc: site_url } });
+assert.equal((await viewer.value("sites_list_experiments", args)).experiments.length, 0);
+await workspace("save_site", { ...site, revision: 2 });
+const outcome = await writer.execute("return sites.measure_experiment(" + JSON.stringify({ ...edit, revision: 2 }) + ");");
+assert.equal(outcome.latest.net_change, 56);
+assert.equal(outcome.latest.verdict, "target_met");
+assert.equal(outcome.latest.other_changes, 1);
+assert.equal(outcome.revision, 3);
+assert.equal((await viewer.value("sites_portfolio", {})).totals.experiments, 0);
+const again = await writer.value("sites_measure_experiment", { ...edit, revision: 3 });
+assert.equal(again.latest.net_change, 56);
+assert.equal((await viewer.value("sites_get_experiment", edit)).history.length, 2);
+const decision = { ...edit, revision: 4, decision: "keep", note: "Retain the examples and check seasonality" };
+assert.equal((await writer.value("sites_close_experiment", decision)).state, "closed");
+assert.ok((await writer.call("sites_close_experiment", decision)).isError);
+assert.equal((await viewer.value("sites_list_experiments", args)).experiments.length, 0);
+assert.equal((await viewer.value("sites_list_experiments", { ...args, include_closed: true })).experiments.length, 1);
+const current = (await workspace("record_change", { ...args, title: "New launch" })).change;
+async function open(extra, change_id = change.id) {
+  const { experiment } = await workspace("plan_experiment", { ...plan, external_id: undefined, ...extra });
+  const identity = { ...args, id: experiment.id, revision: 1 };
+  const created = await workspace("start_experiment", { ...identity, change_id });
+  return { ...identity, revision: created.revision };
+}
+const waiting = await open({ source: "google_ai", metric: "ctr", minimum_change: 5 }, current.id);
+await workspace("measure_experiment", waiting, 400);
+const ai = await open({ source: "google_ai", metric: "ctr", minimum_change: 5 });
+assert.equal((await workspace("measure_experiment", ai)).latest.net_change, 8);
+const ga = await open({ source: "analytics", metric: "key_events", time_zone: "America/Denver", minimum_change: 10 });
+assert.equal((await workspace("measure_experiment", ga)).latest.net_change, 28);
+const prompt_id = (await workspace("add_prompts", { ...args, prompts: [{ question: "Best architecture product?" }] })).prompts[0].id;
+const answers = [-3, -2, -1, 1, 2, 3].map(n => ({
+  prompt_id, observed_at: occurred_at + n * 86400, engine: "Test engine",
+  answer: "Arch and Beacon.", review: { recommendations: n > 0 ? ["Arch"] : ["Beacon"] },
+}));
+await workspace("record_answers", { ...args, answers: [...answers, { ...answers[0], observed_at: occurred_at }] });
+const visibility = await open({ source: "visibility", metric: "recommendation_rate", minimum_change: 20, url: "", control_url: "", prompt_id });
+const observed = await local.value("sites_measure_experiment", visibility);
+assert.equal(observed.latest.net_change, 100);
+assert.equal(observed.latest.matched, 1);
+assert.equal(observed.latest.primary.before.observations, 3);
+assert.equal(observed.latest.primary.after.observations, 3);
+const sparse = await open({ source: "visibility", url: "", control_url: "", metric: "positive_rate", minimum_change: 5 });
+assert.equal((await workspace("measure_experiment", sparse)).latest.verdict, "inconclusive");
+console.log("PASS deployment measurement windows, control deltas, matched answers, reporting lags, revision checks, decisions and remapping");

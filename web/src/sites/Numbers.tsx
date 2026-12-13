@@ -12,7 +12,7 @@ export function pretty(key: string) {
 export function formatNumber(key: string, value?: number | null) {
   if (value == null) return "—";
   if (key === "verified") return value ? "Yes" : "No";
-  if (key === "ctr" || key.endsWith("_rate")) return rate(value);
+  if (key === "ctr" || key === "share" || key.endsWith("_rate")) return rate(value);
   return count(value);
 }
 

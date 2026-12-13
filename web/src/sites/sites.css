@@ -103,3 +103,9 @@
   .queue-options button.ghost { flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 9px; text-align: left; }
   .queue-options button strong { font-size: 18px; }
 }
+
+.experiment details { margin-top: 14px; }
+.periods { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.periods > div { background: var(--surface-muted); padding: 9px 12px; border-radius: 6px; }
+.periods > div:nth-child(2) { border: 1px dashed var(--line); background: transparent; }
+.experiment .metrics-row dd { overflow-wrap: anywhere; }

@@ -131,24 +131,52 @@ export function analyze(site: Site, rows: Observation[], prefs: PublisherInput[]
 
 export type Analysis = ReturnType<typeof analyze>;
 
-export function matchedCohorts(site: Site, current: Observation[], previous: Observation[]) {
+export const RATE_KEYS = ["citation_rate", "mention_rate", "recommendation_rate", "first_rate", "share", "positive_rate"] as const;
+export type RateKey = typeof RATE_KEYS[number];
+
+function panel(site: Site, rows: Observation[]) {
+  const statsForGroup = stats(site, rows);
+  const tags = rows.flatMap(r => r.review?.associations.filter(a => a.brand === site.name) ?? []);
+  return { rows, ...statsForGroup, positive_rate: fraction(tags.filter(a => a.sentiment === "positive").length, tags.length) };
+}
+
+function panels(site: Site, current: Observation[], previous: Observation[]) {
   const label = (row: Observation) => JSON.stringify([row.prompt_id, row.engine, row.model, row.channel]);
   const a = groups(current, label);
   const b = groups(previous, label);
-  const comparable = [...a.keys()].filter(key => b.has(key));
-  const aggregate = (sets: Map<string, Observation[]>) => {
-    const groups = comparable.map(key => sets.get(key)!);
-    const panels = groups.map(rows => stats(site, rows));
-    const total = stats(site, groups.flat());
-    const average = (metric: "citation_rate" | "recommendation_rate" | "mention_rate") => {
-      const paired = panels.filter((item, index) => metric !== "recommendation_rate" || (
-        item.reviewed && a.get(comparable[index]!)!.some(r => r.review) && b.get(comparable[index]!)!.some(r => r.review)));
-      return fraction(paired.reduce((sum, item) => sum + (item[metric] ?? 0), 0), paired.length);
-    };
-    return { answers: total.answers, reviewed: total.reviewed, citation_rate: average("citation_rate"),
-      mention_rate: average("mention_rate"), recommendation_rate: average("recommendation_rate") };
+  const pairs = [...a].flatMap(([key, rows]) => {
+    const prior = b.get(key);
+    return prior ? [{ current: panel(site, rows), previous: panel(site, prior) }] : [];
+  });
+  return { pairs, excluded: a.size + b.size - 2 * pairs.length };
+}
+
+type Panels = ReturnType<typeof panels>["pairs"];
+
+function rateSample(pairs: Panels, key: RateKey, side: "previous" | "current") {
+  const selected = pairs.filter(p => p.current[key] != null && p.previous[key] != null);
+  const groups = selected.map(pair => pair[side]);
+  const value = fraction(groups.reduce((sum, item) => sum + item[key]!, 0), groups.length);
+  return { value, groups: groups.length, rows: groups.flatMap(item => item.rows) };
+}
+
+export function sharedRate(site: Site, current: Observation[], previous: Observation[], key: RateKey) {
+  const { pairs, excluded } = panels(site, current, previous);
+  const after = rateSample(pairs, key, "current");
+  return { before: rateSample(pairs, key, "previous"), after, excluded: excluded + pairs.length - after.groups };
+}
+
+export function matchedCohorts(site: Site, current: Observation[], previous: Observation[]) {
+  const { pairs, excluded } = panels(site, current, previous);
+  const aggregate = (side: "previous" | "current") => {
+    const total = stats(site, pairs.flatMap(p => p[side].rows));
+    const mean = (key: RateKey) => rateSample(pairs, key, side).value;
+    return { answers: total.answers, reviewed: total.reviewed, citation_rate: mean("citation_rate"),
+      mention_rate: mean("mention_rate"), recommendation_rate: mean("recommendation_rate"),
+      first_rate: mean("first_rate"), share: mean("share"), positive_rate: mean("positive_rate") };
   };
-  return { matched: comparable.length, current: aggregate(a), previous: aggregate(b),
-    matched_reviewed: comparable.filter(key => a.get(key)!.some(r => r.review) && b.get(key)!.some(r => r.review)).length,
-    excluded: a.size + b.size - 2 * comparable.length };
+  return { matched: pairs.length, current: aggregate("current"), previous: aggregate("previous"), excluded,
+    matched_reviewed: rateSample(pairs, "recommendation_rate", "current").groups,
+    matched_tagged: rateSample(pairs, "positive_rate", "current").groups,
+    matched_share: rateSample(pairs, "share", "current").groups };
 }

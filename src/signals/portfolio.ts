@@ -1,3 +1,4 @@
+import { dueExperiments } from "../experiments/due";
 import { obj, type ToolCtx, type ToolDef } from "../registry";
 import { listSites, type Args } from "../sites/store";
 import { integer } from "../sites/validate";
@@ -27,8 +28,10 @@ function collection(sources: Source[], failed: boolean): Focus {
     reason: sources.map(s => SOURCES[s].name).join(", "), next_read: "sites.get_brief", page: "reports" };
 }
 
-function nextStep(brief: Brief, due: Source[], failed: Source[], unreviewed: number): Focus {
+function nextStep(brief: Brief, due: Source[], failed: Source[], unreviewed: number, experiments: number): Focus {
   const options: Focus[] = [];
+  if (experiments) options.push({ priority: 83, kind: "experiment", title: "Measure completed windows",
+    reason: experiments + " ready for measurement", next_read: "sites.list_experiments", page: "experiments" });
   if (failed.length) options.push(collection(failed, true));
   if (due.length) options.push(collection(due, false));
   if (unreviewed) options.push(needsReview(unreviewed));
@@ -47,30 +50,30 @@ function nextStep(brief: Brief, due: Source[], failed: Source[], unreviewed: num
   };
 }
 
-function summarize(brief: Brief, recent: Recent) {
+function summarize(brief: Brief, recent: Recent, experiments: number) {
   const due = brief.watches.filter(w => w.due).map(w => w.source);
   const failed = brief.watches.filter(w => w.last_failure).map(w => w.source);
   return {
-    ...recent, due, failed, alerts: brief.opportunities.filter(o => o.kind === "threshold").length,
+    ...recent, due, failed, experiments, alerts: brief.opportunities.filter(o => o.kind === "threshold").length,
     reports: brief.reports.length, monitors: brief.watches.length, active: brief.opportunities.length,
     latest_report: Math.max(0, ...brief.reports.map(r => r.captured_at)) || null,
-    focus: nextStep(brief, due, failed, recent.unreviewed),
+    focus: nextStep(brief, due, failed, recent.unreviewed, experiments),
   };
 }
 
 function rollup(items: PortfolioItem[]) {
   return items.reduce((total, s) => ({
-    alerts: total.alerts + s.alerts, due: total.due + s.due.length, active: total.active + s.active,
+    alerts: total.alerts + s.alerts, experiments: total.experiments + s.experiments, due: total.due + s.due.length, active: total.active + s.active,
     unreviewed: total.unreviewed + s.unreviewed, failed: total.failed + s.failed.length,
-  }), { alerts: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
+  }), { alerts: 0, experiments: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
 }
 
 async function portfolio(ctx: ToolCtx, args: Args): Promise<Portfolio> {
   const limit = integer(args.limit ?? 12, 1, 25, "Limit");
   const { sites, next } = await listSites(ctx, { limit, after: args.after });
-  const [briefs, recent] = await Promise.all([siteBriefs(ctx, sites), activity(ctx, sites.map(s => s.site_url))]);
+  const [briefs, recent, ready] = await Promise.all([siteBriefs(ctx, sites), activity(ctx, sites.map(s => s.site_url)), dueExperiments(ctx, sites)]);
   const items = sites.map((site, i) => ({
-    ...site, ...summarize(briefs[i]!, recent.get(site.site_url)!),
+    ...site, ...summarize(briefs[i]!, recent.get(site.site_url)!, ready.get(site.site_url) ?? 0),
   })).sort((a, b) => b.focus.priority - a.focus.priority || a.site_url.localeCompare(b.site_url));
   return { sites: items, totals: rollup(items), next: next ?? null,
     coverage: "Ranked within this page of authorized sites. Pass next as after until null. Totals are page-local. Reports reflect current mappings and grants." };

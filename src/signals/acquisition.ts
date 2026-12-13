@@ -29,12 +29,14 @@ function unpack(rows: unknown, names: string[]) {
 
 type Window = { start_date: string; end_date: string };
 
-async function load(ctx: ToolCtx, property: string, host: string, range: Window, dimensions: string[], limit: number) {
+export async function analyticsRows(ctx: ToolCtx, property: string, host: string, range: Window, dimensions: string[], limit: number, path = "") {
+  const hostMatch = { filter: { fieldName: "hostName", stringFilter: { matchType: "EXACT", value: host, caseSensitive: false } } };
+  const pathMatch = { filter: { fieldName: "landingPage", stringFilter: { matchType: "EXACT", value: path, caseSensitive: true } } };
   const request = {
     dimensions: dimensions.map(name => ({ name })),
     metrics: [{ name: "sessions" }, { name: "keyEvents" }],
     dateRanges: [{ startDate: range.start_date, endDate: range.end_date }],
-    dimensionFilter: { filter: { fieldName: "hostName", stringFilter: { matchType: "EXACT", value: host, caseSensitive: false } } },
+    dimensionFilter: path ? { andGroup: { expressions: [hostMatch, pathMatch] } } : hostMatch,
     orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
     limit: String(limit),
   };
@@ -49,10 +51,10 @@ async function acquisition(ctx: ToolCtx, args: Record<string, unknown>): Promise
   if (!/^\d+$/.test(property) || !/^[a-z0-9.-]{1,253}$/.test(host)) throw new OpError("Use a GA4 property ID and hostname without a scheme or path.");
   const range = dates(clampInt(args.days, 7, 90, 28), args.end_date);
   const [totals, previous, sources, landings] = await Promise.all([
-    load(ctx, property, host, range.current, [], 1),
-    load(ctx, property, host, range.previous, [], 1),
-    load(ctx, property, host, range.current, ["sessionSource"], 1000),
-    load(ctx, property, host, range.current, ["landingPage"], 100),
+    analyticsRows(ctx, property, host, range.current, [], 1),
+    analyticsRows(ctx, property, host, range.previous, [], 1),
+    analyticsRows(ctx, property, host, range.current, ["sessionSource"], 1000),
+    analyticsRows(ctx, property, host, range.current, ["landingPage"], 100),
   ]);
   const subset = sources.rows.filter(row => aiSource(str(row.sessionSource)));
   const summary = (row?: DetailRow) => ({

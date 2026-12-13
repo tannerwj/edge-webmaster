@@ -98,3 +98,23 @@ Save the visibility snapshot to feed site opportunities. Compare this evidence w
 ## Storage and limits
 
 The Worker stores site metadata, reports, reviews and answer text in D1. Site API keys are encrypted under the deployment secret. Preserve this secret during migration. Avoid storing personal data, credentials or sensitive query strings in evidence. The dashboard workspace accepts up to 256 KiB per request. MCP accepts 1 MiB. Select focused report sections and paginate results inside code mode.
+
+## Test whether a change helped
+
+Use **Experiments** to record a hypothesis, a minimum worthwhile improvement and a metric in advance. When the change goes live, link its change log entry. You can also open a test from a page. The result is labeled retrospective when the recorded launch predates the plan.
+
+```js
+const site_url = "https://studio.example.com/"
+return await sites.plan_experiment({
+  site_url, external_id: "plans-v1", title: "Add examples to pricing",
+  hypothesis: "Worked examples will help more buyers find our pricing page.",
+  source: "search", metric: "clicks", direction: "increase", minimum_change: 50,
+  days: 28, url: site_url + "pricing", control_url: site_url + "plans"
+})
+```
+
+1. Call `sites.start_experiment` with the saved plan's `id`, `revision`, `site_url` and the `change_id` of a completed change. Verify the comparison page stayed unchanged. Leave both URLs blank to measure the linked property on the site hostname.
+2. Use `sites.list_experiments` for the next measurement dates. The launch day is excluded. The two windows cover the same number of complete days. Search and Google AI use Pacific time. GA4 needs the property's `time_zone` and uses landing page paths without query strings. AI answer comparisons use UTC and optional question, engine, model, market, channel or topic filters.
+3. For a due test, call `sites.measure_experiment` with the latest ID, site URL and revision. Google reads use quota. AI visibility uses stored answers. Rate targets are percentage points. Count targets are absolute units. Subtract the comparison page's change from the test page's change when a comparison is available.
+4. Check warnings, dates, minimum samples, overlapping changes and the assumptions behind the comparison. Missing reporting days or insufficient evidence lead to an inconclusive result. Even a met target does not prove causation. `sites.get_experiment` includes the last ten measurements.
+5. Record `decision` (keep, iterate, revert or stop) and a rationale in `note` with `sites.close_experiment` and the current revision. Closing is final. This records a decision only. It cannot change a site or roll back a deployment.

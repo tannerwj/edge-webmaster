@@ -72,7 +72,7 @@ function Compare({ filters, days }: { filters: Filters; days: number }) {
     <small>Last {window} days against the previous {window} days · Only the same question, model, engine and collection method are compared.</small>
     {!data ? <Progress error={error} retry={reload} /> : !data.matched ?
       <p>Repeat a question across both windows to measure change.</p> : <>
-        <p>{quantity(data.matched, "matched group")} · {data.matched_reviewed} reviewed in both periods · {data.excluded} unmatched</p>
+        <p>{quantity(data.matched, "matched group")} · {data.matched_reviewed} reviewed in both periods · {data.matched_tagged} tagged in both · {data.excluded} unmatched</p>
         <DataTable rows={[{ period: "Earlier", ...data.previous }, { period: "Recent", ...data.current }]} />
         {data.limited && <small>At least one period exceeded 500 answers. Narrow the filters for a complete comparison.</small>}
       </>}

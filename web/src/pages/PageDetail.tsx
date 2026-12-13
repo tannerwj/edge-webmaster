@@ -46,6 +46,7 @@ function Evidence({ item, site_url }: { item: PageView; site_url: string }) {
     <div className="card-head"><h2>{item.inventory?.title || "URL evidence"}</h2>
       <CopyButton label="Copy URL investigation" value={task} /></div>
     <External url={item.url} />
+    <p className="small"><Link href={rootPath(site_url, "experiments") + "?url=" + encodeURIComponent(item.url)}>Plan an experiment on this page →</Link></p>
     {Object.keys(item.metrics).length ? <MetricsRow metrics={{ ...item.metrics }} /> :
       <p className="muted">No matching metrics in the latest report samples. <Link href={rootPath(site_url, "reports")}>Collect reports</Link></p>}
     {item.queries.length > 0 && <><h3>Queries reaching this page</h3><DataTable rows={item.queries} /></>}

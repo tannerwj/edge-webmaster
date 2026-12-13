@@ -1,3 +1,4 @@
+import { experimentTools } from "../experiments/tools";
 import { pageTools } from "../pages/tools";
 import { portfolioTool } from "../signals/portfolio";
 import { watchTools } from "../signals/watches";
@@ -24,6 +25,7 @@ export const siteTools: ToolDef[] = [
   ...visibilityTools,
   portfolioTool,
   ...pageTools,
+  ...experimentTools,
   ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,

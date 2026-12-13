@@ -55,12 +55,22 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.hostname === "analyticsdata.googleapis.com" && url.pathname.endsWith("/properties/321:runReport")) {
     const req = JSON.parse(init.body);
-    const filter = req.dimensionFilter.filter;
+    const expressions = req.dimensionFilter.andGroup?.expressions;
+    const filter = req.dimensionFilter.filter ?? expressions?.[0]?.filter;
     if (!filter || filter.fieldName !== "hostName" || filter.stringFilter.matchType !== "EXACT") throw new Error("Expected exact host filter");
     const kind = req.dimensions[0]?.name;
     const row = (label, sessions, keyEvents) => ({
       dimensionValues: label ? [{ value: label }] : [], metricValues: [{ value: String(sessions) }, { value: String(keyEvents) }],
     });
+    if (kind === "date") {
+      const path = expressions?.[1]?.filter;
+      if (expressions && (path.fieldName !== "landingPage" || !path.stringFilter.caseSensitive)) throw new Error("Expected exact GA4 landing page");
+      const start = req.dateRanges[0].startDate;
+      const after = start > "2026-09-15";
+      const events = path?.stringFilter.value === "/control" ? 2 : after ? 5 : 1;
+      return Response.json({ rows: Array.from({ length: 7 }, (_, i) =>
+        row(new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10).replaceAll("-", ""), 100, events)) });
+    }
     return Response.json({ rows: kind === "sessionSource" ? [row("google", 250, 19), row("chatgpt.com", 75, 12), row("fakechatgpt.com", 1, 1)]
       : kind === "landingPage" ? [row("/pricing", 125, 12), row("/calendar", 81, 6)] : [row("", 326, 32)] });
   }
@@ -72,6 +82,15 @@ globalThis.fetch = async (input, init) => {
     const args = JSON.parse(init.body);
     const fields = args.dimensions.join(",");
     const ai = args.scope === "generativeAi";
+    const page = args.dimensionFilterGroups?.[0]?.filters?.[0];
+    if (fields === "date" && page?.operator === "equals") {
+      const after = args.startDate > "2026-09-15";
+      const clicks = after ? (page.expression.endsWith("/control") ? 12 : 20) : 10;
+      return Response.json({ rows: Array.from({ length: 7 }, (_, i) => ({
+        keys: [new Date(Date.parse(args.startDate) + i * 86400000).toISOString().slice(0, 10)],
+        clicks, impressions: 100, ctr: clicks / 100, ...(ai ? {} : { position: 4 }),
+      })) });
+    }
     if (fields === "date") return Response.json({ rows: Array.from({ length: 7 }, (_, i) => ({
       keys: [new Date(Date.parse(args.startDate) + i * 86400000).toISOString().slice(0, 10)],
       clicks: (i + 1) * (ai ? 1 : 8), impressions: (i + 1) * (ai ? 12 : 120), ...(!ai && { position: 6 }),

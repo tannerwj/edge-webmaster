@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { experimentUI } from "./experiment-ui.mjs";
 import { pagesUI } from "./pages-ui.mjs";
 import { visibilityUI } from "./visibility-ui.mjs";
 import { chromium } from "playwright-core";
@@ -82,6 +83,7 @@ try {
   await page.getByRole("heading", { name: "Latest reports" }).waitFor();
   console.log("PASS Chrome report monitors and portfolio filters");
   await pagesUI(page, inspect);
+  await experimentUI(page, inspect);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await inspect("signals-picker");
