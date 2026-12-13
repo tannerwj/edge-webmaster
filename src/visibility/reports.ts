@@ -34,9 +34,14 @@ export async function visibilityReport(ctx: ToolCtx, args: Args) {
       top_sources: report.urls.slice(0, 5), opportunities: visibilityFindings(report).slice(0, 5) };
   }
   if (section === "dashboard") return {
-    ...report, methodology, prompts: report.prompts.slice(0, 100), urls: report.urls.slice(0, 100),
+    ...report, methodology, opportunities: visibilityFindings(report).slice(0, 10), prompts: report.prompts.slice(0, 100), urls: report.urls.slice(0, 100),
     fact_issues: report.fact_issues.slice(0, 100), trend: report.trend.slice(-90),
   };
+  if (section === "urls") {
+    const sort = choice(args.sort ?? "score", ["score", "cost", "citations"]);
+    if (sort === "cost") report.urls.sort((a, b) => (b.score_per_cost ?? -1) - (a.score_per_cost ?? -1));
+    if (sort === "citations") report.urls.sort((a, b) => b.citations - a.citations);
+  }
   const items = report[section];
   return { ...header, section, total: items.length, items: items.slice(offset, offset + limit) };
 }

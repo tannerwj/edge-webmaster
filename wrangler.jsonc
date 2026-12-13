@@ -11,7 +11,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "redact_query_string": true
   },
   "vars": {
     "MCP_MODE": "code"
@@ -37,6 +38,7 @@
     "staging": {
       "name": "edge-webmaster-staging",
       "workers_dev": false,
+      "kv_namespaces": [],
       "vars": {
         "MCP_MODE": "code",
         "PUBLIC_URL": "https://webmaster-staging.tannerwj.dev"

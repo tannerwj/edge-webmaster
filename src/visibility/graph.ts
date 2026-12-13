@@ -2,22 +2,7 @@ import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
 import { choice, integer, textField } from "../sites/validate";
 import { observations } from "./answers";
-import type { Observation } from "./model";
-
-export const TYPES = ["brand", "publisher", "attribute", "prompt", "engine"] as const;
-type Kind = typeof TYPES[number];
-
-export interface Node {
-  type: Kind;
-  name: string;
-}
-
-export interface Neighbor extends Node {
-  count: number;
-  examples: string[];
-  recommendations: number;
-  reviewed: number;
-}
+import { TYPES, type Node, type Neighbor, type Observation } from "./model";
 
 function nodes(row: Observation): Node[] {
   const hosts = new Set(row.citations.map(c => new URL(c).hostname));

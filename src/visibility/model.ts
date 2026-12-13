@@ -101,3 +101,18 @@ export interface Run {
   detail: string | null;
   origin: string;
 }
+
+export const TYPES = ["brand", "publisher", "attribute", "prompt", "engine"] as const;
+type Kind = typeof TYPES[number];
+
+export interface Node {
+  type: Kind;
+  name: string;
+}
+
+export interface Neighbor extends Node {
+  count: number;
+  examples: string[];
+  recommendations: number;
+  reviewed: number;
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { visibilityUI } from "./visibility-ui.mjs";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
@@ -60,6 +61,7 @@ try {
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByRole("heading", { name: "Latest reports" }).waitFor();
   await inspect("collected");
+  await visibilityUI(page, inspect);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await inspect("signals-picker");

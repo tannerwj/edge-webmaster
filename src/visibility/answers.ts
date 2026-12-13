@@ -131,7 +131,7 @@ function selection(site: Site, args: Args) {
   const until = integer(args.until ?? Number.MAX_SAFE_INTEGER, since + 1, Number.MAX_SAFE_INTEGER, "End time");
   const where = ["a.site_url=?", "a.observed_at>=?", "a.observed_at<?"];
   const params: (string | number)[] = [site.site_url, since, until];
-  const filters = { prompt_id: "a.prompt_id", market: "p.market", topic: "p.topic", engine: "a.engine", model: "a.model", channel: "a.channel" };
+  const filters = { prompt_id: "a.prompt_id", market: "p.market", language: "p.language", topic: "p.topic", engine: "a.engine", model: "a.model", channel: "a.channel" };
   for (const [field, column] of Object.entries(filters)) {
     const value = textField(args[field], field, 150);
     if (!value) continue;
@@ -160,4 +160,14 @@ export async function listAnswers(ctx: ToolCtx, args: Args) {
     observed_at: a.observed_at, mentions: a.mentions, citations: a.citations.length, recommendations: a.review?.recommendations ?? null,
     revision: a.revision, fact_issues: a.review?.fact_issues.length ?? null,
   })), next };
+}
+
+export async function visibilityFilters(ctx: ToolCtx, args: Args) {
+  const { site_url } = await getSite(ctx, args);
+  const columns = ["a.engine", "a.model", "p.market", "p.topic", "p.language", "a.channel"];
+  const batches = await ctx.env.DB.batch<{ name: string }>(columns.map(column => ctx.env.DB.prepare(
+    `SELECT ${column} AS name ${fromPrompts} WHERE a.site_url=?1 AND ${column}<>''
+     GROUP BY ${column} ORDER BY count(*) DESC, name LIMIT 100`,
+  ).bind(site_url)));
+  return Object.fromEntries(columns.map((name, i) => [name.slice(2), batches[i]!.results.map(row => row.name)]));
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
+import { Visibility } from "../visibility/Visibility";
 import { Opportunities } from "./Opportunities";
 import { Pulse } from "./Pulse";
 import { Signals } from "./Signals";
@@ -12,7 +13,7 @@ import type { Provider } from "../../../src/sites/model";
 import "./sites.css";
 
 type Page = { sites: Listing[]; next: string | null };
-const tabs = { overview: "Overview", reports: "Reports", opportunities: "Opportunities", changes: "Changes", profile: "Profile" };
+const tabs = { overview: "Overview", reports: "Reports", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", profile: "Profile" };
 
 function discoveries(connectors: Connector[], sites: Listing[]) {
   const known = new Set(sites.map(site => new URL(site.site_url).hostname));
@@ -96,7 +97,7 @@ function SiteOverview({ site }: { site: Context }) {
   </div>;
 }
 
-function SiteDetail({ site_url, page, connectors }: { site_url: string; page: string; connectors: Connector[] }) {
+function SiteDetail({ site_url, page, section, connectors }: { site_url: string; page: string; section?: string; connectors: Connector[] }) {
   const { data: site, error, reload } = useData<Context>("get_context", { site_url });
   if (!site) return <section><Link href="/sites">← All sites</Link><p role="status">{error ?? "Loading profile…"}</p>
     {error && <button onClick={reload}>Retry</button>}</section>;
@@ -113,16 +114,17 @@ function SiteDetail({ site_url, page, connectors }: { site_url: string; page: st
     {page === "reports" && <Signals site_url={site_url} connectors={connectors} />}
     {page === "opportunities" && <Opportunities site_url={site_url} />}
     {page === "profile" && <ProfileForm connectors={connectors} site={site} />}
+    {page === "visibility" && <Visibility site={site} section={section} />}
     {page === "changes" && <Changes site_url={site_url} />}
   </>;
 }
 
 export function Sites({ path, connectors }: { path: string; connectors: Connector[] }) {
   if (path === "/sites") return <SiteDirectory connectors={connectors} />;
-  const match = path.match(/^\/sites\/([a-z0-9.-]+)\/([a-z-]+)$/);
+  const match = path.match(/^\/sites\/([a-z0-9.-]+)\/([a-z-]+)(?:\/(.+))?$/);
   return <div className="sites">
     {path === "/sites/new" ? <><Link href="/sites">← All sites</Link><ProfileForm connectors={connectors} /></> :
-      match && Object.hasOwn(tabs, match[2]!) ? <SiteDetail key={path} site_url={"https://" + match[1] + "/"} page={match[2]!} connectors={connectors} /> :
+      match && Object.hasOwn(tabs, match[2]!) ? <SiteDetail key={path} site_url={"https://" + match[1] + "/"} page={match[2]!} section={match[3]} connectors={connectors} /> :
       <Link href="/sites">Back to Sites</Link>}
   </div>;
 }

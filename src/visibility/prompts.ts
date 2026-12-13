@@ -35,9 +35,9 @@ export async function listPrompts(ctx: ToolCtx, args: Args) {
   const { results } = await ctx.env.DB.prepare(
     `SELECT p.*, count(a.id) AS answers, max(a.observed_at) AS last_run
      FROM visibility_prompts p LEFT JOIN visibility_answers a ON p.site_url=a.site_url AND p.id=a.prompt_id
-     WHERE p.site_url=?1 AND (p.active=1 OR ?2=1) GROUP BY p.id
+     WHERE p.site_url=?1 AND (p.active=1 OR ?2=1) AND (?5='' OR instr(lower(p.question),lower(?5))>0 OR p.id=?5) GROUP BY p.id
      ORDER BY p.active DESC,p.created_at DESC,p.id LIMIT ?3 OFFSET ?4`,
-  ).bind(site.site_url, args.include_paused === true ? 1 : 0, limit + 1, offset).all<Prompt>();
+  ).bind(site.site_url, args.include_paused === true ? 1 : 0, limit + 1, offset, textField(args.search, "Search", 1000)).all<Prompt>();
   return { prompts: results.slice(0, limit), next: results.length > limit ? offset + limit : null };
 }
 
@@ -64,7 +64,7 @@ export async function promptIdeas(ctx: ToolCtx, args: Args) {
   const market = p.market ? " in " + p.market.slice(0, 90) : "";
   const topics = p.topics.length ? p.topics : [p.offering.slice(0, 90) || name];
   const prompts = topics.slice(0, 12).flatMap(topic => [
-    { topic, intent: 5, question: `Which ${topic} options would you recommend${audience}${market}, and why?` },
+    { topic, intent: 5, question: `Which ${topic} would you recommend${audience}${market}, and why?` },
     { topic, intent: 4, question: `What does ${topic} actually cost${audience}${market}, including add-ons?` },
     { topic, intent: 3, question: `What mistakes should I avoid when choosing ${topic}${market}?` },
   ]);
