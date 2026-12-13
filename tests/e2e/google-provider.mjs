@@ -26,6 +26,21 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/searchAnalytics/query")) {
     const account = new Headers(init.headers).get("authorization").slice(7);
+    const args = JSON.parse(init.body);
+    const fields = args.dimensions.join(",");
+    const ai = args.scope === "generativeAi";
+    if (fields === "date") return Response.json({ rows: Array.from({ length: 7 }, (_, i) => ({
+      keys: [new Date(Date.parse(args.startDate) + i * 86400000).toISOString().slice(0, 10)],
+      clicks: (i + 1) * (ai ? 1 : 8), impressions: (i + 1) * (ai ? 12 : 120), ...(!ai && { position: 6 }),
+    })) });
+    const article = "https://new.example.com/scheduling";
+    if (fields === "page") return Response.json({ rows: [{ keys: [article], clicks: ai ? 28 : 34, impressions: ai ? 336 : 500, ...(!ai && { position: 8 }) }] });
+    if (fields === "query,page") return Response.json({ rows: [
+      { keys: ["best studio calendar", article], clicks: 23, impressions: 1234, position: 6.5 },
+      { keys: ["best studio calendar", article + "-guide"], clicks: 6, impressions: 400, position: 10 },
+      { keys: ["booking software for small teams", article], clicks: 0, impressions: 810, position: 12.4 },
+    ] });
+    if (ai) return Response.json({ rows: [{ clicks: 28, impressions: 336, ctr: 28 / 336 }] });
     return Response.json({ rows: [{ keys: [account + " search query"], clicks: 12, impressions: 60 }] });
   }
   const method = init?.method ?? "GET";

@@ -60,6 +60,15 @@ try {
   await page.getByRole("button", { name: "Run report", exact: true }).click();
   await page.getByRole("cell", { name: "last search query" }).waitFor();
   await inspect("site-report");
+  await page.getByRole("radio", { name: /Google AI performance/ }).check();
+  await page.getByLabel("Verified site property").fill("sc-domain:example.com");
+  await page.getByRole("button", { name: "Run report", exact: true }).click();
+  await page.getByRole("cell", { name: "Current period" }).waitFor();
+  await inspect("ai-report");
+  await page.getByRole("radio", { name: /Search opportunities/ }).check();
+  await page.getByRole("button", { name: "Run report", exact: true }).click();
+  await page.getByRole("heading", { name: "Check competing landing pages" }).waitFor();
+  await inspect("opportunity-report");
   await page.getByRole("link", { name: "Connections", exact: true }).click();
   await page.locator("section").filter({ has: page.getByRole("heading", { name: "Cloudflare AI Crawl Control" }) }).getByRole("link", { name: "Open" }).click();
   await page.getByRole("button", { name: "Save the API token" }).click();

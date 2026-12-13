@@ -17,7 +17,7 @@ const playbooks: Playbook[] = [
     name: "performance_review",
     title: "Review search performance",
     description: "Compare search performance across periods and review top queries, pages and sitemaps.",
-    revision: 1,
+    revision: 2,
     arguments: [
       { ...siteArgument, required: true },
       { name: "days", description: "Period length in days (default 28)", required: false },
@@ -25,7 +25,7 @@ const playbooks: Playbook[] = [
     instructions: args => {
       const site = str(args.site_url).trim() || "the site";
       const days = str(args.days) || "28";
-      return `Run a performance review for ${site} over the last ${days} days. Call gsc_performance_review (gsc.performance_review in code mode). Summarize changes versus the previous period, top queries and pages, and sitemap issues. Review high-impression queries near the first page as candidates. Interpret their position in context with intent, device and the existing landing page.`;
+      return `Run a performance review for ${site} over the last ${days} days. Call gsc_performance_review (gsc.performance_review in code mode). Summarize changes versus the previous period, top queries and pages, and sitemap issues. Use gsc_find_opportunities for paired query and page evidence and gsc_get_ai_performance for Google's generative AI scope where available. Separate recommendation claims from observed clicks and impressions. Interpret their position in context with intent, device and the existing landing page.`;
     },
   },
   {

@@ -1,3 +1,5 @@
+import { googleReports, searchScope } from "../signals/google";
+import { findOpportunities, searchRows } from "../signals/search";
 import { cacheGet, cachePut } from "../creds";
 import { googleAccessToken, googleConfigured, googleFetch } from "../google";
 import { obj, SITE_URL, type ConnectorPack, type ToolCtx } from "../registry";
@@ -20,6 +22,7 @@ export function isoDaysAgo(days: number): string {
 async function queryAnalytics(ctx: ToolCtx, args: Record<string, unknown>, accessToken?: string) {
   const site = str(args.site_url);
   if (!site) throw new OpError("site_url is required.");
+  const scope = searchScope(args);
   const rowLimit = clampInt(args.row_limit, 1, MAX_ROWS, 1000);
   const token = accessToken ?? await googleAccessToken(ctx.env);
   const startDate = str(args.start_date) || isoDaysAgo(30);
@@ -33,6 +36,7 @@ async function queryAnalytics(ctx: ToolCtx, args: Record<string, unknown>, acces
       startDate,
       endDate,
       dimensions: strList(args.dimensions),
+      scope,
       type: str(args.search_type) || "web",
       rowLimit: Math.min(PAGE, rowLimit - startRow),
       startRow,
@@ -52,7 +56,10 @@ async function queryAnalytics(ctx: ToolCtx, args: Record<string, unknown>, acces
     if (page.length < Math.min(PAGE, rowLimit - startRow)) break;
   }
   const result = { site_url: site, rows, row_count: rows.length };
-  await cachePut(ctx.env, cacheKey, JSON.stringify(result), 300);
+  if (rows.length <= 2500) {
+    const body = JSON.stringify(result);
+    if (body.length < 480000) await cachePut(ctx.env, cacheKey, body, 300);
+  }
   return result;
 }
 
@@ -90,7 +97,7 @@ async function performanceReview(ctx: ToolCtx, args: Record<string, unknown>) {
     end_date: isoDaysAgo(days + 2),
     dimensions: [],
   }, token);
-  const topQueries = await queryAnalytics(ctx, { ...base, ...currentRange, dimensions: ["query"], row_limit: 10 }, token);
+  const topQueries = await queryAnalytics(ctx, { ...base, ...currentRange, dimensions: ["query"], row_limit: 2500 }, token);
   const topPages = await queryAnalytics(ctx, { ...base, ...currentRange, dimensions: ["page"], row_limit: 10 }, token);
   const sitemaps = await googleFetch(
     ctx.env,
@@ -110,7 +117,9 @@ async function performanceReview(ctx: ToolCtx, args: Record<string, unknown>) {
       ctr: delta(cur.ctr, prev.ctr),
       position: cur.position - prev.position,
     },
-    top_queries: (topQueries as { rows: unknown[] }).rows,
+    top_queries: (topQueries.rows as unknown[]).slice(0, 10),
+    query_candidates: findOpportunities(searchRows(topQueries.rows, "query"), [], [], 25, 10).findings,
+    queries_reviewed: topQueries.rows.length,
     top_pages: (topPages as { rows: unknown[] }).rows,
     sitemaps: sitemaps.sitemap ?? [],
   };
@@ -196,6 +205,7 @@ export const gscPack: ConnectorPack = {
     return { ok: true, detail: `${entries.length} properties visible`, count: entries.length, items };
   },
   tools: [
+    ...googleReports(queryAnalytics),
     ownershipTool("proof"),
     ownershipTool("verify"),
     {
@@ -236,7 +246,8 @@ export const gscPack: ConnectorPack = {
           start_date: { type: "string", description: "YYYY-MM-DD (default 30 days ago)" },
           end_date: { type: "string", description: "YYYY-MM-DD (default 2 days ago)" },
           dimensions: { type: "array", items: { type: "string" } },
-          search_type: { type: "string", enum: ["web", "image", "video", "news", "discover", "googleNews"] },
+          search_type: { type: "string", enum: ["web", "image", "video", "news", "discover", "googleNews", "webMultimodal"] },
+          scope: { type: "string", enum: ["overall", "generativeAi"], description: "Google AI features omit queries and position." },
           row_limit: { type: "number", description: "1-50000, default 1000" },
           filters: { type: "array", items: { type: "object" }, description: "dimensionFilterGroups filters" },
           data_state: { type: "string", enum: ["final", "all"] },

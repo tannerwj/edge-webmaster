@@ -47,3 +47,11 @@
   .sites input, .sites select, .sites textarea { font-size: 16px; }
   .sites button { min-height: 42px; }
 }
+.finding { padding: 16px 0; font-size: 14px; overflow-wrap: anywhere; }
+.finding + .finding { border-top: 1px solid var(--line); }
+.finding > a { display: block; font-size: 13px; margin-top: 3px; }
+.finding-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.finding-heading h3 { margin: 0; }
+.finding .priority { color: var(--accent-text); background: var(--surface-muted); border: 1px solid var(--line); border-radius: 8px; font: 650 16px/1.4 ui-monospace,monospace; padding: 5px 8px; }
+.finding p { margin: 6px 0; }
+.finding .next-action { color: var(--muted); }
