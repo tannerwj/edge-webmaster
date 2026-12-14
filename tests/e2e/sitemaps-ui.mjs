@@ -25,7 +25,7 @@ export async function sitemapsUI(page,inspect) {
   await page.getByText("Earlier than recorded edit").waitFor();
   assert.equal(await page.getByText("Missing from complete list").count(),3);
   await page.setViewportSize({width:390,height:844});
-  await title("Sitemap preview").evaluate(e=>e.scrollIntoView({block:"start"}));
+  await page.locator("#sitemap-review").evaluate(e=>e.scrollIntoView({block:"start"}));
   await inspect("sitemaps-phone");
   await button("Save for comparison").click();
   await title("Saved revision 3").waitFor();

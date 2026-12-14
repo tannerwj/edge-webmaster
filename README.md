@@ -34,6 +34,8 @@ Open **AI visibility → Answer map** to connect buyer questions to pages and fi
 
 Use **AI visibility → Influence** to [plan which cited sources to verify](docs/sites.md#plan-which-cited-sources-to-verify). Compare research plans under effort and cost limits, with each answer counted once.
 
+Use **Pages → Refresh from a build** to [review a partial inventory update](docs/builds.md). A local HTML reader can prepare page and release observations. Check link removals and keep the goals and evidence your agents already recorded.
+
 Use **Pages → Review sitemaps** to [check a sitemap](docs/sites.md#check-a-sitemap) against the inventory, download a draft and see when Google and Bing last read each file.
 
 Use **Pages → Explore internal navigation** to [test a navigation change](docs/sites.md#test-internal-navigation). See which pages depend on a category, preview removing it, then compare an alternative route using the same version of the inventory.

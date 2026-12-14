@@ -34,6 +34,22 @@ function savePages(ctx: ToolCtx, site: string, pages: Page[], batch: string, obs
   ).bind(site, JSON.stringify(pages), observed, batch);
 }
 
+export function linkStatements(ctx: ToolCtx, site: string, batch: string, links: { url:string; links:string[] }[]) {
+  if (!links.length) return [];
+  const data=JSON.stringify(links);
+  return [
+    ctx.env.DB.prepare(
+      `DELETE FROM site_page_links WHERE site_url=?1 AND source_url IN
+       (SELECT url FROM site_pages WHERE site_url=?1 AND batch=?2 AND url IN (SELECT value->>'url' FROM json_each(?3)))`,
+    ).bind(site, batch, data),
+    ctx.env.DB.prepare(
+      `INSERT INTO site_page_links(site_url,source_url,target_url)
+       SELECT ?1,p.url,link.value FROM json_each(?3) entry JOIN site_pages p ON p.site_url=?1 AND p.url=entry.value->>'url'
+       JOIN json_each(entry.value,'$.links') link WHERE p.batch=?2`,
+    ).bind(site, batch, data),
+  ];
+}
+
 export async function recordPages(ctx: ToolCtx, args: Args) {
   const { site_url } = await getSite(ctx, args);
   const observed = integer(args.observed_at ?? nowSec(), 1, nowSec() + 300, "Observation time");
@@ -42,15 +58,7 @@ export async function recordPages(ctx: ToolCtx, args: Args) {
   const links = pages.map(p => ({ url: p.url, links: p.links }));
   const [result] = await ctx.env.DB.batch<{ url: string; revision: number }>([
     savePages(ctx, site_url, pages, batch, observed),
-    ctx.env.DB.prepare(
-      `DELETE FROM site_page_links WHERE site_url=?1 AND source_url IN
-       (SELECT url FROM site_pages WHERE site_url=?1 AND batch=?2)`,
-    ).bind(site_url, batch),
-    ctx.env.DB.prepare(
-      `INSERT INTO site_page_links(site_url,source_url,target_url)
-       SELECT ?1,p.url,link.value FROM json_each(?3) entry JOIN site_pages p ON p.site_url=?1 AND p.url=entry.value->>'url'
-       JOIN json_each(entry.value,'$.links') link WHERE p.batch=?2`,
-    ).bind(site_url, batch, JSON.stringify(links)),
+    ...linkStatements(ctx,site_url,batch,links),
   ]);
   if (!result) throw new OpError("No inventory result was returned.");
   const changed = new Set(result.results.map(r => r.url));

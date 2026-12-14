@@ -1,3 +1,4 @@
+import { Updates } from "../inventory/Updates";
 import { Sitemaps } from "../sitemaps/Sitemaps";
 import { Navigation } from "./LinkMap";
 import { Coverage } from "./Coverage";
@@ -33,10 +34,11 @@ type Added = { saved: number; skipped: number; skipped_urls: string[] };
 function ImportPages({ site_url, reload }: { site_url: string; reload: () => void }) {
   const { submit, busy, status } = useAction();
   const [json, setJson] = useState(false);
-  const task = `Read sites.get_context({site_url:"${site_url}"}). From the authorized build or sitemap, send public URLs in batches of up to 100 using sites.record_pages. For a full record include title, topic, intent (1-5), expectation (index/noindex/redirect/gone), canonical, internal links, last modification as Unix seconds and any firsthand evidence. Use content_hash only for SHA-256 of the main content. Omit uncertain facts. URL-only entries preserve existing records. A structured record replaces all fields and links, so read sites.get_page first for edits. Report skipped entries, check sites.list_pages and refresh the local inventory report. No website or provider changes.`;
+  const task = `Read sites.get_context({site_url:"${site_url}"}). Preview authorized build observations with sites.plan_inventory. Omit any incomplete internal link lists. Review new pages, changed evidence and removed links. With explicit write authorization use sites.apply_inventory with the reviewed digest. Use sites.record_pages with URL-only additions for a public sitemap. Confirm sites.list_pages and report skipped entries. No website or provider changes.`;
   return <details className="card">
     <summary>Import page inventory</summary>
     <p>Use your site build or sitemap. A URL alone adds a missing page and preserves any existing record.</p>
+    <Link href={rootPath(site_url,"pages/updates")}>Preview partial updates without replacing owner fields →</Link>
     <CopyButton value={task} label="Copy inventory task" />
     <form onSubmit={submit(async (form, el) => {
       const raw = field(form, "pages");
@@ -98,6 +100,7 @@ function Inventory({ site_url }: { site_url: string }) {
       <div className="card-head"><h2>Page explorer</h2><Link href={rootPath(site_url, "reports")}>Collect reports →</Link></div>
       <GoToPage site_url={site_url} />
       <div className="row">
+        <Link href={rootPath(site_url,"pages/updates")}>Refresh from a build →</Link>
         <Link href={rootPath(site_url,"pages/links")}>Explore internal navigation →</Link>
         <Link href={rootPath(site_url,"pages/sitemaps")}>Review sitemaps →</Link>
       </div>
@@ -129,6 +132,7 @@ function Inventory({ site_url }: { site_url: string }) {
 
 export function PagesView({ site, section }: { site: Context; section?: string }) {
   const url = new URLSearchParams(location.search).get("url");
+  if (section === "updates") return <Updates key={site.site_url} site={site.site_url}/>;
   if (section === "sitemaps") return <Sitemaps key={site.site_url} site={site} />;
   if (section === "links") return <Navigation key={site.site_url} site={site.site_url} url={url} />;
   return section === "detail" && url ? <PageDetail site={site} url={url} /> : <Inventory site_url={site.site_url} />;

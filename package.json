@@ -1,12 +1,13 @@
 {
   "name": "edge-webmaster",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "private": true,
   "description": "Self-hosted multi-site webmaster dashboard and MCP server for search, analytics, indexing and AI visibility",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "inspect:build": "node scripts/inspect-build.mjs",
     "build:frontend": "node scripts/build-frontend.mjs",
     "test": "vitest run",
     "test:e2e": "bash tests/e2e/local.sh",
@@ -30,6 +31,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.87.0",
     "oxlint-tsgolint": "^7.0.2008",
+    "parse5": "8.1.1",
     "playwright-core": "^1.65.1",
     "typescript": "^5.8.0",
     "vite": "^8.3.8",

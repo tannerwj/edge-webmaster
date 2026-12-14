@@ -353,6 +353,10 @@ Check status codes and error timing against `sites.list_releases`, `sites.list_c
 
 Cloudflare's [HTTP dataset](https://developers.cloudflare.com/analytics/graphql-api/tutorials/end-customer-analytics/) can use adaptive sampling. Status codes include the reported average sample interval. The host filter includes both HTTP and HTTPS, every method, bots and static assets, and path totals combine all query variants. Verify intentional redirects, throttling and removals before proposing changes. A missing hour means unknown. Do not add counts across the independently grouped tables or treat a request as a session, unique person or origin visit. Compare key events separately.
 
+## Refresh from a build
+
+Use [incremental build updates](builds.md) for repeated observations from a deployment or crawl. Preview changed pages and removed links, apply the reviewed digest and verify the saved receipt in Pages.
+
 ## Test internal navigation
 
 Open **Pages → Explore internal navigation**. Record the entry page's internal links first, including an empty list when you checked and saw none. The default entry is the homepage. Choose an entry like `/docs/` to focus on one directory. Only links inside that directory are followed. No network calls are made.

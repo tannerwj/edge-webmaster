@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 — 2026-12-13
+
+- Preview and atomically apply partial build observations to the page inventory. Preserve goals, omitted fields and evidence. Review removed links, recheck affected answer assignments and reopen saved receipts.
+- Add an offline HTML build reader for agent-ready inventory and release previews, with explicit URL mapping and optional link collection.
+
 ## 0.15.1 — 2026-12-13
 
 - Deploy the signed dashboard scripts through Workers Static Assets, with the existing access policy, hash-based script checks and private immutable caching. Keep them out of the Worker code bundle.

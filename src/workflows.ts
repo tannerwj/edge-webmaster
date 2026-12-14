@@ -19,6 +19,10 @@ export const WORKFLOWS = {
     title: "Investigate a page",
     description: "Trace an exact URL across indexing, search visibility, internal links, conversions and releases.",
   },
+  inventory_update: {
+    title: "Refresh the page inventory",
+    description: "Preview build observations, review removed links and preserve page goals and firsthand evidence.",
+  },
   sitemap_review: {
     title: "Check sitemap coverage",
     description: "Compare a supplied file to the site inventory, review omissions and check search engine processing.",
