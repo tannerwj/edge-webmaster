@@ -40,6 +40,7 @@ return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, f
 | Google Search Console | Compare search and generative AI traffic, find search opportunities, inspect URLs and manage sitemaps | Google sign-in or a service account with access to your property |
 | Google Analytics 4 | Report on traffic channels, compare periods and query realtime data | The same Google connection, with access to a GA4 property |
 | Bing Webmaster Tools | Manage site verification and sitemaps, check indexing and crawl status, and submit URLs | Bing Webmaster API key and a verified site |
+| Microsoft Clarity | Check dead clicks, repeated clicks, quick returns and browser errors alongside search, performance and conversion evidence | A project export token per site and a public URL inventory |
 | PageSpeed Insights and CrUX | Run mobile or desktop lab tests and look up real-user performance and history | Public URL for a lab test. A Google API key and sufficient traffic for CrUX |
 | Cloudflare AI Crawl Control | See crawler requests, paths, bandwidth and referrals. Manage crawler policies and individual blocks | A Cloudflare API token scoped to your zones. Some analytics depend on the zone plan |
 | IndexNow | Notify participating search engines when URLs change | A verification key file hosted on each site you submit |

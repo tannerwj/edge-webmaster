@@ -282,6 +282,7 @@ async function configureGoogleConnector(env: Env, body: Record<string, unknown>)
 }
 
 async function configureConnector(env: Env, id: string, body: Record<string, unknown>): Promise<Response> {
+  if (id === "microsoft-clarity") return json({ error: "Configure Clarity per website." }, 400);
   if (id === "google-search-console" || id === "google-analytics") {
     return configureGoogleConnector(env, body);
   }
@@ -294,6 +295,7 @@ async function configureConnector(env: Env, id: string, body: Record<string, unk
 }
 
 async function disconnectConnector(env: Env, id: string): Promise<Response> {
+  if (id === "microsoft-clarity") return json({ error: "Manage Clarity per website." }, 400);
   if (id === "google-search-console" || id === "google-analytics") {
     await deleteCredential(env, "google_oauth_tokens");
     await deleteCredential(env, "google_service_account");

@@ -52,16 +52,20 @@ export async function listSites(ctx: ToolCtx, args: Args) {
   return { sites, next: results.length > limit ? sites.at(-1)?.site_url : null };
 }
 
-function permittedMapping(ctx: ToolCtx, args: Args, root: string) {
+async function permittedMapping(ctx: ToolCtx, args: Args, root: string) {
   if (args.properties === undefined) return null;
   if (ctx.grants || (ctx.mode && ctx.mode !== "direct")) throw new OpError("Only a workspace administrator or unrestricted writer can link properties.");
-  return JSON.stringify(propertiesFor(args.properties, root));
+  const mapped = propertiesFor(args.properties, root);
+  const active = await ctx.env.DB.prepare("SELECT 1 FROM site_clarity WHERE site_url=?1").bind(root).first();
+  if (active) mapped.clarity = root;
+  else if (mapped.clarity) throw new OpError("Manage Clarity in Connections.");
+  return JSON.stringify(mapped);
 }
 
 export async function saveSite(ctx: ToolCtx, args: Args) {
   const root = authorizedSite(ctx, args.site_url);
   const revision = integer(args.revision ?? 0, 0, Number.MAX_SAFE_INTEGER, "Revision");
-  const mapping = permittedMapping(ctx, args, root);
+  const mapping = await permittedMapping(ctx, args, root);
   const name = textField(args.name, "Site name", 100, true);
   const profile = JSON.stringify(profileFor(args.profile));
   const now = nowSec();

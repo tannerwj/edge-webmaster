@@ -62,6 +62,7 @@ function inView(p: PageDetails, view: typeof PAGE_VIEWS[number]) {
     case "links": return p.issues.some(i => ["retired_link", "internal_links"].includes(i.kind));
     case "indexing": return p.issues.some(i => ["canonical", "indexing", "recrawl", "unexpected_index", "bing_error"].includes(i.kind));
     case "ai": return !!(p.metrics.google_ai_impressions || p.metrics.cited_answers || p.metrics.crawler_requests);
+    case "friction": return p.issues.some(i => i.kind.startsWith("friction_"));
     case "conversions": return !!p.metrics.key_events;
     case "changed": return !!p.latest_change;
   }

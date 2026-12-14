@@ -1,6 +1,6 @@
 {
   "name": "edge-webmaster",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "description": "Self-hosted multi-site webmaster dashboard and MCP server for search, analytics, indexing and AI visibility",
   "license": "MIT",

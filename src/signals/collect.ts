@@ -1,3 +1,4 @@
+import { exportFor } from "../clarity/export";
 import { fieldReport } from "./vitals";
 import { PACKS } from "../packs";
 import type { ToolCtx } from "../registry";
@@ -140,6 +141,7 @@ export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source
     case "bing": return bing(read);
     case "crawl": return crawl(read, hostname, false);
     case "referrals": return crawl(read, hostname, true);
+    case "friction": return exportFor(ctx.env, site);
     case "speed": return speed(read, site);
     case "vitals": return fieldReport(read, site);
     case "indexnow": {

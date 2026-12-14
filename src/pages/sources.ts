@@ -1,3 +1,4 @@
+import { frictionIssue } from "../clarity/normalize";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import type { DetailRow, Source } from "../signals/model";
@@ -56,6 +57,23 @@ function landings(tables: Tables, use: UsePage) {
   }
 }
 
+function clarity(tables: Tables, use: UsePage) {
+  for (const row of tables.Pages ?? []) {
+    const page = use(str(row.page));
+    if (!page) continue;
+    page.metrics.clarity_sessions = num(row.sessions);
+    page.metrics.dead_click_rate = num(row.dead_click_rate);
+    page.metrics.rage_click_rate = num(row.rage_click_rate);
+    page.metrics.error_click_rate = num(row.error_click_rate);
+    page.metrics.script_error_rate = num(row.script_error_rate);
+    page.metrics.quick_back_rate = num(row.quick_back_rate);
+    page.metrics.excessive_scroll_rate = num(row.excessive_scroll_rate);
+    page.metrics.scroll_depth_rate = num(row.scroll_depth_rate);
+    const issue = frictionIssue(row);
+    if (issue) page.issues.push(issue);
+  }
+}
+
 function bots(tables: Tables, use: UsePage, host: string) {
   for (const row of tables.Paths ?? []) {
     if (str(row.clientRequestHTTPHost).toLowerCase() !== host) continue;
@@ -78,6 +96,7 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
         if (item.page === exact) queries.push({ query: str(item.query), clicks: Number(item.clicks), impressions: Number(item.impressions) });
       }
       break;
+    case "friction": return clarity(tables, use);
     case "analytics": return landings(tables, use);
     case "bing": return bing(tables, use);
     case "crawl": return bots(tables, use, host);
@@ -86,7 +105,7 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
 
 async function savedSources(ctx: ToolCtx, site: Site) {
   const allowed = permitted(ctx, site);
-  const sources = ["search", "google_ai", "analytics", "bing", "crawl"];
+  const sources = ["search", "google_ai", "analytics", "bing", "crawl", "friction"];
   const targets = Object.fromEntries(Object.entries(allowed).filter(([key]) => sources.includes(key)));
   const { results } = await ctx.env.DB.prepare(
     `SELECT source,captured_at,summary->>'period' AS period,detail->'tables' AS data FROM site_reports WHERE id IN (

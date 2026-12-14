@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Friction } from "./Friction";
 import { Vitals } from "./Vitals";
 import { Monitoring } from "./Monitoring";
 import { Link } from "../components/nav";
@@ -14,7 +15,9 @@ function Sources({ site_url, sources, connectors, changed }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const configured = (src: Source) => SOURCES[src].provider === "sites" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured && (src !== "vitals" || c.credentials_present));
-  const [checked, select] = useState(sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
+  const target = new URLSearchParams(location.search).get("source");
+  const defaults = sources.filter(s => s === target && configured(s));
+  const [checked, select] = useState(defaults.length ? defaults : sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
   async function run() {
     setBusy(true);
     setError("");
@@ -36,6 +39,7 @@ function Sources({ site_url, sources, connectors, changed }: {
       {busy ? "Collecting…" : `Refresh selected (${checked.length})`}</button>
       <Link href="/connections">Manage connections</Link>
     </div>
+    {checked.includes("friction") && <small>Clarity exports are shared across agents for the UTC day. Only public URLs in your page inventory are included.</small>}
     {sources.includes("referrals") && <small>AI referrals require an eligible Cloudflare plan.</small>}
     {error && <p className="result-bad" role="alert">{error}</p>}
   </section>;
@@ -58,7 +62,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
       <MetricsRow metrics={data.metrics} previous={data.previous} />
       <p className="muted small">{data.coverage}</p>
       {data.series && data.series.length > 0 && <Trend series={data.series} />}
-      {source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
+      {source === "friction" ? <Friction site={site_url} rows={data.tables?.Pages ?? []} /> : source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
         <h3>{name}</h3><DataTable rows={rows} />
       </section>)}
       {source === "inventory" && <p><Link href={rootPath(site_url, "pages")}>Explore the inventory →</Link></p>}

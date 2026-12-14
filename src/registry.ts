@@ -53,6 +53,7 @@ export type PackAccess = "Read-only" | "Read + write actions";
 
 export interface PackHealth {
   ok: boolean;
+  verified?: boolean;
   detail: string;
   secondary?: string;
   count?: number | null;
@@ -66,7 +67,7 @@ export interface ConnectorPack {
   authType: "oauth" | "api-key" | "optional-key";
   blurb: string;
   provider: string;
-  connectionId: "google" | "bing" | "pagespeed" | "indexnow" | "cloudflare";
+  connectionId: "google" | "bing" | "pagespeed" | "indexnow" | "cloudflare" | "clarity";
   setupKind: "oauth-or-service-account" | "api-key" | "no-setup-optional-key";
   authLabel: string;
   access: PackAccess;
@@ -136,7 +137,8 @@ export async function packStatus(
     } catch (e) {
       health = { ok: false, detail: e instanceof Error ? e.message : String(e) };
     }
-    status = health.ok ? "connected" : "error";
+    if (health.verified === false) checked = false;
+    status = health.ok ? checked ? "connected" : "configured" : "error";
     statusDetail = health.detail;
   }
   const advertise = available || credentialsPresent;

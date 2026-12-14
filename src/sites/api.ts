@@ -1,3 +1,4 @@
+import { clarityAdministration } from "../clarity/admin";
 import { actionAdministration } from "../actions/tools";
 import { engineAdministration } from "../visibility/permissions";
 import { readJson } from "../read-json";
@@ -13,7 +14,7 @@ export async function workspaceRequest(req: Request, env: Env, ctx: ExecutionCon
       req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")
     return json({ error: "Use a same-origin JSON POST." }, 403);
   const name = url.pathname.slice("/api/workspace/".length);
-  const tool = [...siteTools, ...engineAdministration, ...actionAdministration].find(t => t.name === "sites_" + name);
+  const tool = [...siteTools, ...engineAdministration, ...actionAdministration, ...clarityAdministration].find(t => t.name === "sites_" + name);
   if (!tool) return json({ error: "Unknown workspace operation." }, 404);
   try {
     const args = await readJson(req);

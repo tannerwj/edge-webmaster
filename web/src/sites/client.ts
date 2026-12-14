@@ -7,7 +7,7 @@ export const rootPath = (url: string, page = "overview") => "/sites/" + new URL(
 export const pagePath = (site: string, url: string) => rootPath(site, "pages/detail") + "?url=" + encodeURIComponent(url);
 export const lines = (text: string) => text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 export const reason = (err: unknown) => err instanceof Error ? err.message : "Could not complete the request.";
-export const labels = { gsc: "Search Console", bing: "Bing", ga4: "GA4", indexnow: "IndexNow", cloudflare: "Cloudflare" };
+export const labels = { gsc: "Search Console", bing: "Bing", ga4: "GA4", indexnow: "IndexNow", cloudflare: "Cloudflare", clarity: "Clarity" };
 export function field(form: FormData, key: string) {
   const value = form.get(key);
   return typeof value === "string" ? value.trim() : "";

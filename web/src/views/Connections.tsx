@@ -1,3 +1,4 @@
+import { ClaritySetup } from "./ClaritySetup";
 import { IndexNowSetup } from "./IndexNowSetup";
 import { useEffect, useState } from "react";
 import { api, errText, type Connector, type StatusBody } from "../api";
@@ -99,6 +100,7 @@ export function ConnectorPage({
           {connector.id === "bing-webmaster" && <BingSetup c={connector} refresh={refresh} onTest={test} />}
           {connector.id === "pagespeed-crux" && <PageSpeedSetup c={connector} refresh={refresh} onTest={test} />}
           {connector.id === "cloudflare-ai-crawl" && <CloudflareSetup c={connector} refresh={refresh} onTest={test} />}
+          {connector.namespace === "clarity" && <ClaritySetup refresh={refresh} />}
           {connector.id === "indexnow" && <IndexNowSetup sites={connector.health?.items ?? []} refresh={refresh} />}
         </div>
       </section>
@@ -108,13 +110,13 @@ export function ConnectorPage({
           <h3>Status</h3>
           <div className="card">
             <p>{connector.status_detail}</p>
-            {connector.health && (
+            {connector.health && connector.namespace !== "clarity" && (
               <p className="small muted">
                 Health: {connector.health.ok ? "OK" : "Failing"} — {connector.health.detail}
                 {typeof connector.health.count === "number" ? ` (${connector.health.count} properties)` : ""}
               </p>
             )}
-            {connector.id !== "indexnow" && <TestConnectionButton onTest={test} />}
+            {connector.id !== "indexnow" && connector.namespace !== "clarity" && <TestConnectionButton onTest={test} />}
           </div>
         </section>
 
@@ -145,7 +147,7 @@ export function ConnectorPage({
         </section>
       </div>
 
-      {showDanger && (
+      {showDanger && connector.namespace !== "clarity" && (
         <section className="page-section danger-zone">
           <h3>Disconnect</h3>
           <p className="small muted">

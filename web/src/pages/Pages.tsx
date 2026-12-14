@@ -11,7 +11,7 @@ import { PageDetail } from "./PageDetail";
 import "./pages.css";
 
 const viewNames = { all: "All pages", tracked: "In inventory", discovered: "Newly observed", issues: "Flagged", links: "Internal links",
-  indexing: "Indexing", ai: "AI activity", conversions: "With key events", changed: "Recently changed" };
+  indexing: "Indexing", ai: "AI activity", friction: "Visitor friction", conversions: "With key events", changed: "Recently changed" };
 
 function GoToPage({ site_url }: { site_url: string }) {
   const { submit, status } = useAction();

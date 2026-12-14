@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-13
+
+- Compare phone and desktop Core Web Vitals, inspect page histories and monitor performance regressions separately from lab measurements.
+- Connect Microsoft Clarity per website and investigate friction on public inventory pages. Limit export usage across agents and link findings to the page explorer.
+- Apply migrations through `0016_clarity.sql` before activating this version.
+
 ## 0.6.1 — 2026-12-13
 
 - Resume a website session with one read of goals, recent changes, allowed properties, findings and owner decisions. Copy task briefs for nine agent workflows from the dashboard.

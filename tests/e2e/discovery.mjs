@@ -43,6 +43,6 @@ assert.equal(ready.integrations[0].provider, "gsc");
 assert.equal(ready.can_collect, false);
 assert.ok(ready.next.every(step => !["sites.save_site", "sites.refresh"].includes(step.method)));
 assert.ok((await limited.call("sites_readiness", { site_url: ga })).isError);
-assert.equal((await workspace("readiness", { site_url })).integrations.length, 6);
+assert.equal((await workspace("readiness", { site_url })).integrations.length, 7);
 assert.equal((await workspace("discover", { providers: ["ga4"] })).candidates.find(v => v.site_url === ga).saved, false);
 console.log("PASS discovery, exact GA4 stream matching, masked secrets, scoped catalogs, readiness and pagination");

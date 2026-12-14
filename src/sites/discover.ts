@@ -11,7 +11,7 @@ async function discover(ctx: ToolCtx, args: Args): Promise<Discovery> {
   if (ctx.grants && !ctx.grants.sites) throw new OpError("This agent does not have access to Sites.");
   const available = PROVIDERS.filter(name => !ctx.grants || ctx.grants[name]);
   const providers = args.providers === undefined ? available :
-    listField(args.providers, "providers", 5).map(name => choice(name, available));
+    listField(args.providers, "providers", PROVIDERS.length).map(name => choice(name, available));
   const page = integer(args.cloudflare_page ?? 1, 1, 10000, "Cloudflare page");
   const offset = integer(args.ga4_offset ?? 0, 0, 1000000, "GA4 property offset");
   const limit = integer(args.limit ?? 50, 1, 100, "Limit");

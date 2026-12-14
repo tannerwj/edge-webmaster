@@ -20,6 +20,9 @@ function propertyOptions(c?: Connector) {
 function PropertyField({ provider, connector, value, set }: {
   provider: Provider; connector?: Connector; value: string; set: (text: string) => void;
 }) {
+  if (provider === "clarity") return <div><span>Clarity</span>
+    <p className="small">{value || "No project connected"}</p>
+    <Link href="/connections/microsoft-clarity">Manage site tokens →</Link></div>;
   const options = propertyOptions(connector);
   const hint = provider === "ga4" ? "Numeric property ID" : provider === "gsc" ? "sc-domain:example.com" : "https://example.com/";
   return <div>

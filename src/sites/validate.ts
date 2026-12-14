@@ -62,6 +62,7 @@ function checkProperty(provider: Provider, input: string, site: string) {
   if (url.hostname !== host && !parent) throw new OpError("That property does not cover this hostname.");
   if (url.search || url.hash) throw new OpError("Remove the query and fragment from the property.");
   if (domain && input !== "sc-domain:" + url.hostname) throw new OpError("Use the exact sc-domain property.");
+  if (provider === "clarity" && input !== site) throw new OpError("Clarity must match the exact site root.");
   if (provider === "indexnow" && input !== site) throw new OpError("IndexNow must match the exact site root.");
   if (provider === "cloudflare" && input !== "https://" + url.hostname + "/")
     throw new OpError("Use the exact HTTPS zone origin with its trailing slash.");

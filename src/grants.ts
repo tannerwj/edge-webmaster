@@ -15,9 +15,9 @@ export function validGrants(value: unknown): value is Grants {
   if (!isRecord(value)) return false;
   return Object.entries(value).every(([ns, sites]) =>
     (ns === "sites" || PACKS.some((p) => p.namespace === ns)) && Array.isArray(sites) &&
-    (ns !== "sites" || sites.every(site => typeof site === "string" && validRoot(site))) &&
+    (!["sites", "clarity"].includes(ns) || sites.every(site => typeof site === "string" && validRoot(site))) &&
     sites.every((site) => typeof site === "string" && site.trim() === site && site.length > 0 &&
-      (ns !== "ga4" || /^\d+$/.test(site))) && (["gsc", "bing", "ga4", "indexnow", "cloudflare", "sites"].includes(ns) || sites.length === 0));
+      (ns !== "ga4" || /^\d+$/.test(site))) && (["gsc", "bing", "ga4", "indexnow", "cloudflare", "clarity", "sites"].includes(ns) || sites.length === 0));
 }
 
 export function grantTools(tools: ToolDef[], grants?: Grants | null): ToolDef[] {

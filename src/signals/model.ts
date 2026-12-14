@@ -11,6 +11,7 @@ export const SOURCES = {
   bing: { name: "Bing Webmaster", provider: "bing" },
   crawl: { name: "AI crawlers", provider: "cloudflare" },
   referrals: { name: "AI referrals", provider: "cloudflare" },
+  friction: { name: "Visitor friction", provider: "clarity" },
   speed: { name: "Mobile speed", provider: "pagespeed" },
   vitals: { name: "Core Web Vitals", provider: "pagespeed" },
   indexnow: { name: "IndexNow", provider: "indexnow" },

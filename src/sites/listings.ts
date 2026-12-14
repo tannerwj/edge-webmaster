@@ -85,9 +85,10 @@ async function fetchRecords(ctx: ToolCtx, provider: Provider, page: number, offs
     case "bing": return bing(await read(ctx, "bing_list_sites"));
     case "cloudflare": return zones(ctx, page);
     case "ga4": return analytics(ctx, offset);
+    case "clarity":
     case "indexnow": {
       const health = await PACKS.find(p => p.namespace === provider)!.health(ctx.env);
-      return { listings: (health.items ?? []).map(property => ({ provider, property, evidence: "Verified at setup" })) };
+      return { listings: (health.items ?? []).map(property => ({ provider, property, evidence: provider === "clarity" ? "Local project mapping" : "Verified at setup" })) };
     }
   }
 }

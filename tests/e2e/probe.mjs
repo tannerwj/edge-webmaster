@@ -39,7 +39,7 @@ if (SETUP_TOKEN) {
 }
 
 const status = await api("/api/status");
-check("status lists 6 connectors", status.data.connectors?.length === 6, (status.data.connectors || []).map((c) => c.id).join(","));
+check("status lists 7 connectors", status.data.connectors?.length === 7, (status.data.connectors || []).map((c) => c.id).join(","));
 const byId = Object.fromEntries((status.data.connectors || []).map((c) => [c.id, c]));
 check("pagespeed always configured", byId["pagespeed-crux"]?.configured === true);
 check("google not configured yet", byId["google-search-console"]?.configured === false);

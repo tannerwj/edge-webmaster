@@ -67,6 +67,24 @@ Use `sites.page_performance({site_url, url, mode:"field", periods:12})` for a pu
 
 Select `mode:"lab"` for a pair of temporary PageSpeed tests. These diagnose a simulated visit. Total blocking time is a lab measurement. Use field INP to assess interaction latency.
 
+## Find visitor friction
+
+In **Connections → Microsoft Clarity**, choose a saved website and paste its project ID and the [project administrator’s export token](https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-data-export-api). The token determines the actual project. Enter the correct ID for quota tracking. Project mappings are local until a report runs. Keep each public page in the site's inventory with `expectation: "index"`.
+
+The first request for a connection each UTC day asks Clarity for the last 24 hours grouped by URL. Repeated reads share the saved result. There is a 15-minute cooldown and an eight-attempt limit per declared project or identical token in a rolling day. The provider allows ten requests per day per project across all clients. Avoid rotating project IDs to retry. Configuring, listing and disconnecting a project do not request exports.
+
+```js
+await sites.refresh({site_url, sources:["friction"]})
+const { pages } = await sites.list_pages({site_url, view:"friction"})
+return pages.map(({url, metrics, issues}) => ({url, metrics, issues}))
+```
+
+Use `sites.get_report({site_url, source:"friction", table:"Pages", offset:0})` to check each metric's session sample. A direct Clarity grant can call `clarity.get_friction` without creating a historical report. In a website grant select Clarity and use the Sites methods. Disconnecting removes the token and cache. The site grant covers the exact hostname, including archived reports when reconnected. Revoke previous agents and the old Clarity token if access should end permanently.
+
+Only allowlisted numeric aggregates for exact inventory URLs are archived. The URL match excludes queries, fragments, email markers and URLs longer than 700 characters. It considers up to 10,000 indexable pages by intent and recency. Exports can stop at 1,000 rows per metric. A session can touch multiple pages, so do not sum page sessions. Missing data is unknown.
+
+Flags are investigation heuristics. Each metric needs at least 20 sampled sessions and about three affected sessions. Cutoffs are 2% for rage clicks or error clicks, 5% for dead clicks or excessive scrolling and 10% for script errors or quick returns. The largest qualifying estimate per page wins. Use field performance, conversion evidence and a manual reproduction before proposing a fix.
+
 ## Plan the day
 
 Read `sites.portfolio({})`. Use each response’s `next` as `after` until it is null. Rank the combined results by `focus.priority`. Each page has its own totals. The suggested priority is a triage aid. It cannot predict revenue or establish causality.

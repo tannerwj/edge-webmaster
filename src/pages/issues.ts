@@ -66,6 +66,7 @@ function googleIssues(check: Inspection, record: PageRecord, changed: number) {
 export function pageIssues(page: PageDetails, root: string, observedLinks: boolean) {
   const p = page.inventory;
   const issues = p ? localIssues(p, root, observedLinks) : [];
+  issues.push(...page.issues);
   const changed = Math.max(page.latest_change ?? 0, p?.modified_at ?? 0);
   if (page.checks.gsc && p) issues.push(...googleIssues(page.checks.gsc, p, changed));
   const bing = page.checks.bing;

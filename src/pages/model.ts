@@ -59,6 +59,14 @@ export interface PageSignals {
   bing_clicks?: number;
   bing_impressions?: number;
   bing_http?: number;
+  clarity_sessions?: number;
+  dead_click_rate?: number;
+  rage_click_rate?: number;
+  error_click_rate?: number;
+  script_error_rate?: number;
+  quick_back_rate?: number;
+  excessive_scroll_rate?: number;
+  scroll_depth_rate?: number;
   sessions?: number;
   key_events?: number;
   crawler_requests?: number;
@@ -76,7 +84,7 @@ export interface PageDetails {
   priority: number;
 }
 
-export const PAGE_VIEWS = ["all", "tracked", "discovered", "issues", "links", "indexing", "ai", "conversions", "changed"] as const;
+export const PAGE_VIEWS = ["all", "tracked", "discovered", "issues", "links", "indexing", "ai", "conversions", "friction", "changed"] as const;
 export const PAGE_ORDERS = ["priority", "clicks", "sessions", "key_events", "cited_answers", "last_change", "url"] as const;
 export type PageSummary = Pick<PageDetails, "url" | "metrics" | "latest_change" | "priority"> & {
   title: string; topic: string; expectation: string; issues: string[]; first_issue: string;

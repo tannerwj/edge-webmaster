@@ -130,3 +130,9 @@
   .vital-chart + .axis { flex-wrap: wrap; justify-content: space-between; }
   .vital-chart + .axis span:nth-child(2) { order: 3; flex: 1 0 100%; text-align: center; }
 }
+
+.friction-list { list-style: none; padding: 0; }
+.friction-list li { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding: 12px 0; }
+.friction-list li strong { font-variant-numeric: tabular-nums; display: block; text-align: right; }
+.friction-list .rate-track { height: 8px; margin-top: 6px; background: var(--surface-muted); border-radius: 4px; overflow: hidden; }
+.friction-list .rate-track span { height: 100%; display: block; background: var(--accent); }

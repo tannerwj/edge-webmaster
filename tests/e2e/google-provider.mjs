@@ -4,6 +4,27 @@ const ruleId = "c".repeat(32);
 const phase = "/rulesets/phases/http_request_firewall_custom/entrypoint";
 const unrelatedRule = { id: "d".repeat(32), ref: "existing_rule", action: "skip" };
 let crawlerRule;
+const clarityCalls = new Map();
+
+async function clarityResponse(init) {
+  const token = new Headers(init.headers).get("authorization");
+  if (init.redirect !== "manual" || !token?.startsWith("Bearer clarity-fixture-")) return new Response("secret diagnostic", { status: 403 });
+  const used = 1 + (clarityCalls.get(token) ?? 0);
+  clarityCalls.set(token, used);
+  if (used > 1) return new Response("Duplicate export", { status: 429 });
+  await new Promise(resolve => setTimeout(resolve, 80));
+  const pages = ["https://new.example.com/", "https://studio.example.com/"].flatMap(root =>
+    ["pricing", "calendar", "old", "pricing?email=never-store", "pricing#never-store", "private/never-store"].map(v => root + v));
+  const rows = data => pages.map(Url => ({ Url, ...data, never: "never-store" }));
+  return Response.json([
+    { metricName: "Traffic", information: rows({ totalSessionCount: "250", totalBotSessionCount: "12" }) },
+    { metricName: "DeadClickCount", information: rows({ sessionsCount: "200", sessionsWithMetricPercentage: 6.5, subTotal: "42" }) },
+    { metricName: "RageClickCount", information: rows({ sessionsCount: "180", sessionsWithMetricPercentage: 1 }) },
+    { metricName: "ScriptErrorCount", information: rows({ sessionsCount: "200", sessionsWithMetricPercentage: 5 }) },
+    { metricName: "ScrollDepth", information: rows({ averageScrollDepth: "42" }) },
+    { metricName: "Secret", information: rows({ referrer: "never-store" }) },
+  ]);
+}
 let policy = { ai_bots_protection: "disabled", ai_training: "disabled", is_robots_txt_managed: true };
 let feeds = [];
 let crawlRates = Array(24).fill(5);
@@ -13,6 +34,8 @@ let searchBlocks = [];
 globalThis.fetch = async (input, init) => {
   const url = new URL(input);
   if (init?.redirect === "error") throw new TypeError("Workers requires follow or manual redirects");
+  if (url.href === "https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1&dimension1=URL")
+    return clarityResponse(init);
   if (url.href === "https://api.openai.com/v1/responses" || url.href === "https://api.perplexity.ai/v1/agent") {
     const data = JSON.parse(init.body);
     if (new Headers(init.headers).get("authorization") !== "Bearer local-engine-fixture" ||

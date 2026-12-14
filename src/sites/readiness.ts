@@ -4,7 +4,7 @@ import { SOURCES, type Source } from "../signals/model";
 import { permitted } from "../signals/store";
 import { siteTool } from "./definition";
 import type { Integration, Readiness } from "./discovery-model";
-import type { Site } from "./model";
+import { PROVIDERS, type Site } from "./model";
 import { getSite, type Args } from "./store";
 
 interface Last { source: Source; captured: number | null }
@@ -64,7 +64,7 @@ async function readiness(ctx: ToolCtx, args: Args): Promise<Readiness> {
 }
 
 export async function setupFor(ctx: ToolCtx, site: Site): Promise<Readiness> {
-  const providers = (["gsc", "ga4", "bing", "indexnow", "cloudflare", "pagespeed"] as const)
+  const providers = ([...PROVIDERS, "pagespeed"] as const)
     .filter(ns => !ctx.grants || ctx.grants[ns]);
   const [results, counts] = await Promise.all([recent(ctx, site), coverage(ctx, site.site_url)]);
   const integrations = await Promise.all(providers.map(ns => integration(ctx, site, ns, results)));

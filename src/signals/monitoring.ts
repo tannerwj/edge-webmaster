@@ -12,6 +12,7 @@ export const TARGETS: Record<Source, string[]> = {
   analytics: ["sessions", "key_events", "ai_sessions", "ai_key_events"],
   referrals: ["referral_requests"], crawl: ["error_requests", "requests"],
   visibility: ["recommendation_rate", "mention_rate", "citation_rate", "first_rate", "fact_issues", "reviewed"],
+  friction: ["flagged_pages", "dead_click_pages", "rage_click_pages", "script_error_pages"],
   vitals: ["phone_lcp_ms", "phone_cls", "phone_inp_ms", "desktop_lcp_ms", "desktop_cls", "desktop_inp_ms"],
   speed: ["mobile_score"], indexnow: ["verified"],
 };
