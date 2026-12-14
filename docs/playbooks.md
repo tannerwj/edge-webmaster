@@ -13,6 +13,7 @@ In **Sites**, open a website and find **Delegate a task**. Select a playbook and
 | `task_handoff` | An authorized claim, acceptance evidence or a precise handoff note for the next operator |
 | `site_onboarding` | Missing context, unconfirmed property links and the smallest useful baseline |
 | `url_investigation` | A page diagnosis and a way to test it |
+| `navigation_review` | A before-and-after comparison of internal routes with a safer alternative for review |
 | `traffic_investigation` | Affected paths, error timing and a follow-up window for HTTP traffic changes |
 | `release_review` | Confirmed release details, changed URLs and any owner review links |
 | `visibility_study` | Buyer questions and a balanced sampling plan |

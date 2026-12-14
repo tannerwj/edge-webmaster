@@ -352,3 +352,29 @@ return { period: host.period, coverage: host.coverage, current: host.metrics,
 Check status codes and error timing against `sites.list_releases`, `sites.list_changes` and a fresh test of the URL. Per-path 404 and 410 findings require at least three reported responses. The monitor can test `server_error_rate` above `0.01` (one percent) or `requests` dropping by a chosen percentage from the adjacent window. Use `sites.refresh_due` during an authorized visit to update due monitors.
 
 Cloudflare's [HTTP dataset](https://developers.cloudflare.com/analytics/graphql-api/tutorials/end-customer-analytics/) can use adaptive sampling. Status codes include the reported average sample interval. The host filter includes both HTTP and HTTPS, every method, bots and static assets, and path totals combine all query variants. Verify intentional redirects, throttling and removals before proposing changes. A missing hour means unknown. Do not add counts across the independently grouped tables or treat a request as a session, unique person or origin visit. Compare key events separately.
+
+## Test internal navigation
+
+Open **Pages → Explore internal navigation**. Record the entry page's internal links first, including an empty list when you checked and saw none. The default entry is the homepage. Choose an entry like `/docs/` to focus on one directory. Only links inside that directory are followed. No network calls are made.
+
+**Trace route** shows the shortest observed path, up to ten incoming and outgoing URLs and dependent examples. A page is required if *every* recorded path to another page passes through it. Several incoming links can all depend on the same category. A group of pages can link to each other and still lack a route from the entry. A dash in the depth column means no recorded path. The entry is depth zero. A depth of four or more prompts a review. Shortcuts use a shared topic or directory and a checked source with a reachable path. Verify relevance before adding a link.
+
+Use the **Test an internal link change** playbook or try a comparison in code mode. Use paths on this website from the inventory.
+
+```js
+const site_url = "https://studio.example.com/"
+const current = await sites.link_map({site_url, view:"required", url:"/catalog/pricing"})
+const args = {site_url, version:current.version, url:"/catalog/pricing"}
+const retire = {action:"retire", from:"/catalog/"}
+const shortcut = {action:"add", from:"/guides/", to:"/catalog/pricing"}
+const one = await sites.simulate_links({...args, changes:[retire]})
+const two = await sites.simulate_links({...args, changes:[retire, shortcut]})
+return { coverage:current.coverage, original:current.route, first:one.outcomes,
+  alternative:two.outcomes, remaining:two.affected, next:two.next }
+```
+
+- Use `view` values `priorities`, `required`, `unreached`, `deep`, `unchecked` or `all`. Filter with `search`. Supply `url` for an individual route. Routes longer than 20 pages show the first and last ten with the count omitted.
+- A proposal can combine 1–25 directed link additions, removals and page retirements. Retiring removes all links to and from that page in the simulation. Link changes require a checked source. Pass the map's `version` and the same `entry` to detect concurrent inventory changes. For either method, follow `next` as `offset`. Limits default to 12 rows and go up to 50.
+- Lost and reached totals cover changes to reachability among remaining pages. Retired pages are counted separately. When distance is unchanged, a dependency change flags a different nearest required page or a change in the number of dependent pages. Impact rows show both before and after values.
+- The map supports up to 1,500 public pages and 25,000 eligible links. It excludes pages with a different canonical, URLs longer than 700 characters, query strings, email-like paths and pages without an indexing goal. Review the observation dates and excluded counts. Other paths, client-side navigation, redirects and incomplete link lists can change the live result.
+- Save **Internal navigation** in Reports or request `sites.refresh` with `sources:["links"]` for a site-wide snapshot. A monitor on `high_intent_unreached` above 0 highlights pages with intent 4 or 5 and no recorded route from the homepage. Refresh the underlying inventory after a release before checking again. A simulation never edits that inventory.

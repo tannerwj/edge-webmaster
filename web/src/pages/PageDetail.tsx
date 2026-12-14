@@ -22,6 +22,8 @@ function Relationships({ item, site_url }: { item: PageView; site_url: string })
   const record = item.inventory;
   return <section className="card">
     <h2>Internal links</h2>
+    {record?.expectation==="index" && !/[?#@]|%40/i.test(item.url) && item.url.length<=700 &&
+      <Link href={rootPath(site_url,"pages/links?url="+encodeURIComponent(item.url))}>Trace recorded routes →</Link>}
     <p>{record?.incoming ?? item.links.incoming.length} known incoming · {record?.links_known ? record.outgoing + " outgoing" : "Outgoing links unknown"}</p>
     <small>Related pages share a topic and have no recorded link here. Verify each page before suggesting a change.</small>
     {groups.map(([key, label]) => {

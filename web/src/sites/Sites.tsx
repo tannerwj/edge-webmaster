@@ -99,6 +99,7 @@ function SiteOverview({ site }: { site: Context }) {
 }
 
 function workflowFor(page: string, section?: string) {
+  if (page === "pages" && section === "links") return "navigation_review";
   if (page === "tasks") return "task_handoff";
   if (page === "experiments") return "experiment_review";
   if (["actions","changes","releases"].includes(page)) return "release_review";

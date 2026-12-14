@@ -19,6 +19,10 @@ export const WORKFLOWS = {
     title: "Investigate a page",
     description: "Trace an exact URL across indexing, search visibility, internal links, conversions and releases.",
   },
+  navigation_review: {
+    title: "Test an internal link change",
+    description: "Trace recorded routes and simulate removing a page or adding a new route before a release.",
+  },
   traffic_investigation: {
     title: "Investigate HTTP traffic",
     description: "Trace changes in requests, server errors and missing pages to a host, release or reporting gap.",

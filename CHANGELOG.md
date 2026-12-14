@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 — 2026-12-13
+
+- Trace recorded homepage and directory routes, identify groups without a route and find pages that every path to another destination must pass through.
+- Compare proposed link additions, removals and page retirements without making changes. Use a shared map version to detect stale plans. Save reports and monitor high-intent pages without a recorded route.
+
 ## 0.12.0 — 2026-12-13
 
 - Compare adjacent windows of Cloudflare HTTP traffic for one hostname or a public inventory path. Inspect hourly gaps, status codes, cache outcomes and sampling information.

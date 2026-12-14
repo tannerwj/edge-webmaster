@@ -1,5 +1,6 @@
 import { dashboardAssets, panelFailure } from "./assets.mjs";
 import assert from "node:assert/strict";
+import { navigationUI } from "./navigation-ui.mjs";
 import { trafficUI } from "./traffic-ui.mjs";
 import { coverageUI } from "./coverage-ui.mjs";
 import { bingAIUI } from "./bing-ai-ui.mjs";
@@ -222,6 +223,7 @@ try {
   await page.getByRole("button", { name: "Revoke mobile check" }).waitFor({ state: "detached" });
   await page.evaluate(() => window.scrollTo(0, 0));
   await inspect("mobile-agent");
+  await navigationUI(page, inspect);
   await panelFailure(page);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and mobile Chrome navigation, Search Console and Cloudflare reports, and dark theme");

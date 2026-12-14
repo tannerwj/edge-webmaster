@@ -1,3 +1,4 @@
+import { navigationTools } from "../navigation/tools";
 import { httpTool } from "../traffic/tools";
 import { coverageTools } from "../coverage/tools";
 import { bingAITools } from "../bing-ai/tools";
@@ -39,6 +40,7 @@ export const siteTools: ToolDef[] = [
   discoveryTool,
   readinessTool,
   ...pageTools,
+  ...navigationTools,
   ...experimentTools,
   ...studyTools,
   ...evidenceTools,
