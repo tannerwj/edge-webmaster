@@ -1,9 +1,15 @@
 # Changelog
 
+## 0.10.1 — 2026-12-13
+
+- Load a small setup form before starting the dashboard. Reuse content-addressed scripts on subsequent visits and defer administration, site tools and AI visibility until needed.
+- Check script contents on download and restrict execution to the build’s exact hashes. Offer a reload if a previous release is no longer available.
+
 ## 0.10.0 — 2026-12-13
 
 - Import Bing AI Performance exports in the dashboard or through MCP. Preview mapped fields and protect corrections with property and revision checks.
 - Compare matched periods, see which pages support grounding queries and bring citation changes into page reports, alerts and a dedicated agent playbook.
+- Apply migrations through `0019_bing_ai.sql` before deployment.
 
 ## 0.9.0 — 2026-12-13
 

@@ -6,7 +6,6 @@ import { Pages, Progress, quantity, when } from "../sites/shared";
 import { lab } from "../visibility/shared";
 import { Builder } from "./Builder";
 import { Planner } from "./Planner";
-import "./studies.css";
 
 export function Studies({ site_url, id }: { site_url: string; id?: string }) {
   if (id) return <Planner key={id} id={id} site_url={site_url} />;

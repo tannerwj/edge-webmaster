@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("cloudflare:workers", () => ({ WorkerEntrypoint: class {} }));
 
 import { putCredential } from "../src/creds";
-import { UI_HTML } from "../src/frontend.gen";
+import { UI_ASSETS, UI_HTML } from "../src/frontend.gen";
 import worker from "../src/index";
 import type { Env } from "../src/registry";
 import { nowSec } from "../src/util";
@@ -119,7 +119,41 @@ describe("SPA fallback routing", () => {
     const hash = createHash("sha256").update(script!).digest("base64");
     const directive = res.headers.get("content-security-policy")?.split(";").find(s => s.trim().startsWith("script-src"));
     expect(directive).toContain(`'sha256-${hash}'`);
-    expect(directive).not.toContain("'unsafe-inline'");
+    const hashes = Object.values(UI_ASSETS).map(code => createHash("sha256").update(code).digest("base64"));
+    expect(directive?.trim()).toBe("script-src " + [hash, ...hashes].map(value => "'sha256-" + value + "'").join(" "));
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(Object.keys(UI_ASSETS).length).toBe(5);
+    expect(html).not.toContain("Workspace overview");
+  });
+
+  it("uses a static loading hint without reflecting credentials or granting access", async () => {
+    const setup = makeEnv(new FakeD1(), { SETUP_TOKEN });
+    for (const headers of [{ cookie: "ew_setup=invalid" }, { "cf-access-jwt-assertion": "invalid" }]) {
+      const res = await call(setup, "/sites", { headers: new Headers(Object.entries(headers)) });
+      expect(await res.text()).toBe(UI_HTML.replace("<html ", "<html data-preload "));
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+    const denied = await call(setup, "/api/status", { headers: { cookie: "ew_setup=invalid" } });
+    expect(denied.status).toBe(401);
+  });
+
+  it("serves only the signed scripts at immutable content addresses", async () => {
+    const code = UI_HTML + Object.values(UI_ASSETS).join("\n");
+    for (const [path, source] of Object.entries(UI_ASSETS)) {
+      const digest = createHash("sha256").update(source).digest();
+      expect(path).toMatch(new RegExp("^/assets/[a-z]+-" + digest.toString("hex").slice(0,32) + "\\.js$"));
+      expect(code).toContain(path);
+      expect(code).toContain("sha256-" + digest.toString("base64"));
+      const asset = await call(env(), path);
+      expect(asset.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+      expect(asset.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(asset.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+      expect(asset.headers.get("content-type")).toContain("text/javascript");
+      expect(await asset.text()).toBe(source);
+      expect((await call(env(), path, { method: "HEAD" })).body).toBeNull();
+      expect((await call(env(), path, { method: "POST" })).status).toBe(404);
+      expect((await call(env(), path.replace("-","-old-"))).status).toBe(404);
+    }
   });
 
   it("keeps unknown /api paths as JSON 404, not the shell", async () => {

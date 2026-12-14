@@ -1,7 +1,8 @@
 import { handleApi, handleGoogleCallback, handleSetupAgentDoc } from "./api";
+import { setupSessionCookie } from "./prefs";
 import { handleMcp, VERSION } from "./mcp";
 import type { Env } from "./registry";
-import { UI_HTML, UI_SCRIPT_HASH } from "./frontend.gen";
+import { UI_ASSETS, UI_HTML, UI_SCRIPT_HASHES } from "./frontend.gen";
 
 import { publicInfo } from "../web/public-info";
 
@@ -12,7 +13,7 @@ const SECURITY_HEADERS = {
   "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
   "content-security-policy":
-    `default-src 'self'; script-src '${UI_SCRIPT_HASH}'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`,
+    `default-src 'self'; script-src ${UI_SCRIPT_HASHES.map(hash => "'" + hash + "'").join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`,
 };
 
 function withHeaders(res: Response): Response {
@@ -64,10 +65,31 @@ async function routeRequest(req: Request, env: Env, ctx: ExecutionContext): Prom
     );
   } else if (path === "/setup-agent.md") {
     res = await handleSetupAgentDoc(req, env);
-  } else if ((req.method === "GET" || req.method === "HEAD") && isSpaPath(path)) {
-    res = new Response(req.method === "HEAD" ? null : UI_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   } else {
-    res = new Response("Not found", { status: 404 });
+    res = dashboard(path, req);
   }
   return withHeaders(res);
+}
+
+function dashboard(path: string, req: Request): Response {
+  const method = req.method;
+  if (method === "GET" || method === "HEAD") {
+    if (Object.hasOwn(UI_ASSETS, path)) return new Response(method === "HEAD" ? null : UI_ASSETS[path], {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "private, max-age=31536000, immutable",
+        "cross-origin-resource-policy": "same-origin",
+      },
+    });
+    if (isSpaPath(path)) return new Response(method === "HEAD" ? null : shell(req), {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+  return new Response("Not found", { status: 404 });
+}
+
+// A cookie or Access header can start static downloads early. Only the API verifies identity.
+function shell(req: Request) {
+  const hint = setupSessionCookie(req) || req.headers.has("cf-access-jwt-assertion");
+  return hint ? UI_HTML.replace("<html ", "<html data-preload ") : UI_HTML;
 }

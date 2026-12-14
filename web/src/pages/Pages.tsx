@@ -8,7 +8,6 @@ import { field, lines, pagePath, rootPath, useData, workspace, type Context } fr
 import { count, pretty } from "../sites/Numbers";
 import { Pages, Progress, quantity, useAction } from "../sites/shared";
 import { PageDetail } from "./PageDetail";
-import "./pages.css";
 
 const viewNames = { all: "All pages", tracked: "In inventory", discovered: "Newly observed", issues: "Flagged", links: "Internal links",
   indexing: "Indexing", release: "Release checks", ai: "AI activity", friction: "Visitor friction", conversions: "With key events", changed: "Recently changed" };

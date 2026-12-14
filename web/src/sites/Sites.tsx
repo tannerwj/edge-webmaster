@@ -2,11 +2,7 @@ import { useState } from "react";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
-import { Releases } from "../releases/Releases";
-import { Tasks } from "../tasks/Tasks";
-import { Experiments } from "../experiments/Experiments";
-import { PagesView } from "../pages/Pages";
-import { Visibility } from "../visibility/Visibility";
+import { Experiments, PagesView, Panel, Releases, Tasks, Visibility } from "../panels";
 import { Discover } from "./Discover";
 import { Readiness } from "./Readiness";
 import { Opportunities } from "./Opportunities";
@@ -20,7 +16,6 @@ import { labels, rootPath, useData, type Context } from "./client";
 import { matches, Queues, SiteCard, type Queue } from "./Portfolio";
 import type { Portfolio, PortfolioItem } from "../../../src/signals/model";
 import type { Provider } from "../../../src/sites/model";
-import "./sites.css";
 
 const tabs = { overview: "Overview", tasks: "Tasks", reports: "Reports", pages: "Pages", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", releases: "Releases", actions: "Submissions", experiments: "Experiments", profile: "Profile" };
 
@@ -109,7 +104,7 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
   const url = page === "pages" && section === "detail" ? URL.parse(new URLSearchParams(location.search).get("url") ?? "") : null;
   const task = url && url.origin + "/" === site.site_url && !url.username && !url.password && !url.hash
     ? handoff("url_investigation", site.site_url, url.href)
-    : handoff(page === "tasks" ? "task_handoff" : page === "visibility" ? "recommendation_gaps" : page === "experiments" ? "experiment_review" :
+    : handoff(page === "tasks" ? "task_handoff" : page === "visibility" ? (section === "bing" ? "bing_ai_review" : "recommendation_gaps") : page === "experiments" ? "experiment_review" :
       page === "actions" || page === "changes" || page === "releases" ? "release_review" : page === "profile" ? "site_onboarding" : "site_check_in", site.site_url);
   return <>
     <Link className="small" href="/sites">← All sites</Link>
@@ -119,17 +114,19 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
     </header>
     <nav className="site-tabs" aria-label="Site workspace">{Object.entries(tabs).map(([slug, label]) =>
       <Link key={slug} href={rootPath(site_url, slug)} aria-current={page === slug ? "page" : undefined}>{label}</Link>)}</nav>
-    {page === "overview" && <><Pulse site_url={site_url} /><SiteOverview site={site} /></>}
-    {page === "releases" && <Releases site={site_url} section={section} />}
-    {page === "tasks" && <Tasks site={site_url} section={section} />}
-    {page === "reports" && <Signals site_url={site_url} connectors={connectors} />}
-    {page === "opportunities" && <Opportunities site_url={site_url} />}
-    {page === "profile" && <ProfileForm connectors={connectors} site={site} />}
-    {page === "pages" && <PagesView site={site} section={section} />}
-    {page === "visibility" && <Visibility site={site} section={section} />}
-    {page === "experiments" && <Experiments site={site} />}
-    {page === "actions" && <Submissions site={site} section={section} />}
-    {page === "changes" && <Changes site_url={site_url} />}
+    <Panel>
+      {page === "overview" && <><Pulse site_url={site_url} /><SiteOverview site={site} /></>}
+      {page === "releases" && <Releases site={site_url} section={section} />}
+      {page === "tasks" && <Tasks site={site_url} section={section} />}
+      {page === "reports" && <Signals site_url={site_url} connectors={connectors} />}
+      {page === "opportunities" && <Opportunities site_url={site_url} />}
+      {page === "profile" && <ProfileForm connectors={connectors} site={site} />}
+      {page === "pages" && <PagesView site={site} section={section} />}
+      {page === "visibility" && <Visibility site={site} section={section} />}
+      {page === "experiments" && <Experiments site={site} />}
+      {page === "actions" && <Submissions site={site} section={section} />}
+      {page === "changes" && <Changes site_url={site_url} />}
+    </Panel>
   </>;
 }
 

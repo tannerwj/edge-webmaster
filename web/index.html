@@ -9,7 +9,22 @@
 <title>Edge Webmaster</title>
 </head>
 <body>
-<div id="root"></div>
-<script type="module" src="/src/main.tsx"></script>
+<div id="root">
+  <main class="gate-wrap login">
+    <div class="brand"><img class="workspace-mark" width="32" height="32" alt="" src="/apple-touch-icon.png">Edge Webmaster</div>
+    <noscript>Turn on JavaScript to open this workspace.</noscript>
+    <p id="opening" role="status">Opening workspace…</p>
+    <form id="unlock" class="card" hidden method="post">
+      <h1>Open your workspace</h1>
+      <p class="small muted">Enter the setup token from your Cloudflare deployment to manage connections and run site reports.</p>
+      <label for="gate-token">Setup token</label>
+      <input id="gate-token" type="password" autocomplete="off" required>
+      <div class="row"><button type="submit">Unlock setup</button></div>
+    </form>
+    <div id="login-error" role="alert" class="result result-bad" hidden></div>
+    <button type="button" id="retry" hidden>Reload page</button>
+  </main>
+</div>
+<script type="module" src="/src/bootstrap.ts"></script>
 </body>
 </html>

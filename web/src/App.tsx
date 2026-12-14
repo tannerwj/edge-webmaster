@@ -1,15 +1,11 @@
 import { Sites } from "./sites/Sites";
-import { Feedback } from "./views/Feedback";
+import { Activity, ConnectionsOverview, ConnectorPage, Feedback, Panel, Reports, Tokens } from "./panels";
 import { WorkspaceMark, NavIcon } from "./components/WorkspaceMark";
-import { Reports } from "./views/Reports";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errText, type Me, type StatusBody, type ThemePref } from "./api";
 import { ProfileMenu } from "./components/ProfileMenu";
 import { Link, navigate, usePath } from "./components/nav";
-import { Activity } from "./views/Activity";
-import { ConnectionsOverview, ConnectorPage } from "./views/Connections";
 import { Dashboard } from "./views/Dashboard";
-import { Tokens } from "./views/Tokens";
 
 function resolveTheme(pref: ThemePref): "light" | "dark" {
   if (pref === "light" || pref === "dark") return pref;
@@ -31,11 +27,10 @@ function NotFound() {
   );
 }
 
-export function App() {
+export function App({ initialStatus }: { initialStatus: StatusBody }) {
   const path = usePath();
-  const [status, setStatus] = useState<StatusBody | null>(null);
+  const [status, setStatus] = useState(initialStatus);
   const [me, setMe] = useState<Me | null>(null);
-  const [needsGate, setNeedsGate] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [theme, setThemeState] = useState<ThemePref>(() => storedTheme());
   const [menuOpen, setMenuOpen] = useState(false);
@@ -70,15 +65,13 @@ export function App() {
   const loadStatus = useCallback(async () => {
     const { res, data } = await api<StatusBody & { error?: string }>("/api/status");
     if (res.status === 401) {
-      setNeedsGate(true);
-      setStatus(null);
+      location.reload();
       return;
     }
     if (!res.ok) {
       setLoadError(errText(data, "Failed to load status."));
       return;
     }
-    setNeedsGate(false);
     setLoadError(null);
     setStatus(data);
   }, []);
@@ -100,15 +93,13 @@ export function App() {
     if (params.get("connected") && location.pathname === "/") {
       navigate("/connections/google-search-console?connected=google");
     }
-    void loadStatus().catch(() => setLoadError("Could not reach the Worker. Check your connection and retry."));
     void loadMe();
-  }, [loadStatus, loadMe]);
+  }, [loadMe]);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [path]);
 
-  if (needsGate) return <Gate onUnlock={() => { void loadStatus(); void loadMe(); }} />;
   if (loadError)
     return (
       <main className="gate-wrap">
@@ -117,12 +108,6 @@ export function App() {
           <p className="muted">{loadError}</p>
           <button type="button" onClick={() => void loadStatus()}>Retry</button>
         </div>
-      </main>
-    );
-  if (!status)
-    return (
-      <main className="gate-wrap">
-        <p className="muted">Loading…</p>
       </main>
     );
 
@@ -173,49 +158,8 @@ export function App() {
         </div>
       </aside>
       <main className="main" inert={menuOpen}>
-        {view}
+        <Panel>{view}</Panel>
       </main>
     </div>
-  );
-}
-
-function Gate({ onUnlock }: { onUnlock: () => void }) {
-  const [token, setToken] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const unlock = async () => {
-    const { res, data } = await api<{ error?: string }>("/api/login", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    });
-    if (res.ok) onUnlock();
-    else setError(errText(data, "Failed."));
-  };
-
-  return (
-    <main className="gate-wrap login">
-      <div className="brand"><WorkspaceMark />Edge Webmaster</div>
-      <div className="card">
-        <h1>Open your workspace</h1>
-        <p className="small muted">
-          Enter the setup token from your Cloudflare deployment to manage connections and run site reports.
-        </p>
-        <label htmlFor="gate-token">Setup token</label>
-        <input
-          id="gate-token"
-          type="password"
-          autoComplete="off"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void unlock();
-          }}
-        />
-        <div className="row">
-          <button type="button" onClick={() => void unlock()}>Unlock setup</button>
-        </div>
-        {error && <div className="result result-bad">{error}</div>}
-      </div>
-    </main>
   );
 }

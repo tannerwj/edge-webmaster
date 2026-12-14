@@ -1,3 +1,4 @@
+import { dashboardAssets, panelFailure } from "./assets.mjs";
 import assert from "node:assert/strict";
 import { bingAIUI } from "./bing-ai-ui.mjs";
 import { releasesUI } from "./releases-ui.mjs";
@@ -14,6 +15,7 @@ import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
 try {
+  await dashboardAssets(browser);
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, colorScheme: "light" });
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -216,6 +218,7 @@ try {
   await page.getByRole("button", { name: "Revoke mobile check" }).waitFor({ state: "detached" });
   await page.evaluate(() => window.scrollTo(0, 0));
   await inspect("mobile-agent");
+  await panelFailure(page);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and mobile Chrome navigation, Search Console and Cloudflare reports, and dark theme");
 } finally {

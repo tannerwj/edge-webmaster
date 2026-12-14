@@ -1,22 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import type { StatusBody } from "./api";
 import { App } from "./App";
-import "./styles.css";
 
-const saved = localStorage.getItem("ew-theme");
-const theme =
-  saved === "light" || saved === "dark"
-    ? saved
-    : window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-document.documentElement.dataset.theme = theme;
-
-const rootEl = document.getElementById("root");
-if (rootEl) {
-  createRoot(rootEl).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
+export function mount(status: StatusBody) {
+  const root = document.getElementById("root")!;
+  createRoot(root).render(<StrictMode><App initialStatus={status} /></StrictMode>);
 }

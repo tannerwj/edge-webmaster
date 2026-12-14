@@ -11,7 +11,6 @@ import { Evidence } from "./Evidence";
 import { Influence } from "./Influence";
 import { Runs } from "./Runs";
 import { lab } from "./shared";
-import "./visibility.css";
 
 const sections = { "": "Summary", questions: "Questions", studies: "Studies", answers: "Answers", positioning: "Positioning", evidence: "Evidence", influence: "Influence", bing: "Bing AI", runs: "API runs" };
 

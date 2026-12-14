@@ -70,7 +70,7 @@ npx wrangler d1 migrations apply DB --local --env=""
 npm run dev -- --local --env="" --var SETUP_TOKEN:local-development-only
 ```
 
-Open the localhost URL printed by Wrangler and unlock it with `local-development-only`. After changing the dashboard, run `npm run build` to regenerate the HTML served by the Worker.
+Open the localhost URL printed by Wrangler and unlock it with `local-development-only`. After changing the dashboard, run `npm run build` to regenerate the [application shell and scripts](docs/dashboard.md) served by the Worker.
 
 ```sh
 npm run typecheck
