@@ -98,12 +98,23 @@ const stale = await workspace("record_answers", { ...args, answers: [
   { ...answer(prompt_ids[0], "X", 21, false, [rival]), review: { recommendations: [rival] } },
 ] });
 await workspace("save_site", { ...args, name, profile, revision: 2 });
+const queue = (await reader.value("sites_list_answers",{...args,unreviewed:true,limit:100})).answers;
+assert.ok(queue.some(a=>a.id===stale.ids[0] && a.needs_recheck && a.recommendations===null));
+const old = await reader.value("sites_get_answer",{...args,id:stale.ids[0]});
+assert.ok(old.needs_recheck && old.review.recommendations.includes(rival));
+assert.ok(!("classification" in old));
+assert.equal((await reader.value("sites_visibility_report",args)).recheck,1);
+assert.equal((await reader.value("sites_influence_graph",args)).recheck,1);
+assert.equal((await reader.value("sites_readiness",args)).coverage.unreviewed,queue.length);
+assert.equal((await reader.value("sites_portfolio",{})).sites[0].unreviewed,queue.length);
 const changed = await reader.value("sites_sampling_plan", { ...period, state: "review" });
 assert.equal(changed.totals.recheck, 1);
 assert.ok(changed.cells.some(c => c.review_id === stale.ids[0]));
 assert.equal((await reader.value("sites_study_results", period)).current.groups, 1);
 await workspace("review_answer", { ...args, id: stale.ids[0], revision: 0, review: { recommendations: [rival] } });
 assert.equal((await reader.value("sites_sampling_plan", period)).totals.recheck, 0);
+assert.equal((await reader.value("sites_visibility_report",args)).recheck,0);
+assert.equal((await reader.value("sites_portfolio",{})).sites[0].unreviewed,queue.length-1);
 assert.equal((await reader.value("sites_study_results", period)).current.groups, 2);
 assert.equal((await reader.value("sites_sampling_plan", period)).profile_changed, false);
 console.log("PASS study isolation, model separation, review gaps, balanced rates, exact rank and sentiment comparisons");
@@ -135,3 +146,12 @@ assert.equal(mapped.next,25);
 assert.equal(mapped.limited.length,0);
 assert.ok(mapped.questions.every(q => q.stats.answers === 20 && q.stats.reviewed === 20));
 console.log("PASS answer coverage across 100 questions and 2,000 observations in " + Math.round(performance.now()-mapStart) + " ms locally");
+
+const sourceStart=performance.now();
+const sources=await reader.value("sites_source_plan",{...args,since:october,until:october+7*86400,min_intent:1});
+assert.equal(sources.sample.total,2000);
+assert.equal(sources.sample.groups,200);
+assert.equal(sources.sample.matched,2000);
+assert.equal(sources.sample.matched_questions,100);
+assert.equal(sources.limited.length,0);
+console.log("PASS source plan across 2,000 observations in",Math.round(performance.now()-sourceStart),"ms locally");

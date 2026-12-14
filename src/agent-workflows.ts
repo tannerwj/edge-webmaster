@@ -60,6 +60,11 @@ const steps: Record<Workflow, string[]> = {
     "Verify the live page with your site tools before choosing it. With permission use sites.set_answer_target with the latest target and page revisions. Select exact firsthand evidence only when it supports this question. A missing proof is a request for investigation. Keep account-specific figures in their authorized reports.",
     "Return the question, candidate URL, evidence gap, one original demonstration or comparison to gather and a test on the unchanged question. Include a page link and a recheck date. Defer publishing, outreach and paid runs.",
   ],
+  source_review: [
+    "Check sites.get_context and sites.visibility_report. Identify active buyer questions, the target market and a recurring missed recommendation. Check recheck and unreviewed counts. Narrow the model, topic, market or date range when needed.",
+    "Run sites.source_plan with goal missed. Use only the owner’s stated constraints for max_cost and max_effort. Check unknown estimates, omitted evidence, and the weight of answers without external citations. Compare an alternative by excluding the leading host with exclude_hosts or using min_days 2. Explain incremental coverage and remaining gaps.",
+    "Inspect example IDs with sites.get_answer, then sites.claim_report and sites.list_source_checks. Verify publisher identity, syndication and actual excerpts before inferring agreement. Return at most three useful research tasks with verification criteria. This is a read-only review. Do not contact anyone, buy coverage or infer financial returns from citations.",
+  ],
   recommendation_gaps: [
     "Start with sites.list_studies and sites.study_results. Compare equal complete periods for matched groups. Use sites.sampling_plan to explain exclusions. If there is no study, label sites.compare_visibility or sites.visibility_report results exploratory. Report denominators, first choice, recommendation share, rank, mentions and citations separately.",
     "Use sites.positioning_report and sites.influence_graph to locate attributes associated with competitors. Inspect representative sites.get_answer records and the actual cited URLs. Separate recurring independent evidence from repeated syndication. Treat association as a lead and check whether the products solve the same need.",

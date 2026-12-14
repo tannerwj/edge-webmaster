@@ -57,3 +57,9 @@
 .lab .review-layout blockquote { margin: 14px 0; padding-left: 12px; border-left: 3px solid var(--accent); }
 .lab .review-layout .lab-item strong { overflow-wrap: anywhere; }
 .lab .review-layout .lab-item .pill { flex-shrink: 0; }
+
+.source-planner fieldset { min-width:0; padding:0; margin:12px 0 22px; border:0; }
+.source-planner legend { font-weight:600; padding:0; }
+.plan-progress { display:flex; height:10px; background:var(--surface-muted); border-radius:6px; overflow:hidden; }
+.plan-progress span:first-child { background:color-mix(in srgb, var(--accent-text) 32%, transparent); }
+.plan-progress span:last-child { background:var(--accent-text); }

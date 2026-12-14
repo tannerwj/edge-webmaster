@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 — 2026-12-13
+
+- Plan source research across up to 2,000 observations, with balanced intent weights, overlapping citations, known costs, hostname limits and evidence links.
+- Surface brand list changes in pending reviews. Exclude outdated matches from live visibility comparisons and allow reviewers to update them with the original evidence.
+
 ## 0.13.0 — 2026-12-13
 
 - Trace recorded homepage and directory routes, identify groups without a route and find pages that every path to another destination must pass through.

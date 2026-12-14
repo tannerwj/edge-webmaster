@@ -29,6 +29,7 @@ export interface Review {
 }
 
 export interface Answer {
+  needs_recheck?: boolean;
   id: string;
   prompt_id: string;
   question: string;

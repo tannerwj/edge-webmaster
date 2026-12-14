@@ -1,3 +1,4 @@
+import { SourcePlanner } from "./SourcePlan";
 import { useRef, useState } from "react";
 import type { Analysis } from "../../../src/visibility/metrics";
 import { TYPES, type Neighbor, type Node } from "../../../src/visibility/model";
@@ -9,9 +10,9 @@ import { Pages, Progress, quantity, useAction } from "../sites/shared";
 import { evidence } from "./shared";
 import { useFilters, type Filters } from "./Filters";
 
-type Graph = { focus: Node; count: number; neighbors: Neighbor[]; other_nodes: number; examples: string[]; limited: boolean };
+type Graph = { focus: Node; count: number; neighbors: Neighbor[]; other_nodes: number; examples: string[]; limited: boolean; recheck: number };
 type Source = Analysis["urls"][number];
-type Sources = { items: Source[]; total: number; limited: boolean };
+type Sources = { items: Source[]; total: number; limited: boolean; recheck: number };
 type Focus = (n: Node) => void;
 const kinds = { brand: "Brand", prompt: "Question", publisher: "Publisher", engine: "Engine", attribute: "Attribute" };
 
@@ -81,6 +82,7 @@ function MapPanel({ site, filters, path, focus, back }: {
     {!data ? <Progress error={error} retry={reload} /> : data.count ?
       <MapView graph={data} focus={focus} url={site.site_url} /> :
       <p>No matching answers for “{current.name}”. Try a competitor or choose a publisher below.</p>}
+    {!!data?.recheck && <p>{data.recheck} excluded pending brand review.</p>}
     {data?.limited && <small>Based on the latest 500 matching observations.</small>}
   </section>;
 }
@@ -119,7 +121,7 @@ function Publisher({ item, site_url, focus, reload }: { item: Source; site_url: 
   </article>;
 }
 
-function SourceList({ filters, focus }: { filters: Filters; focus: Focus }) {
+function SourceList({ filters, focus, changed }: { filters: Filters; focus: Focus; changed:()=>void }) {
   const [offset, change] = useState(0);
   const [sort, order] = useState("score");
   const { data, error, reload } = useData<Sources>("visibility_report", { ...filters, section: "urls", sort, offset, limit: 8 });
@@ -132,7 +134,7 @@ function SourceList({ filters, focus }: { filters: Filters; focus: Focus }) {
     <small>Priority combines citation frequency (45%), question coverage (35%) and purchase intent (20%), divided by estimated effort. Use the same currency for cost estimates.</small>
     {!data ? <Progress error={error} retry={reload} /> : <>
       {!data.items.length && <p>No citations found for this selection.</p>}
-      {data.items.map(item => <Publisher key={item.url} item={item} site_url={filters.site_url} focus={focus} reload={reload} />)}
+      {data.items.map(item => <Publisher key={item.url} item={item} site_url={filters.site_url} focus={focus} reload={()=>{reload();changed();}} />)}
       <Pages offset={offset} change={change} step={8} next={offset + 8 < data.total ? offset + 8 : null} />
     </>}
   </section>;
@@ -140,6 +142,7 @@ function SourceList({ filters, focus }: { filters: Filters; focus: Focus }) {
 
 export function Influence({ site }: { site: Context }) {
   const { controls, values } = useFilters(site.site_url);
+  const [revision,saved] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const [path, setPath] = useState<Node[]>([{ type: TYPES[0], name: site.name }]);
   const focus: Focus = ({ type, name }) => {
@@ -148,6 +151,7 @@ export function Influence({ site }: { site: Context }) {
   };
   return <div ref={ref}>{controls}
     <MapPanel site={site} filters={values} path={path} focus={focus} back={() => setPath(path.slice(0, -1))} />
-    <SourceList key={JSON.stringify(values)} filters={values} focus={focus} />
+    <SourcePlanner key={JSON.stringify(values)+revision} filters={values} />
+    <SourceList key={JSON.stringify(values)} filters={values} focus={focus} changed={()=>saved(v=>v+1)} />
   </div>;
 }

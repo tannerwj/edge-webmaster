@@ -378,3 +378,32 @@ return { coverage:current.coverage, original:current.route, first:one.outcomes,
 - Lost and reached totals cover changes to reachability among remaining pages. Retired pages are counted separately. When distance is unchanged, a dependency change flags a different nearest required page or a change in the number of dependent pages. Impact rows show both before and after values.
 - The map supports up to 1,500 public pages and 25,000 eligible links. It excludes pages with a different canonical, URLs longer than 700 characters, query strings, email-like paths and pages without an indexing goal. Review the observation dates and excluded counts. Other paths, client-side navigation, redirects and incomplete link lists can change the live result.
 - Save **Internal navigation** in Reports or request `sites.refresh` with `sources:["links"]` for a site-wide snapshot. A monitor on `high_intent_unreached` above 0 highlights pages with intent 4 or 5 and no recorded route from the homepage. Refresh the underlying inventory after a release before checking again. A simulation never edits that inventory.
+
+## Plan which cited sources to verify
+
+Open **AI visibility → Influence → Plan source research**. Use the filters at the top for topic, market, language, engine, model, method and date. Under **Cited pages**, estimate the effort to research each source, an optional cost and a note. Keep costs in one currency. The shortlist helps prioritize fact checking, original research and possible corrections. It does not contact publishers or authorize purchases.
+
+The **Plan source research** playbook and `sites.source_plan` work with a read-only site grant. Try two scenarios.
+
+```js
+const args = {site_url:"https://studio.example.com/", goal:"missed",
+  min_intent:4, min_days:2, max_sources:4, max_effort:10, max_cost:250}
+const first = await sites.source_plan(args)
+const lead = first.selected[0]?.host
+const second = lead ? await sites.source_plan({...args, exclude_hosts:[lead]}) : null
+return { sample:first.sample, limits:first.limits, omissions:first.limited,
+  plan:first.totals, compared:second?.totals,
+  verify:first.selected.map(({url,new_answers,examples})=>({url,new_answers,id:examples[0]?.id})),
+  uncovered:first.uncovered.slice(0,3) }
+```
+
+- The default goal `missed` includes reviewed answers that recommend another brand without recommending yours. `not_chosen` adds reviews that recommended nobody. Either accepts an exact `competitor` name. `all` includes unreviewed answers. Only active questions are included. The default minimum intent is 3 and minimum number of distinct UTC citation days is 1.
+- A question's weight equals its intent, split evenly across observed engine, model and collection method combinations. Within each combination it is split across eligible answers before applying the goal. An often-sampled model cannot take the whole question's weight. The denominator includes every matched answer, even those without an external citation.
+- The shortlist maximizes the weight covered by at least one selected URL. A repeated citation adds nothing for a previously covered answer. An additional answer for the same question can still help. The output explains each source's additional coverage, examples, shared recommendations and up to ten questions with uncovered answers.
+- For up to 12 eligible URLs, the planner searches combinations exactly. For larger pools it compares two greedy selections, one based on additional coverage and one on coverage relative to the limits. This can miss a better combination. A host means an exact hostname after removing a leading `www.`. A host limit does not establish independent ownership. Inspect original sources and use **Evidence** to record publisher groups and excerpts.
+- Choose 1–10 URLs, 1–50 effort points and optionally a cost cap. The defaults are five URLs, 12 points and one URL per host. Effort is a planning estimate from 1 to 5, default 3 for unscored URLs. A cap, including zero, excludes unknown costs. Costs round up to hundredths. Results show unknown costs separately. Weighted coverage cannot predict sales, placement or changes in future answers.
+- The planner samples the latest 2,000 matching answers within a 4 MB evidence limit, up to 1,000 most recent estimates and the strongest 1,000 eligible URLs by individual weight. Check `limited`, `pool` and `sample` before acting. Narrow the window to reduce omissions. Read the answers via `sites.get_answer`.
+
+### When the brand list changes
+
+An answer keeps its original text and last review. Editing a site's brand, aliases or competitors can make those labels outdated. Check `needs_recheck` in `sites.list_answers` or `sites.get_answer`. Filter `unreviewed:true` to include pending rechecks. Live visibility summaries, source plans, positioning, comparisons and influence maps omit answers with outdated labels. The portal and portfolio include them in the review queue. Re-read the answer and save its review with the current revision. Previously saved daily snapshots retain their historical results. Studies compare against the brand list fixed at study creation.

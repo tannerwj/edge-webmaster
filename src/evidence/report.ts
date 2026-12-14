@@ -1,3 +1,4 @@
+import { brandKey, brandList } from "../visibility/brands";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
 import type { Finding } from "../signals/search";
@@ -20,7 +21,7 @@ const query = `WITH source AS (
     FROM site_source_checks c WHERE c.site_url=?1 AND ${latest} GROUP BY fact
   ), disputes AS (
     SELECT j.value->>'fact' AS entry, count(DISTINCT a.id) AS flagged_answers,min(a.id) AS example_id
-    FROM visibility_answers a JOIN json_each(a.review,'$.fact_issues') j WHERE a.site_url=?1 GROUP BY entry
+    FROM visibility_answers a JOIN json_each(a.review,'$.fact_issues') j WHERE a.site_url=?1 AND a.classification IS ?4 GROUP BY entry
   )
   SELECT f.value AS fact,coalesce(s.checked_urls,0) AS checked_urls,s.latest,coalesce(s.stale,0) AS stale,
     coalesce(s.owned_support,0) AS owned_support,coalesce(s.independent_publishers,0) AS independent_publishers,
@@ -31,7 +32,7 @@ const query = `WITH source AS (
 async function report(ctx: ToolCtx, site: Site, freshness_days: number): Promise<EvidenceReport> {
   const as_of = nowSec();
   const { results } = await ctx.env.DB.prepare(query)
-    .bind(site.site_url, JSON.stringify(site.profile.facts), as_of - freshness_days * 86400).all<Claim>();
+    .bind(site.site_url, JSON.stringify(site.profile.facts), as_of - freshness_days * 86400,await brandKey(brandList(site))).all<Claim>();
   return { claims: results, as_of, freshness_days, methodology };
 }
 

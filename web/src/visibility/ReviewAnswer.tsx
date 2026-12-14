@@ -98,7 +98,7 @@ function Editor({ item, site, reload }: { item: Answer; site: Context; reload: (
   const { busy, submit, status } = useAction();
   const { data } = useData<{ answers: { id: string }[] }>("list_answers", { site_url: site.site_url, unreviewed: true, limit: 2 });
   const next = data?.answers.find(a => a.id !== item.id);
-  const changed = item.mentions.join("\n") !== [...tracked, ...savedExtras(site, item)].join("\n") || review?.fact_issues.some(issue => !site.profile.facts.includes(issue.fact));
+  const changed = item.needs_recheck || item.mentions.join("\n") !== [...tracked, ...savedExtras(site, item)].join("\n") || review?.fact_issues.some(issue => !site.profile.facts.includes(issue.fact));
   return <form className="card" onSubmit={submit(async form => {
     const fact_issues = site.profile.facts.flatMap((fact, i) => {
       const claim = field(form, "fact-" + i);

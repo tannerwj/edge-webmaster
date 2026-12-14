@@ -7,7 +7,7 @@ import { Progress, quantity } from "../sites/shared";
 import { useFilters } from "./Filters";
 import { evidence } from "./shared";
 
-type Report = ReturnType<typeof positioning> & { limited: boolean; methodology: string };
+type Report = ReturnType<typeof positioning> & { recheck: number; limited: boolean; methodology: string };
 type Pattern = Report["attributes"][number];
 
 function Examples({ examples, site }: { examples: Pattern["examples"]; site: string }) {
@@ -66,6 +66,7 @@ export function Positioning({ site }: { site: Context }) {
       </select></label>
       {!data ? <Progress error={error} retry={reload} /> : <>
         <small>{data.reviewed} of {quantity(data.observations, "answer")} reviewed. {data.methodology}</small>
+        {!!data.recheck && <p>{data.recheck} excluded pending brand review.</p>}
         {(data.capped || data.limited) && <p role="status">Results are capped. Narrow the filters to check coverage.</p>}
       </>}
     </section>

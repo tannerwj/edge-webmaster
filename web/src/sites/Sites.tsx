@@ -106,6 +106,7 @@ function workflowFor(page: string, section?: string) {
   if (page === "profile") return "site_onboarding";
   if (page !== "visibility") return "site_check_in";
   switch (section?.split("/")[0]) {
+    case "influence": return "source_review";
     case "bing": return "bing_ai_review";
     case "coverage": return "answer_map";
     case "evidence": return "verify_claims";

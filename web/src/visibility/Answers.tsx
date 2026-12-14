@@ -5,7 +5,7 @@ import { field, lines, useData, workspace, type Context } from "../sites/client"
 import { Pages, Progress, quantity, useAction, when } from "../sites/shared";
 import { evidence, lab, PromptPicker } from "./shared";
 
-type Row = Pick<Answer, "id" | "prompt_id" | "question" | "engine" | "model" | "channel" | "observed_at" | "mentions"> &
+type Row = Pick<Answer, "id" | "prompt_id" | "question" | "engine" | "model" | "channel" | "observed_at" | "mentions" | "needs_recheck"> &
   { citations: number; recommendations: string[] | null; fact_issues: number | null };
 type Results = { answers: Row[]; next: number | null };
 type Receipt = { created: number; duplicates: number; ids: string[] };
@@ -72,10 +72,10 @@ function AnswerRow({ item: a, site_url }: { item: Row; site_url: string }) {
     <div className="card-head"><div className="row">
       <strong>{a.engine}{a.model ? " · " + a.model : ""}</strong>
       <span className="pill pill-off">{a.channel === "api" ? "API" : "Import"}</span>
-      <span className={"pill " + (a.recommendations ? "pill-ok" : "pill-warn")}>{a.recommendations ? "Reviewed" : "Needs review"}</span>
+      <span className={"pill " + (a.recommendations ? "pill-ok" : "pill-warn")}>{a.needs_recheck ? "Recheck brands" : a.recommendations ? "Reviewed" : "Needs review"}</span>
     </div><small>{when(a.observed_at)}</small></div>
     <p><Link href={evidence(site_url, a.id)}>{a.question}</Link></p>
-    <small>{quantity(a.citations, "citation")} · Mentioned {a.mentions.join(", ") || "no tracked brands"}</small>
+    <small>{quantity(a.citations, "citation")} · {a.needs_recheck ? "Previous brand matches" : "Mentioned"} {a.mentions.join(", ") || "no tracked brands"}</small>
     {a.recommendations && <small>Recommended {a.recommendations.join(" → ") || "none"} · {quantity(a.fact_issues ?? 0, "flagged claim")}</small>}
   </article>;
 }

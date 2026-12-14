@@ -19,6 +19,7 @@ In **Sites**, open a website and find **Delegate a task**. Select a playbook and
 | `visibility_study` | Buyer questions and a balanced sampling plan |
 | `bing_ai_review` | Matched changes in exported Bing AI citations and the URLs to investigate |
 | `answer_map` | The page answering a buyer’s question, observed search terms and missing firsthand evidence |
+| `source_review` | A shortlist of sources to verify, uncovered questions and an alternative under the same constraints |
 | `recommendation_gaps` | Attributes and sources behind competing recommendations |
 | `verify_claims` | Primary evidence, independent support and contradictions |
 | `experiment_review` | A measurement plan or result with caveats and a proposed decision |

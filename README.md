@@ -32,6 +32,8 @@ return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, f
 
 Open **AI visibility → Answer map** to connect buyer questions to pages and firsthand evidence, trace observed searches, and assign a follow-up when a competitor gets recommended. [Map a question to a verified example](docs/sites.md#map-questions-to-pages-and-firsthand-evidence).
 
+Use **AI visibility → Influence** to [plan which cited sources to verify](docs/sites.md#plan-which-cited-sources-to-verify). Compare research plans under effort and cost limits, with each answer counted once.
+
 Use **Pages → Explore internal navigation** to [test a navigation change](docs/sites.md#test-internal-navigation). See which pages depend on a category, preview removing it, then compare an alternative route using the same version of the inventory.
 
 Use **Releases** to compare build or crawler observations with your page inventory and retest live URLs after a deployment. Use **Tasks** to queue work for your agents. A website writer can reserve a task, leave a handoff note or submit evidence for the owner to check. Claims expire automatically. [Read the site operations guide](docs/sites.md) for the work queue, URL inventory, report monitors, AI visibility and repeatable evidence reviews.

@@ -3,7 +3,7 @@ import { sha256Hex } from "../util";
 
 interface Catalog { brand: string; competitors: string[]; aliases: string[] }
 
-export function brandList(site: Site): Catalog {
+export function brandList(site: { name: string; profile: Pick<Site["profile"],"aliases"|"competitors"> }): Catalog {
   return {
     brand: site.name, aliases: [...site.profile.aliases].sort(),
     competitors: site.profile.competitors.filter(c => c !== site.name).sort(),

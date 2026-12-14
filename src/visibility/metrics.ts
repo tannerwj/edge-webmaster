@@ -62,7 +62,7 @@ export function stats(site: Site, rows: Observation[]) {
   return {
     answers: rows.length, prompts: new Set(rows.map(r => r.prompt_id)).size, reviewed: rows.filter(row => row.review).length,
     citations, citation_rate: fraction(citations, rows.length), ...own,
-    discrepancies: rows.reduce((n, a) => n + (a.review?.fact_issues.length ?? 0), 0),
+    discrepancies: rows.reduce((n, a) => n + (a.review?.fact_issues.filter(issue=>site.profile.facts.includes(issue.fact)).length ?? 0), 0),
   };
 }
 
@@ -99,8 +99,8 @@ export function publishers(site: Site, rows: Observation[], inputs: PublisherInp
     .sort((a, b) => b.score - a.score || b.citations - a.citations || a.url.localeCompare(b.url));
 }
 
-function discrepancies(rows: Observation[]) {
-  return rows.flatMap(a => a.review?.fact_issues.map(issue => ({
+function discrepancies(rows: Observation[], facts: string[]) {
+  return rows.flatMap(a => a.review?.fact_issues.filter(issue=>facts.includes(issue.fact)).map(issue => ({
     ...issue, id: a.id, engine: a.engine, observed_at: a.observed_at,
   })) ?? []);
 }
@@ -122,7 +122,7 @@ export function analyze(site: Site, rows: Observation[], prefs: PublisherInput[]
     prompts: byQuestion(site, rows),
     urls, source_count: urls.length,
     domains: frequencies(rows.flatMap(r => [...new Set(r.citations.map(url => new URL(url).hostname))])),
-    fact_issues: discrepancies(rows),
+    fact_issues: discrepancies(rows,site.profile.facts),
     searches: frequencies(rows.flatMap(a => a.searches)),
     followups: frequencies(rows.flatMap(a => a.followups)),
     trend: Array.from(groups(rows, r => new Date(r.observed_at * 1000).toISOString().slice(0, 10)),

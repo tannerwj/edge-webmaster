@@ -1,3 +1,4 @@
+import { brandKey, brandList } from "../visibility/brands";
 import { emptyCounts, taskCounts } from "../tasks/read";
 import { dueExperiments } from "../experiments/due";
 import { obj, type ToolCtx, type ToolDef } from "../registry";
@@ -8,15 +9,28 @@ import { SOURCES, type Brief, type Focus, type Portfolio, type PortfolioItem, ty
 
 type Recent = Pick<PortfolioItem, "tasks" | "queue" | "approvals" | "unreviewed" | "last_change" | "site_url">;
 
+async function signatures(ctx: ToolCtx, urls: string[]) {
+  const { results } = await ctx.env.DB.prepare(
+    `SELECT site_url,name,profile->'aliases' AS aliases,profile->'competitors' AS competitors FROM sites
+     WHERE site_url IN (SELECT value FROM json_each(?1))`,
+  ).bind(JSON.stringify(urls)).all<{site_url:string;name:string;aliases:string;competitors:string}>();
+  const hashes = await Promise.all(results.map(async row=> {
+    const profile = { aliases: JSON.parse(row.aliases), competitors:JSON.parse(row.competitors) };
+    return [row.site_url,await brandKey(brandList({ name:row.name,profile }))] as const;
+  }));
+  return new Map(hashes);
+}
+
 export async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
-  const roots = Object.fromEntries(sites.map(s => [s.site_url, s.properties]));
+  const keys = await signatures(ctx,sites.map(s=>s.site_url));
+  const roots = Object.fromEntries(sites.map(s => [s.site_url, { properties:s.properties, signature:keys.get(s.site_url) }]));
   const { results } = await ctx.env.DB.prepare(
     `SELECT s.key AS site_url,
      (SELECT count(*) FROM site_actions a WHERE a.site_url=s.key
        AND (a.status='uncertain' OR (a.status='sending' AND a.updated_at<=unixepoch()-600)
          OR (a.status='pending' AND a.expires_at>unixepoch()))
-       AND (?2 OR a.property=json_extract(s.value,'$.' || a.provider))) AS approvals,
-     (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.key AND a.review IS NULL) AS unreviewed,
+       AND (?2 OR a.property=json_extract(s.value,'$.properties.' || a.provider))) AS approvals,
+     (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.key AND (a.review IS NULL OR a.classification IS NOT (s.value->>'signature'))) AS unreviewed,
      (SELECT max(occurred_at) FROM site_changes c WHERE c.site_url=s.key) AS last_change
      FROM json_each(?1) s`,
   ).bind(JSON.stringify(roots), ctx.administrator ? 1 : 0).all<Omit<Recent, "tasks" | "queue">>();

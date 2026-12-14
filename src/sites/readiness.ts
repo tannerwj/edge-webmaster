@@ -1,3 +1,4 @@
+import { brandKey, brandList } from "../visibility/brands";
 import { PACKS } from "../packs";
 import type { ToolCtx } from "../registry";
 import { SOURCES, type Source } from "../signals/model";
@@ -16,14 +17,14 @@ async function recent(ctx: ToolCtx, site: Site) {
   return results;
 }
 
-async function coverage(ctx: ToolCtx, url: string) {
+async function coverage(ctx: ToolCtx, site: Site) {
   return (await ctx.env.DB.prepare(
     `SELECT (SELECT count(*) FROM site_pages WHERE site_url=?1 AND expectation!='gone') AS pages,
        (SELECT count(*) FROM visibility_prompts WHERE site_url=?1 AND active=1) AS prompts,
        (SELECT count(*) FROM visibility_answers WHERE site_url=?1) AS answers,
-       (SELECT count(*) FROM visibility_answers WHERE site_url=?1 AND review IS NULL) AS unreviewed,
+       (SELECT count(*) FROM visibility_answers WHERE site_url=?1 AND (review IS NULL OR classification IS NOT ?2)) AS unreviewed,
        (SELECT count(*) FROM site_changes WHERE site_url=?1) AS changes`,
-  ).bind(url).first<Readiness["coverage"]>())!;
+  ).bind(site.site_url,await brandKey(brandList(site))).first<Readiness["coverage"]>())!;
 }
 
 const notes = {
@@ -66,7 +67,7 @@ async function readiness(ctx: ToolCtx, args: Args): Promise<Readiness> {
 export async function setupFor(ctx: ToolCtx, site: Site): Promise<Readiness> {
   const providers = ([...PROVIDERS, "pagespeed"] as const)
     .filter(ns => !ctx.grants || ctx.grants[ns]);
-  const [results, counts] = await Promise.all([recent(ctx, site), coverage(ctx, site.site_url)]);
+  const [results, counts] = await Promise.all([recent(ctx, site), coverage(ctx, site)]);
   const integrations = await Promise.all(providers.map(ns => integration(ctx, site, ns, results)));
   const fields = ["goal", "offering", "audience", "market"] as const;
   const view = { site_url: site.site_url, missing_context: fields.filter(k => !site.profile[k]), coverage: counts,

@@ -11,8 +11,8 @@ import { Progress, quantity, useAction } from "../sites/shared";
 import { evidence, lab } from "./shared";
 import { useFilters, type Filters } from "./Filters";
 
-type Dashboard = Analysis & { methodology: string; limited: boolean; opportunities: Finding[] };
-type Comparison = ReturnType<typeof matchedCohorts> & { limited: boolean; methodology: string };
+type Dashboard = Analysis & { recheck: number; methodology: string; limited: boolean; opportunities: Finding[] };
+type Comparison = ReturnType<typeof matchedCohorts> & { recheck: number; limited: boolean; methodology: string };
 
 function Start({ site }: { site: Context }) {
   return <section className="card lab-start">
@@ -70,6 +70,7 @@ function Compare({ filters, days }: { filters: Filters; days: number }) {
   return <section className="card">
     <h2>Matched comparison</h2>
     <small>Last {window} days against the previous {window} days · Only the same question, model, engine and collection method are compared.</small>
+    {!!data?.recheck && <p>{quantity(data.recheck,"answer")} excluded pending brand review.</p>}
     {!data ? <Progress error={error} retry={reload} /> : !data.matched ?
       <p>Repeat a question across both windows to measure change.</p> : <>
         <p>{quantity(data.matched, "matched group")} · {data.matched_reviewed} reviewed in both periods · {data.matched_tagged} tagged in both · {data.excluded} unmatched</p>
@@ -135,7 +136,12 @@ export function Summary({ site }: { site: Context }) {
   const { data, error, reload } = useData<Dashboard>("visibility_report", { ...values, section: "dashboard" });
   return <>
     {controls}
-    {!data ? <Progress error={error} retry={reload} /> : !data.summary.answers ?
+    {!!data?.recheck && <section className="card">
+      <h2>Brand list changed</h2>
+      <p>{quantity(data.recheck,"answer")} excluded from this selection until reviewed against the current brands and aliases.</p>
+      <Link href={lab(site.site_url,"answers")+"?unreviewed=1"}>Review pending answers →</Link>
+    </section>}
+    {!data ? <Progress error={error} retry={reload} /> : data.recheck && !data.summary.answers ? null : !data.summary.answers ?
       (days || Object.values(values).filter(Boolean).length > 1 ? <p className="card">No answers match this selection.</p> : <Start site={site} />) : <>
         <Scoreboard data={data} site_url={site.site_url} />
         <BrandView data={data} url={site.site_url} />

@@ -14,14 +14,14 @@ import type { PublisherInput } from "./model";
 export const SECTIONS = ["overview", "brands", "engines", "prompts", "urls", "domains", "fact_issues", "searches", "followups", "trend", "dashboard"] as const;
 
 async function analyzeSite(ctx: ToolCtx, site: Site, args: Args) {
-  const { rows, next } = await observations(ctx, site, args);
+  const { rows, next, recheck } = await observations(ctx, site, args);
   const { results } = await ctx.env.DB.prepare(
     "SELECT url,effort,cost,note FROM visibility_sources WHERE site_url=?1 ORDER BY updated_at DESC LIMIT 1000",
   ).bind(site.site_url).all<PublisherInput>();
-  return { ...analyze(site, rows, results), limited: next !== null };
+  return { ...analyze(site, rows, results), recheck, limited: next !== null };
 }
 
-const methodology = "Latest 500 matching observations. Citations and mentions use all answers. Recommendations use reviewed answers, including explicit none. Unreviewed is unknown. Co-occurrence does not establish influence.";
+const methodology = "Latest 500 matching observations. Excludes answers needing a brand recheck. Citations and mentions use all answers. Recommendations use reviewed answers, including explicit none. Unreviewed is unknown. Co-occurrence does not establish influence.";
 
 export async function visibilityReport(ctx: ToolCtx, args: Args) {
   const site = await getSite(ctx, args);
@@ -29,7 +29,7 @@ export async function visibilityReport(ctx: ToolCtx, args: Args) {
   const section = choice(args.section ?? "overview", SECTIONS);
   const offset = integer(args.offset ?? 0, 0, 100000, "Offset");
   const limit = integer(args.limit ?? 20, 1, 100, "Limit");
-  const header = { summary: report.summary, source_count: report.source_count, limited: report.limited, methodology };
+  const header = { summary: report.summary, source_count: report.source_count, limited: report.limited, recheck:report.recheck, methodology };
   if (section === "overview") {
     return { ...header, brands: report.brands.slice(0, 10), engines: report.engines.slice(0, 10),
       top_sources: report.urls.slice(0, 5), opportunities: visibilityFindings(report).slice(0, 5) };
@@ -58,7 +58,7 @@ export async function compareVisibility(ctx: ToolCtx, args: Args) {
     observations(ctx, site, { ...args, since: start, until: middle }),
   ]);
   return {
-    start, middle, end, days, limited: Boolean(current.next || previous.next),
+    start, middle, end, days, recheck: current.recheck+previous.recheck, limited: Boolean(current.next || previous.next),
     ...matchedCohorts(site, current.rows, previous.rows),
     methodology: "Equal weight per shared prompt, engine, model and collection method. Recommendation rates require reviewed observations in both windows. End time is exclusive.",
   };
@@ -110,9 +110,10 @@ export function visibilityFindings(report: Analysis) {
 export async function visibilitySnapshot(ctx: ToolCtx, site: Site): Promise<ReportData> {
   const [result,targets] = await Promise.all([analyzeSite(ctx, site, {}),targetCounts(ctx,site.site_url)]);
   const s = result.summary;
+  if (!s.answers && result.recheck) throw new OpError("Review pending answers against the current brand list before saving a baseline.");
   if (!s.answers) throw new OpError("Add an answer in AI visibility before saving a baseline.");
   return {
-    period: "Latest " + s.answers + " observations", coverage: methodology + " Page selections cover all active questions at collection time.",
+    period: "Latest " + s.answers + " observations", coverage: methodology + " Captured for " + site.name + ". Excluded " + result.recheck + " pending rechecks. Page selections cover all active questions at collection time.",
     metrics: { citation_rate: s.citation_rate, mention_rate: s.mention_rate, recommendation_rate: s.recommendation_rate,
       recheck_targets: targets?.recheck ?? null, supported_questions: targets?.supported ?? null,
       first_rate: s.first_rate, answers: s.answers, reviewed: s.reviewed, fact_issues: s.discrepancies },

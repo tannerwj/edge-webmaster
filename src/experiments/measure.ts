@@ -68,6 +68,7 @@ async function visibility(ctx: ToolCtx, site: Site, plan: Plan, windows: Windows
       days: new Set(rows.map(row => Math.floor(row.observed_at / 86400))).size };
   };
   const warnings: string[] = [];
+  if (prior.recheck || current.recheck) warnings.push((prior.recheck + current.recheck) + " answers need review against the current brand list and are excluded.");
   if (prior.next || current.next) warnings.push("One or both periods exceed 500 answers. Use a narrower question or engine filter.");
   if (!match.after.groups) warnings.push("No eligible question, engine, model and channel groups were observed in both periods.");
   if (plan.brand !== site.name && metric !== "citation_rate") warnings.push("The site brand changed since this experiment was designed.");

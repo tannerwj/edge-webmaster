@@ -43,6 +43,10 @@ export const WORKFLOWS = {
     title: "Map buyer questions to evidence",
     description: "Inspect observed searches, page matches and firsthand evidence for a buyer’s decision.",
   },
+  source_review: {
+    title: "Plan source research",
+    description: "Compare overlapping external citations and prioritize what to verify within the available time and cost.",
+  },
   recommendation_gaps: {
     title: "Find recommendation gaps",
     description: "Identify where another brand is preferred, inspect cited publishers and plan a measurable test.",
