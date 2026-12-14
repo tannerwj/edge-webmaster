@@ -42,6 +42,7 @@ function Sources({ site_url, sources, connectors, changed }: {
     </div>
     {checked.includes("bing_ai") && <small>Uses the latest <Link href={rootPath(site_url,"visibility/bing")}>Bing AI imports</Link> for this property.</small>}
     {checked.includes("friction") && <small>Clarity exports are shared across agents for the UTC day. Only public URLs in your page inventory are included.</small>}
+    {checked.includes("sitemaps") && <small>Checks saved sitemap files against the latest inventory. Refresh the files in Pages after a deployment.</small>}
     {checked.includes("links") && <small>Record the homepage’s internal links in Pages to trace routes through the supplied inventory.</small>}
     {checked.includes("http") && <small>Cloudflare reports the last 24 complete UTC hours for this hostname. Path detail covers up to 50 public inventory pages by intent and recency.</small>}
     {sources.includes("referrals") && <small>AI referrals require an eligible Cloudflare plan.</small>}
@@ -71,6 +72,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
       </section>)}
       {source === "bing_ai" && <p><Link href={rootPath(site_url, "visibility/bing")}>Compare Bing AI exports →</Link></p>}
       {source === "release" && <p><Link href={rootPath(site_url, "releases")}>Inspect release history →</Link></p>}
+      {source === "sitemaps" && <p><Link href={rootPath(site_url, "pages/sitemaps")}>Review sitemaps →</Link></p>}
       {source === "links" && <p><Link href={rootPath(site_url, "pages/links")}>Explore internal navigation →</Link></p>}
       {source === "inventory" && <p><Link href={rootPath(site_url, "pages")}>Explore the inventory →</Link></p>}
       {source === "evidence" && <p><Link href={rootPath(site_url, "visibility/evidence")}>Review source checks →</Link></p>}

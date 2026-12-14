@@ -407,3 +407,26 @@ return { sample:first.sample, limits:first.limits, omissions:first.limited,
 ### When the brand list changes
 
 An answer keeps its original text and last review. Editing a site's brand, aliases or competitors can make those labels outdated. Check `needs_recheck` in `sites.list_answers` or `sites.get_answer`. Filter `unreviewed:true` to include pending rechecks. Live visibility summaries, source plans, positioning, comparisons and influence maps omit answers with outdated labels. The portal and portfolio include them in the review queue. Re-read the answer and save its review with the current revision. Previously saved daily snapshots retain their historical results. Studies compare against the brand list fixed at study creation.
+
+## Check a sitemap
+
+Open **Pages → Review sitemaps**. Paste one absolute URL per line or choose an XML `urlset` or `sitemapindex` up to 1.5 MB. The browser extracts only the location and optional modification date in the sitemap namespace. Remove document type, entity and stylesheet declarations. Include only public HTTPS URLs on the exact host without queries, fragments, contact details or credentials. Use up to 1,000 entries per request within the request byte limit. Use distinct file URLs for distinct sitemap shards.
+
+```js
+const site_url = "https://example.org/"
+const file = {
+  site_url, sitemap_url: site_url + "guides.xml", directory: "/guides/",
+  entries: [{ url: site_url + "guides/", lastmod: "2026-08-12" }, { url: site_url + "guides/pricing" }],
+  complete: true
+}
+const check = await sites.check_sitemap(file)
+return { summary: check.summary, issues: check.rows, next: check.next, file: check.file }
+```
+
+Use `complete: true` only for an exhaustive URL list under that directory. This compares up to 1,500 eligible public inventory records, including pages expected to be excluded. For a partial shard, leave it off. Missing coverage stays unknown. Check large files in partial groups and keep a full file for a meaningful history. Use `kind: "index"` at the root to check references against other saved files. An unknown child just means we lack that file.
+
+1. Review excluded pages, different canonicals, duplicates, modification dates and missing URLs. The date check compares actual recorded edits against the end of the UTC day for a date alone, or the given instant for a timestamp. A file removal does not prove a page was deleted.
+2. To archive an approved list, call `sites.save_sitemap` with the same inputs plus `revision: check.file.revision` and `digest: check.file.digest`. Identical retries reuse the last revision. Use `sites.list_sitemaps` and `sites.get_sitemap` for prior lists against the **current** inventory. Differences require a matching scope and kind on the immediately preceding revision. Page through each view with `next` as `offset`.
+3. Check `view: "untracked"` before adding any public, indexable pages using URL strings in `sites.record_pages`. Use `sites.sitemap_draft` to propose eligible URLs and known dates. Keep the returned `version` while paging. Review the XML download before publishing elsewhere. Mark only significant modifications. See the [sitemap protocol](https://www.sitemaps.org/protocol.html) and [Google's sitemap guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap).
+4. Check published bytes separately. With provider read permission, `sites.sitemap_status` lists up to 100 reported files per linked provider on this host. [Google](https://developers.google.com/webmaster-tools/v1/sitemaps) reports processing and submitted web counts. [Bing](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getfeeds?view=bing-webmaster-dotnet) lists feeds. Check individual pages separately for indexing. The submission link only prefills a request for review.
+5. Use `sites.refresh` with `sources:["sitemaps"]` to recheck the latest saved files in URL order, limited to ten per report. Issues count file and URL pairs. A monitor on `conflicts` above zero can flag a change in intent even when the file itself stays the same. Refresh your evidence after each publication. No crawl or submission runs during a snapshot.

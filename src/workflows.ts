@@ -19,6 +19,10 @@ export const WORKFLOWS = {
     title: "Investigate a page",
     description: "Trace an exact URL across indexing, search visibility, internal links, conversions and releases.",
   },
+  sitemap_review: {
+    title: "Check sitemap coverage",
+    description: "Compare a supplied file to the site inventory, review omissions and check search engine processing.",
+  },
   navigation_review: {
     title: "Test an internal link change",
     description: "Trace recorded routes and simulate removing a page or adding a new route before a release.",

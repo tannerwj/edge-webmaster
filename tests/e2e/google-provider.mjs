@@ -206,6 +206,14 @@ globalThis.fetch = async (input, init) => {
       method === "POST" && body.site?.type === "INET_DOMAIN" && body.site.identifier === "new.example.com") {
     return Response.json({ id: "verified" });
   }
+  if (url.hostname === "www.googleapis.com" && method === "GET" &&
+      decodeURIComponent(url.pathname) === "/webmasters/v3/sites/sc-domain:example.com/sitemaps") {
+    return Response.json({sitemap:["maps.example.com","studio.example.com","sibling.example.com"].flatMap(h=>[
+      {path:"https://"+h+"/sitemap.xml",isPending:false,isSitemapsIndex:false,lastDownloaded:"2026-11-10T15:00:00Z",
+        errors:"0",warnings:"2",contents:[{type:"web",submitted:"312",indexed:"99"}],extra:"never-store"},
+      {path:"https://"+h+"/private?never-store",errors:"47"},
+    ])});
+  }
   if (url.hostname === "www.googleapis.com" && method === "PUT" &&
       decodeURIComponent(url.pathname) === "/webmasters/v3/sites/sc-domain:new.example.com") {
     return new Response(null, { status: 204 });
@@ -256,6 +264,10 @@ globalThis.fetch = async (input, init) => {
     const site = "https://new.example.com/";
     const code = "258CAD36B9EEE22F1CFDEB4C239D26BB";
     if (url.pathname.endsWith("/GetUserSites")) return Response.json({ d: [{ Url: site, AuthenticationCode: code }] });
+    const linked = url.searchParams.get("siteUrl");
+    if (url.pathname.endsWith("/GetFeeds") && ["https://maps.example.com/","https://studio.example.com/"].includes(linked))
+      return Response.json({d:[{Url:linked+"sitemap.xml",Type:"Sitemap",Status:"Success",UrlCount:303,
+        LastCrawled:"/Date(1750000000000-0700)/",hidden:"never-store"},{Url:"https://sibling.example.com/not-ours.xml"}]});
     if (method === "GET" && url.searchParams.get("siteUrl") === site) {
       if (url.pathname.endsWith("/GetPageStats")) return Response.json({ d: [{ Url: site + "article", Clicks: 120, Impressions: 700 }] });
       if (url.pathname.endsWith("/GetCrawlIssues")) return Response.json({ d: [{ Url: site + "old", HttpCode: 404 }] });

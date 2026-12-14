@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+export async function sitemapsUI(page,inspect) {
+  const site = "https://maps.example.com/";
+  const link = name=>page.getByRole("link",{name,exact:true});
+  const button = name=>page.getByRole("button",{name,exact:true});
+  const title = name=>page.getByRole("heading",{name,exact:true});
+  await page.goto(process.env.BASE+"/sites/maps.example.com/pages");
+  await link("Review sitemaps →").click();
+  await title("Check a sitemap").waitFor();
+  await page.getByLabel("Sitemap contents").fill('<!DOCTYPE urlset><urlset/>');
+  await button("Preview sitemap").click();
+  await page.getByText(/Remove document type/).waitFor();
+  const xml = '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://example.org">'+
+    '<url><loc>'+site+'a</loc><lastmod>2026-04-05</lastmod><image:image><image:loc>'+site+'hidden</image:loc></image:image></url>'+
+    '<url><loc>'+site+'NewPage</loc></url></urlset>';
+  await page.locator('input[type=file]').setInputFiles({name:"sitemap.xml",mimeType:"application/xml",buffer:Buffer.from(xml)});
+  await page.waitForFunction(()=>document.querySelector("textarea")?.value.includes("NewPage"));
+  await button("Preview sitemap").click();
+  await page.getByText("Partial list. Missing pages are unknown.").waitFor();
+  await page.getByLabel("This lists every intended page in the directory").check();
+  assert.equal(await button("Save for comparison").count(),0);
+  await button("Preview sitemap").click();
+  await page.getByText("Earlier than recorded edit").waitFor();
+  assert.equal(await page.getByText("Missing from complete list").count(),3);
+  await page.setViewportSize({width:390,height:844});
+  await title("Sitemap preview").evaluate(e=>e.scrollIntoView({block:"start"}));
+  await inspect("sitemaps-phone");
+  await button("Save for comparison").click();
+  await title("Saved revision 3").waitFor();
+  await page.getByLabel("Sitemap rows").selectOption("untracked");
+  await page.getByLabel("/NewPage",{exact:true}).check();
+  await button("Add selected to inventory").click();
+  await page.getByText("No matching rows in this view.").waitFor();
+  await page.getByText("Draft XML from inventory").click();
+  await button("Build draft").click();
+  const preview = await page.getByLabel("XML preview").inputValue();
+  assert.ok(preview.includes(site+"NewPage</loc>"));
+  assert.match(preview,/<lastmod>2026-09-01<\/lastmod>/);
+  assert.doesNotMatch(preview,/hidden|never-store|gone|alias/);
+  const file = page.waitForEvent("download");
+  await button("Download sitemap.xml").click();
+  const download = await file;
+  assert.equal(download.suggestedFilename(),"sitemap.xml");
+  assert.equal(await readFile(await download.path(),"utf8"),preview);
+  await inspect("sitemap-draft");
+  await page.setViewportSize({width:1440,height:960});
+  await button("Open revision 2").click();
+  await title("Saved revision 2").waitFor();
+  await page.getByText("Compared with revision 1",{exact:false}).waitFor();
+  await button("Check provider status").click();
+  await page.getByText(/URLs 312/).waitFor();
+  await page.getByText(/URLs 303/).waitFor();
+  assert.doesNotMatch(await page.locator("body").innerText(),/sibling|not-ours|never-store/);
+  await title("Search engine status").evaluate(e=>e.scrollIntoView({block:"center"}));
+  await inspect("sitemap-providers");
+  await link("Prepare submission →").last().click();
+  await title("Prepare a submission").waitFor();
+  assert.equal(await page.getByLabel("Submission type").inputValue(),"bing_submit_sitemap");
+  assert.equal(await page.getByLabel("Exact sitemap URL").inputValue(),site+"sitemap.xml");
+  console.log("PASS Chrome sitemap XML preview, mobile review, add-only inventory, draft download, history, provider status and safe prefill");
+}

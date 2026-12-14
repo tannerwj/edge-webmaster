@@ -103,9 +103,15 @@ const searchGsc = await rpc({
   jsonrpc: "2.0",
   id: 4,
   method: "tools/call",
-  params: { name: "search_tools", arguments: { query: "sitemap" } },
+  params: { name: "search_tools", arguments: { query: "sitemap", namespace: "gsc" } },
 });
 check("search_tools honest when gsc unconfigured", (searchGsc.data.result?.content?.[0]?.text || "").trim() === "[]");
+
+const localSitemap = await rpc({
+  jsonrpc:"2.0",id:41,method:"tools/call",
+  params:{ name:"search_tools",arguments:{query:"sites.check_sitemap"} },
+});
+check("site sitemap review works without a search provider", localSitemap.data.result?.structuredContent?.tools?.[0]?.proxy==="sites.check_sitemap");
 
 const execMath = await rpc({
   jsonrpc: "2.0",

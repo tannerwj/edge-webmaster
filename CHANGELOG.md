@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 — 2026-12-13
+
+- Check sitemap XML, text lists and indexes against the inventory and prior revisions. Preview omissions, date issues and conflicts, add reviewed pages and draft XML locally.
+- Read Google and Bing sitemap status on a single host, prepare owner-reviewed submissions, save reports and monitor coverage. Add a sitemap review playbook.
+
 ## 0.14.0 — 2026-12-13
 
 - Plan source research across up to 2,000 observations, with balanced intent weights, overlapping citations, known costs, hostname limits and evidence links.

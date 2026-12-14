@@ -7,10 +7,21 @@ import { field, lines, rootPath, useData, workspace } from "./client";
 import { Pages, Progress, quantity, useAction, when } from "./shared";
 import { Submission } from "./Submission";
 
+function fromSitemap(site:string, operations:Operation[]) {
+  const search = new URLSearchParams(location.search);
+  const url = search.get("sitemap") ?? "";
+  const parsed = URL.parse(url);
+  if (!parsed || parsed.href!==url || parsed.origin+"/"!==site || url.length>700 || /[?#@]|%40/i.test(url) || parsed.pathname.startsWith("//")) return;
+  const maps = operations.filter(op=>OPERATIONS[op].sitemap);
+  const operation = maps.find(op=>OPERATIONS[op].provider===search.get("provider")) ?? maps[0];
+  if (operation) return { operation,url };
+}
+
 function Prepare({ site, change }: { site: Site; change?: SiteChange }) {
   const [external] = useState(() => "dashboard-" + crypto.randomUUID());
   const available = (Object.keys(OPERATIONS) as Operation[]).filter(op => site.properties[OPERATIONS[op].provider]);
-  const [operation, set] = useState<Operation | undefined>(change ? available.find(op => !OPERATIONS[op].sitemap) : available[0]);
+  const suggested = change ? undefined : fromSitemap(site.site_url,available);
+  const [operation, set] = useState<Operation | undefined>(change ? available.find(op => !OPERATIONS[op].sitemap) : suggested?.operation ?? available[0]);
   const save = useAction();
   const submit = save.submit(async form => {
     const result = await workspace<{ review_path: string }>("propose_action", {
@@ -32,7 +43,7 @@ function Prepare({ site, change }: { site: Site; change?: SiteChange }) {
         </select></label>
         {operation && <p className="small muted">Target property · {site.properties[OPERATIONS[operation].provider]}</p>}
         <label>{operation && OPERATIONS[operation].sitemap ? "Exact sitemap URL" : "Changed public URLs · one per line, up to 50"}
-          <textarea required rows={4} name="urls" defaultValue={change?.urls.join("\n")} placeholder={site.site_url} /></label>
+          <textarea required rows={4} name="urls" defaultValue={change?.urls.join("\n") ?? suggested?.url} placeholder={site.site_url} /></label>
         <small>Use public addresses only. Remove personal data, preview keys and tracking parameters.</small>
         <label>Why submit this now?<textarea required name="reason" maxLength={800} rows={2} defaultValue={change?.title} /></label>
         <button disabled={!operation || save.busy}>Queue for review</button>

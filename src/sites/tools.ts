@@ -1,3 +1,4 @@
+import { sitemapTools } from "../sitemaps/tools";
 import { navigationTools } from "../navigation/tools";
 import { httpTool } from "../traffic/tools";
 import { coverageTools } from "../coverage/tools";
@@ -41,6 +42,7 @@ export const siteTools: ToolDef[] = [
   readinessTool,
   ...pageTools,
   ...navigationTools,
+  ...sitemapTools,
   ...experimentTools,
   ...studyTools,
   ...evidenceTools,

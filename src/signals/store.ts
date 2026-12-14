@@ -1,3 +1,4 @@
+import { sitemapSnapshot } from "../sitemaps/report";
 import { navigationSnapshot } from "../navigation/tools";
 import { releaseSnapshot } from "../releases/live";
 import { evidenceSnapshot } from "../evidence/report";
@@ -66,6 +67,7 @@ export async function collectOne(ctx: ToolCtx, site: Site, source: Source, prope
     const report = source === "visibility" ? await visibilitySnapshot(ctx, site)
       : source === "evidence" ? await evidenceSnapshot(ctx, site)
       : source === "release" ? await releaseSnapshot(ctx, site.site_url)
+      : source === "sitemaps" ? await sitemapSnapshot(ctx,site.site_url)
       : source === "links" ? await navigationSnapshot(ctx,site.site_url)
       : source === "inventory" ? await inventorySnapshot(ctx, site.site_url)
       : await collect(ctx, site.site_url, source, property);

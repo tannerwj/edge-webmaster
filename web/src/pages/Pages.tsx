@@ -1,3 +1,4 @@
+import { Sitemaps } from "../sitemaps/Sitemaps";
 import { Navigation } from "./LinkMap";
 import { Coverage } from "./Coverage";
 import { useState } from "react";
@@ -96,7 +97,10 @@ function Inventory({ site_url }: { site_url: string }) {
     <section className="card">
       <div className="card-head"><h2>Page explorer</h2><Link href={rootPath(site_url, "reports")}>Collect reports →</Link></div>
       <GoToPage site_url={site_url} />
-      <Link href={rootPath(site_url,"pages/links")}>Explore internal navigation →</Link>
+      <div className="row">
+        <Link href={rootPath(site_url,"pages/links")}>Explore internal navigation →</Link>
+        <Link href={rootPath(site_url,"pages/sitemaps")}>Review sitemaps →</Link>
+      </div>
     </section>
     <ImportPages site_url={site_url} reload={reload} />
     <section className="card">
@@ -125,6 +129,7 @@ function Inventory({ site_url }: { site_url: string }) {
 
 export function PagesView({ site, section }: { site: Context; section?: string }) {
   const url = new URLSearchParams(location.search).get("url");
+  if (section === "sitemaps") return <Sitemaps key={site.site_url} site={site} />;
   if (section === "links") return <Navigation key={site.site_url} site={site.site_url} url={url} />;
   return section === "detail" && url ? <PageDetail site={site} url={url} /> : <Inventory site_url={site.site_url} />;
 }
