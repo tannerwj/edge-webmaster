@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { admin, token, workspace } from "./site-client.mjs";
+
+const site_url = "https://new.example.com/";
+const url = site_url + "plans";
+const { revision } = await workspace("get_context", { site_url });
+const args = { site_url, url };
+const single = { site_url, revision, mode: "site" };
+const writer = await token("write", null, { ...single, providers: ["pagespeed"] });
+const restricted = await token("write", null, { ...single, providers: [] });
+const name = "sites_page_performance";
+const lab = await writer.value(name, { ...args, mode: "lab" });
+assert.equal(lab.tables.Lighthouse.length, 2);
+assert.ok((await writer.call(name, args)).isError);
+await admin("/api/connectors/pagespeed-crux/configure", { api_key: "crux-fixture" });
+for (const target of ["https://other.example.com/", url + "?key=remove", url + "#part"])
+  assert.ok((await writer.call(name, { site_url, url: target })).isError);
+assert.ok((await restricted.call(name, args)).isError);
+assert.ok((await writer.call(name, { site_url, url: site_url + "sparse" })).isError);
+const data = await writer.execute("return sites.page_performance(" + JSON.stringify(args) + ");");
+assert.equal(data.tables.Phone.length, 12);
+assert.equal(data.metrics.phone_lcp_ms, 3200);
+assert.equal(data.previous.phone_lcp_ms, 2000);
+assert.equal(data.tables.Desktop[0].assessment, "Incomplete");
+assert.equal(data.tables.Phone[0].assessment, "Above target");
+assert.equal(data.metrics.desktop_inp_ms, null);
+assert.equal(data.metrics.desktop_cls, 0.09);
+assert.equal(data.findings[0].url, url);
+const { results } = await writer.value("sites_refresh", { site_url, sources: ["vitals"] });
+assert.equal(results[0].report.metrics.phone_lcp_ms, 3200);
+await writer.value("sites_set_monitor", { site_url, source: "vitals", every_days: 7, rule: { metric: "phone_lcp_ms", condition: "rise_percent", threshold: 20 } });
+assert.equal((await writer.value("sites_get_brief", { site_url })).watches.find(i => i.source === "vitals").state, "triggered");
+assert.ok((await restricted.call("sites_get_report", { site_url, source: "vitals" })).isError);
+console.log("PASS paired CrUX history, missing metrics, lab separation, field alerts and hostname grants");

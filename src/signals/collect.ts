@@ -1,3 +1,4 @@
+import { fieldReport } from "./vitals";
 import { PACKS } from "../packs";
 import type { ToolCtx } from "../registry";
 import { isRecord, OpError } from "../util";
@@ -123,6 +124,7 @@ export function providerReader(ctx: ToolCtx, source: Source, property: string): 
   return async <T>(name: string, args = {}) => {
     const tool = pack?.tools.find(t => t.name === ns + "_" + name);
     if (!tool || tool.write) throw new OpError("No report is available for this source.");
+    if (tool.requiresCredential && !await pack?.credentialsPresent(ctx.env)) throw new OpError("Connect a key enabled for this report first.");
     const input = ns === "ga4" ? { property_id: property } : { site_url: property };
     return await tool.handler({ ...ctx, scope: "read" }, { ...args, ...input }) as T;
   };
@@ -139,6 +141,7 @@ export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source
     case "crawl": return crawl(read, hostname, false);
     case "referrals": return crawl(read, hostname, true);
     case "speed": return speed(read, site);
+    case "vitals": return fieldReport(read, site);
     case "indexnow": {
       await read("check_site");
       return { period: "Verification check", coverage: "The hosted key matches. No URLs were submitted.", metrics: { verified: 1 } };

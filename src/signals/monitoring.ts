@@ -12,6 +12,7 @@ export const TARGETS: Record<Source, string[]> = {
   analytics: ["sessions", "key_events", "ai_sessions", "ai_key_events"],
   referrals: ["referral_requests"], crawl: ["error_requests", "requests"],
   visibility: ["recommendation_rate", "mention_rate", "citation_rate", "first_rate", "fact_issues", "reviewed"],
+  vitals: ["phone_lcp_ms", "phone_cls", "phone_inp_ms", "desktop_lcp_ms", "desktop_cls", "desktop_inp_ms"],
   speed: ["mobile_score"], indexnow: ["verified"],
 };
 export const CONDITIONS = ["below", "above", "drop_percent", "rise_percent"] as const;
@@ -35,7 +36,7 @@ export function isRate(metric: string) {
 }
 
 function hasPrevious(source: Source, key: string) {
-  if (source === "search" || source === "google_ai") return true;
+  if (source === "search" || source === "google_ai" || source === "vitals") return true;
   return source === "analytics" && ["sessions", "key_events"].includes(key);
 }
 

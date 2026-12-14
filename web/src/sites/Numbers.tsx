@@ -5,12 +5,14 @@ export const count = (n: number) => n.toLocaleString(undefined, { maximumFractio
 export const rate = (n?: number | null) => n == null ? "—" : count(n * 100) + "%";
 
 export function pretty(key: string) {
-  const name = key.replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2");
-  return (name.slice(0, 1).toUpperCase() + name.slice(1)).replace(/\b(ai|ctr|lcp|cls|inp|ttfb|url)\b/gi, s => s.toUpperCase());
+  const name = key.replace(/_ms$/, "").replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+  return (name.slice(0, 1).toUpperCase() + name.slice(1)).replace(/\b(ai|ctr|lcp|cls|inp|ttfb|url|tbt)\b/gi, s => s.toUpperCase());
 }
 
 export function formatNumber(key: string, value?: number | null) {
   if (value == null) return "—";
+  if (key.endsWith("_cls") || key === "cls") return String(Number(value.toFixed(3)));
+  if (key.endsWith("_ms")) return count(value) + " ms";
   if (key === "verified") return value ? "Yes" : "No";
   if (key === "ctr" || key === "share" || key.endsWith("_rate")) return rate(value);
   return count(value);

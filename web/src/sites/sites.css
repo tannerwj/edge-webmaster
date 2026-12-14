@@ -119,3 +119,14 @@
 .action-urls { background: var(--surface-muted); padding: 12px 14px 12px 40px; border-radius: 8px; }
 .action-urls li { padding: 4px; font-size: 14px; }
 .action-urls code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.vital-chart { position: relative; }
+.vital-chart .vital-high { background: light-dark(#b85e19, #e3a765); }
+.vital-chart .vital-gap { background: transparent; border: 1px dashed var(--muted); }
+.vital-limit { position: absolute; border-top: 2px dashed var(--text); width: 100%; pointer-events: none; }
+.trend .row { min-width: 0; max-width: 100%; }
+.trend .row select { min-width: 0; max-width: 100%; }
+@media (max-width: 420px) {
+  .sites .metrics-row dd { font-size: 21px; }
+  .vital-chart + .axis { flex-wrap: wrap; justify-content: space-between; }
+  .vital-chart + .axis span:nth-child(2) { order: 3; flex: 1 0 100%; text-align: center; }
+}

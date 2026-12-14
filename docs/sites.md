@@ -59,6 +59,14 @@ Call `sites.check_in({site_url})` for a compact summary of the current goal, lin
 
 The startup catalog shows required arguments and the effect of each method. Use `search_tools` with `{"query":"sites.check_in"}` for a full schema, including optional fields and accepted values. Use `{"namespace":"sites","access":"read","detail":"summary","limit":20}` to browse. Pass `structuredContent.next` as `offset` until null. The text result remains a JSON array. The structured response also includes the result count. In `execute`, return small projections under 32,768 serialized characters. If a result was omitted, check state and receipts before repeating any writes.
 
+## Compare real-user performance
+
+Connect a Google API key enabled for Chrome UX Report under **PageSpeed**. Select **Core Web Vitals** in a site's reports or run `sites.refresh({site_url, sources:["vitals"]})`. This collects phone and desktop data for the exact origin. A weekly monitor can track `phone_lcp_ms`, `phone_inp_ms` or `phone_cls`, with equivalent desktop metrics. The latest field results may cover traffic from before a deployment.
+
+Use `sites.page_performance({site_url, url, mode:"field", periods:12})` for a public page without query parameters. The [CrUX History API](https://developer.chrome.com/docs/crux/history-api) supplies weekly, overlapping collection windows. Comparisons use the nearest earlier window of equal length that ends before the latest window begins. Missing readings stay unknown. There is no page-to-origin substitution. The [Core Web Vitals targets](https://web.dev/articles/vitals) apply separately to each device class. A good result requires all three 75th percentile values within target.
+
+Select `mode:"lab"` for a pair of temporary PageSpeed tests. These diagnose a simulated visit. Total blocking time is a lab measurement. Use field INP to assess interaction latency.
+
 ## Plan the day
 
 Read `sites.portfolio({})`. Use each response’s `next` as `after` until it is null. Rank the combined results by `focus.priority`. Each page has its own totals. The suggested priority is a triage aid. It cannot predict revenue or establish causality.

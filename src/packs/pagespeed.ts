@@ -1,3 +1,4 @@
+import { choice, integer } from "../sites/validate";
 import { getCredential } from "../creds";
 import { obj, type ConnectorPack } from "../registry";
 import { isRecord, OpError, str } from "../util";
@@ -14,7 +15,7 @@ async function keyParam(env: Parameters<typeof getCredential>[0]): Promise<strin
 async function runOnce(env: Parameters<typeof getCredential>[0], url: string, strategy: string) {
   const params = new URLSearchParams({ url, strategy, category: "performance" });
   const res = await fetch(
-    `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}${await keyParam(env)}`,
+    `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}${await keyParam(env)}`, { redirect: "manual" },
   );
   const data = (await res.json()) as Record<string, unknown>;
   if (!res.ok) {
@@ -34,7 +35,8 @@ async function runOnce(env: Parameters<typeof getCredential>[0], url: string, st
     score: isRecord(perf) ? perf.score : null,
     lcp: pick("largest-contentful-paint"),
     cls: pick("cumulative-layout-shift"),
-    inp: pick("interaction-to-next-paint"),
+    inp: null,
+    tbt: pick("total-blocking-time"),
     ttfb: pick("server-response-time"),
     final_url: data.id ?? url,
   };
@@ -46,7 +48,7 @@ async function cruxFetch(
   body: Record<string, unknown>,
 ): Promise<{ status: number; ok: boolean; data: Record<string, unknown> }> {
   const res = await fetch(`https://chromeuxreport.googleapis.com/v1/records:${method}?${(await keyParam(env)).slice(1)}`, {
-    method: "POST",
+    method: "POST", redirect: "manual",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -62,11 +64,14 @@ function cruxError(data: Record<string, unknown>): { message: string; status: st
 async function crux(env: Parameters<typeof getCredential>[0], method: string, args: Record<string, unknown>) {
   const body: Record<string, unknown> = { url: str(args.url) || undefined, origin: str(args.origin) || undefined };
   if (!body.url && !body.origin) throw new OpError("url or origin is required.");
+  if (body.url && body.origin) throw new OpError("Choose a page or an origin, one at a time.");
+  if (args.form_factor !== undefined) body.formFactor = choice(args.form_factor, ["PHONE", "DESKTOP", "TABLET"] as const);
   if (method === "queryHistoryRecord") {
-    body.collectionPeriodCount = 12;
+    body.collectionPeriodCount = integer(args.periods ?? 12, 1, 40, "Collection periods");
     body.metrics = ["largest_contentful_paint", "cumulative_layout_shift", "interaction_to_next_paint"];
   }
   const { status, ok, data } = await cruxFetch(env, method, body);
+  if (status === 404) throw new OpError("CrUX has no eligible data for this target and device.");
   if (!ok) {
     throw new OpError(`CrUX ${status}: ${cruxError(data).message || "request failed (a key may be required)"}`);
   }
@@ -104,6 +109,9 @@ async function pagespeedHealth(env: Parameters<typeof getCredential>[0]) {
   };
 }
 
+const cruxInput = { url: { type: "string" }, origin: { type: "string" },
+  form_factor: { type: "string", enum: ["PHONE", "DESKTOP", "TABLET"] } };
+
 export const pagespeedPack: ConnectorPack = {
   id: "pagespeed-crux",
   name: "PageSpeed Insights + CrUX",
@@ -132,7 +140,7 @@ export const pagespeedPack: ConnectorPack = {
     {
       name: "pagespeed_run",
       namespace: "pagespeed",
-      description: "Run PageSpeed Insights for a URL. strategy: mobile, desktop or both (default both). Returns score plus LCP/CLS/INP/TTFB summaries.",
+      description: "Run PageSpeed Insights for a URL. strategy: mobile, desktop or both (default both). Lab score, LCP, CLS, total blocking time and server response. Use CrUX for field INP.",
       inputSchema: obj(
         {
           url: { type: "string" },
@@ -160,7 +168,7 @@ export const pagespeedPack: ConnectorPack = {
       requiresCredential: true,
       namespace: "pagespeed",
       description: "Current Chrome UX Report field data for a url or origin.",
-      inputSchema: obj({ url: { type: "string" }, origin: { type: "string" } }),
+      inputSchema: obj(cruxInput),
       write: false,
       handler: async (ctx, args) => crux(ctx.env, "queryRecord", args),
     },
@@ -168,8 +176,8 @@ export const pagespeedPack: ConnectorPack = {
       name: "pagespeed_crux_history",
       requiresCredential: true,
       namespace: "pagespeed",
-      description: "CrUX history (12 collection periods) for LCP, CLS and INP for a url or origin.",
-      inputSchema: obj({ url: { type: "string" }, origin: { type: "string" } }),
+      description: "CrUX history for LCP, CLS and INP for a url or origin. Defaults to 12 weekly collection periods.",
+      inputSchema: obj({ ...cruxInput, periods: { type: "integer", minimum: 1, maximum: 40 } }),
       write: false,
       handler: async (ctx, args) => crux(ctx.env, "queryHistoryRecord", args),
     },

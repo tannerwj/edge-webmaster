@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Vitals } from "./Vitals";
 import { Monitoring } from "./Monitoring";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
@@ -12,7 +13,7 @@ function Sources({ site_url, sources, connectors, changed }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const configured = (src: Source) => SOURCES[src].provider === "sites" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured);
+  const configured = (src: Source) => SOURCES[src].provider === "sites" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured && (src !== "vitals" || c.credentials_present));
   const [checked, select] = useState(sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
   async function run() {
     setBusy(true);
@@ -57,7 +58,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
       <MetricsRow metrics={data.metrics} previous={data.previous} />
       <p className="muted small">{data.coverage}</p>
       {data.series && data.series.length > 0 && <Trend series={data.series} />}
-      {Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
+      {source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
         <h3>{name}</h3><DataTable rows={rows} />
       </section>)}
       {source === "inventory" && <p><Link href={rootPath(site_url, "pages")}>Explore the inventory →</Link></p>}

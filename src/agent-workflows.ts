@@ -20,7 +20,7 @@ const steps: Record<Workflow, string[]> = {
   ],
   url_investigation: [
     "Read sites.check_in and sites.get_page for the exact URL. Compare the declared purpose and expected status with indexing, canonical, backlinks from the supplied inventory, relevant search queries, key events and answer citations. Use sites.tracked_pages for the full inventory.",
-    "Check sites.inspection_history and sites.list_changes for changes after the most recent crawl. If specifically authorized, collect fresh provider evidence with sites.inspect_pages. Verify the live HTTP status, directives, canonical, rendered content and internal navigation using your site tools.",
+    "Check sites.inspection_history and sites.list_changes for changes after the most recent crawl. If specifically authorized, collect fresh provider evidence with sites.inspect_pages. Use sites.page_performance for real user or lab data when latency is relevant and reads are authorized. Verify the live HTTP status, directives, canonical, rendered content and internal navigation using your site tools.",
     "Separate a discovery or indexing issue from lower search demand, poor engagement or a measurement gap. Return the most likely diagnosis, evidence dates, one falsification check and a proposed minimal fix. Do not submit a URL.",
   ],
   release_review: [

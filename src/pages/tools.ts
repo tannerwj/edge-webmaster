@@ -1,4 +1,5 @@
 import { obj } from "../registry";
+import { performanceTool } from "./performance";
 import { siteTool } from "../sites/definition";
 import { inspectPages, inspectionHistory } from "./checks";
 import { getPage, listPages } from "./list";
@@ -15,6 +16,7 @@ const page = obj({
 }, ["url"]);
 
 export const pageTools = [
+  performanceTool,
   siteTool("record_pages", "Import 1–100 page records from a build, crawl or sitemap. URL-only entries preserve existing records. Structured records completely replace metadata and internal links. Use Unix seconds, SHA-256 and a current revision for edits.",
     recordPages, { pages: { type: "array", items: page }, observed_at: number }, ["pages"], true),
   siteTool("tracked_pages", "Page through the complete supplied inventory, in URL order. Use next as after.",

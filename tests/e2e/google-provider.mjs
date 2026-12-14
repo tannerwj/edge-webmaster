@@ -48,6 +48,27 @@ globalThis.fetch = async (input, init) => {
   if (url.href === "https://www.googleapis.com/webmasters/v3/sites") {
     return Response.json({ siteEntry: [{ siteUrl: "sc-domain:example.com", permissionLevel: "siteOwner" }] });
   }
+  if (url.hostname === "chromeuxreport.googleapis.com" && url.searchParams.get("key") === "crux-fixture" && init.redirect === "manual") {
+    const { origin, url: page, formFactor, collectionPeriodCount: n } = JSON.parse(init.body);
+    if (url.pathname.endsWith(":queryRecord")) return Response.json({ record: { key: { origin } } });
+    if (url.pathname.endsWith(":queryHistoryRecord") && Boolean(origin) !== Boolean(page) && n <= 40) {
+      if (page?.includes("/sparse")) return Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 });
+      const day = i => {
+        const date = new Date(Date.UTC(2026, 11, 5 + i));
+        return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+      };
+      const collectionPeriods = Array.from({ length: n }, (_, i) => ({
+        firstDate: day((i - n + 1) * 7 - 27), lastDate: day((i - n + 1) * 7),
+      }));
+      const series = (a, b) => ({ percentilesTimeseries: { p75s: Array.from({ length: n }, (_, i) => i === n - 1 ? b : a) } });
+      const phone = formFactor === "PHONE";
+      return Response.json({ record: { key: { origin, url: page, formFactor }, collectionPeriods, metrics: {
+        largest_contentful_paint: series(2000, phone ? 3200 : 1800),
+        cumulative_layout_shift: series("0.08", "0.09"),
+        interaction_to_next_paint: series("NaN", phone ? 188 : null),
+      } } });
+    }
+  }
   if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/runPagespeed")) {
     return Response.json({ id: url.searchParams.get("url"), lighthouseResult: {
       categories: { performance: { score: 0.69 } }, audits: { "largest-contentful-paint": { displayValue: "4.5 s" } },

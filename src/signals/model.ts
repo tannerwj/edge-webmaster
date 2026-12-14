@@ -12,6 +12,7 @@ export const SOURCES = {
   crawl: { name: "AI crawlers", provider: "cloudflare" },
   referrals: { name: "AI referrals", provider: "cloudflare" },
   speed: { name: "Mobile speed", provider: "pagespeed" },
+  vitals: { name: "Core Web Vitals", provider: "pagespeed" },
   indexnow: { name: "IndexNow", provider: "indexnow" },
 } as const;
 

@@ -9,6 +9,7 @@ import { Progress, when } from "../sites/shared";
 import { evidence } from "../visibility/shared";
 import { Coverage } from "./Coverage";
 import { Inspections } from "./Inspections";
+import { PagePerformance } from "../sites/Vitals";
 import { InventoryEditor } from "./InventoryEditor";
 
 function Relationships({ item, site_url }: { item: PageView; site_url: string }) {
@@ -69,6 +70,7 @@ export function PageDetail({ site, url }: { site: Context; url: string }) {
         {item.issues.map(issue => <FindingView key={issue.kind} item={issue} />)}
       </section>}
       <Inspections site={site} item={item} reload={reload} messages={messages} update={update} />
+      <PagePerformance site_url={site_url} url={url} />
       <InventoryEditor site_url={site_url} item={item} reload={reload} />
       <div className="site-overview">
         <Relationships item={item} site_url={site_url} />
