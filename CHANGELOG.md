@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13
+
+- Save repeatable question sets and inspect coverage by engine, model, method and day. Compare only complete groups using equal weights. Review results against the same brand list.
+- Include new competitors found in the actual answer. Track recurring attributes, direct evidence, recommendation rank and sentiment.
+- Check profile facts against public sources and record new revisions. Surface aging evidence and contradictions in saved reports and the portfolio.
+- Apply migrations through `0013_source_checks.sql`. Older observations need review for inclusion in studies because they lack a recorded brand definition.
+
 ## 0.4.0 — 2026-12-13
 
 - Find existing sites across connected services and review exact host matches before adding profiles. The setup checklist reports missing context, authorized provider coverage and next tasks.

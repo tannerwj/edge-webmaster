@@ -3,7 +3,7 @@
   "name": "io.github.tannerwj/edge-webmaster",
   "title": "Edge Webmaster",
   "description": "Manage websites with scoped search, analytics, indexing, crawler controls and AI visibility tools.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "repository": {
     "url": "https://github.com/tannerwj/edge-webmaster",
     "source": "github"

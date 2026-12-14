@@ -4,6 +4,7 @@ import { SOURCES, type Summary, type Source } from "./model";
 import type { Finding } from "./search";
 
 export const TARGETS: Record<Source, string[]> = {
+  evidence: ["conflicting_claims", "stale_checks", "missing_primary"],
   inventory: ["pages", "flagged", "broken_links", "duplicate_pages"],
   search: ["clicks", "impressions", "ctr", "position"],
   google_ai: ["clicks", "impressions", "ctr"],

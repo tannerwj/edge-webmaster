@@ -30,6 +30,7 @@ function Review({ item, site_url, saved }: { item: Opportunity; site_url: string
       <span className="provider-label">{SOURCES[item.source].name} · {pretty(item.status)}</span>
       <button className="ghost btn-small" onClick={() => setEdit(!edit)}>{edit ? "Cancel" : "Review"}</button>
       {item.url?.startsWith(site_url) && <Link href={pagePath(site_url, item.url)}>See URL evidence</Link>}
+      {item.source === "evidence" && <Link href={rootPath(site_url, "visibility/evidence")}>Check source evidence</Link>}
       {item.source === "visibility" && <Link href={rootPath(site_url, "visibility")}>Review AI evidence</Link>}
       <CopyButton label="Copy investigation" value={task} />
     </div>

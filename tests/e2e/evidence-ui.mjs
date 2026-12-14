@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+export async function evidenceUI(page, inspect) {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const combo = name => page.getByRole("combobox", { name, exact: true });
+  const input = name => page.getByLabel(name, { exact: true });
+  await page.getByRole("link", { name: "Check source", exact: true }).first().click();
+  await page.getByRole("heading", { name: "Source checks" }).waitFor();
+  assert.equal(await input("Checked URL").inputValue(), "https://reviews.example.org/best-studio-booking");
+  await combo("Relationship").selectOption("independent");
+  await input("Publisher or organization").fill("Studio Bulletin");
+  await combo("Source finding").selectOption("contradicts");
+  await input("Short source excerpt").fill("Sync requires an add-on.");
+  await button("Save source check").click();
+  await page.getByText("Studio Bulletin · Independent", { exact: true }).waitFor();
+  assert.equal(await page.locator(".metrics-row dd").last().textContent(), "1");
+  await page.getByText("Record a new check", { exact: true }).click();
+  const recheck = page.getByRole("article").filter({ hasText: "Studio Bulletin" });
+  await recheck.getByRole("combobox", { name: "Source finding" }).selectOption("supports");
+  await recheck.getByLabel("Short source excerpt").fill("Sync now comes with every subscription.");
+  await recheck.getByRole("button", { name: "Save source check" }).click();
+  await page.getByText("“Sync now comes with every subscription.”", { exact: true }).waitFor();
+  await page.getByLabel("Include past checks").check();
+  await page.getByText("“Sync requires an add-on.”", { exact: true }).waitFor();
+  await button("Save evidence snapshot").click();
+  await page.getByText("Saved the evidence report and updated opportunities.").waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await inspect("evidence-check");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByText("“Sync now comes with every subscription.”", { exact: true }).scrollIntoViewIfNeeded();
+  await inspect("evidence-phone");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole("link", { name: "Inspect an answer →", exact: true }).click();
+  await page.getByRole("heading", { name: "Review answer" }).waitFor();
+  console.log("PASS Chrome claim investigation, prefilled source links, rechecks, snapshots and history");
+}

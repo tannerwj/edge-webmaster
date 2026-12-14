@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { evidenceUI } from "./evidence-ui.mjs";
 
 export async function visibilityUI(page, inspect) {
   const link = name => page.getByRole("link", { name, exact: true });
@@ -42,6 +43,7 @@ export async function visibilityUI(page, inspect) {
   await button("Save review").click();
   await page.getByText("Reviewed · v1", { exact: true }).waitFor();
   await button("2. Plum Clock").waitFor();
+  await evidenceUI(page, inspect);
   await link("Summary").click();
   await heading("Brand comparisons").waitFor();
   await page.getByText("Verify a disputed claim", { exact: true }).waitFor();

@@ -143,3 +143,17 @@ return await sites.create_study({
 - Read `sites.sampling_plan({site_url, study_id})`. Use `state` to filter and follow `next` with `offset`. A group is one question, engine, model and channel. Review any `review_id`, verify the brand list and check `suggested_today` before collecting more. A paused question can still contribute historical results. Older answers without a known brand list need review.
 - Read `sites.study_results({site_url, study_id, days: 28})`. The default end is today UTC, which is incomplete. Use inclusive `end_date` and optionally `previous_end_date` in YYYY-MM-DD format to freeze two non-overlapping windows of equal length. By default they are adjacent.
 - Study summaries aggregate all answers for the chosen groups and dates, including answers collected before the design was saved. The Summary tab separately shows up to 500 matching observations. Only groups meeting the sample, day and review requirements count. The comparison uses the intersection of complete groups and weights them equally. Rank, sentiment and share each require their own evidence on both sides. Exact-host citations are distinct from recommendations. Always report how many groups qualified.
+
+## Check why buyers see a competitor
+
+On an answer review, add up to ten `additional_brands` by their actual names in the response text. This preserves the rank and share of choices when a previously unknown competitor is first. A name appearing only in a URL does not qualify. These reviews do not edit the site profile.
+
+Use **Positioning** or `sites.positioning_report` to see new names, high-intent recommendations, repeated attributes and short supporting quotes. A repeated pattern needs at least two different questions across two different UTC dates. Check whether the attribute was applied to your brand on the same questions and whether the two products actually solve the same need. Verify the original source before proposing a change.
+
+## Verify a claim against sources
+
+1. Save a fact in the profile. Open **AI visibility → Evidence**, or follow **Check source** from a cited link. Read the public page directly before making a judgment. A citation in an answer is a lead.
+2. Record the URL, publisher, relationship and result. Include a short excerpt for supporting or contradictory evidence. Remove any private information. The workspace stores your assessment without fetching the page. Agents can use `sites.record_source_check` for the same workflow.
+3. Recheck an existing source with its revision from `sites.list_source_checks`. Use a stable `external_id` for retries. Each successful recheck creates a permanent new revision. Read older assessments with `include_history:true`.
+4. `sites.claim_report` separates first-party support, reviewer-declared independent publishers, distinct supporting excerpts, contradictions and aging checks. The default freshness window is 90 days. Group related publications under one publisher. Check for syndication even when names and wording differ.
+5. Save a **Claim evidence** report in Reports, or use `sites.refresh` with `sources:["evidence"]`. Contradictions, stale checks and missing primary support feed Opportunities. Monitor `conflicting_claims`, `stale_checks` or `missing_primary` when useful.

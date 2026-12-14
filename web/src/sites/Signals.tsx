@@ -61,6 +61,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
         <h3>{name}</h3><DataTable rows={rows} />
       </section>)}
       {source === "inventory" && <p><Link href={rootPath(site_url, "pages")}>Explore the inventory →</Link></p>}
+      {source === "evidence" && <p><Link href={rootPath(site_url, "visibility/evidence")}>Review source checks →</Link></p>}
       {source === "visibility" && <p><Link href={rootPath(site_url, "visibility")}>Open AI visibility →</Link></p>}
       <CopyButton label="Copy snapshot JSON" value={JSON.stringify(data, null, 2)} />
     </> : <p role="status">{error ?? "Loading snapshot…"}</p>}

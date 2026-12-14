@@ -4,6 +4,7 @@ import type { Finding } from "./search";
 export const SOURCES = {
   inventory: { name: "Page inventory", provider: "sites" },
   visibility: { name: "AI visibility", provider: "sites" },
+  evidence: { name: "Claim evidence", provider: "sites" },
   search: { name: "Google Search", provider: "gsc" },
   google_ai: { name: "Google AI", provider: "gsc" },
   analytics: { name: "Acquisition", provider: "ga4" },

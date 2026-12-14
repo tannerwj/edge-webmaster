@@ -6,12 +6,13 @@ import { Answers } from "./Answers";
 import { ReviewAnswer } from "./ReviewAnswer";
 import { Summary } from "./Summary";
 import { Positioning } from "./Positioning";
+import { Evidence } from "./Evidence";
 import { Influence } from "./Influence";
 import { Runs } from "./Runs";
 import { lab } from "./shared";
 import "./visibility.css";
 
-const sections = { "": "Summary", questions: "Questions", studies: "Studies", answers: "Answers", positioning: "Positioning", influence: "Influence", runs: "API runs" };
+const sections = { "": "Summary", questions: "Questions", studies: "Studies", answers: "Answers", positioning: "Positioning", evidence: "Evidence", influence: "Influence", runs: "API runs" };
 
 export function Visibility({ site, section = "" }: { site: Context; section?: string }) {
   const [slug, id] = section.split("/");
@@ -24,6 +25,7 @@ export function Visibility({ site, section = "" }: { site: Context; section?: st
     {page === "studies" && <Studies site_url={site.site_url} id={id} />}
     {page === "answers" && (id ? <ReviewAnswer site={site} id={id} /> : <Answers site={site} />)}
     {page === "positioning" && <Positioning site={site} />}
+    {page === "evidence" && <Evidence site={site} />}
     {page === "influence" && <Influence site={site} />}
     {page === "runs" && <Runs site={site} />}
   </div>;

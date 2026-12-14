@@ -8,7 +8,7 @@ import { field, useData, workspace, type Context } from "../sites/client";
 import { Progress, quantity, useAction, when } from "../sites/shared";
 import { evidence, lab } from "./shared";
 
-function Original({ item }: { item: Answer }) {
+function Original({ item, site_url }: { item: Answer; site_url: string }) {
   return <article className="card original">
     <div className="card-head"><h2>{item.engine}{item.model && " · " + item.model}</h2>
       <CopyButton value={item.answer} label="Copy text" /></div>
@@ -16,7 +16,7 @@ function Original({ item }: { item: Answer }) {
     <p className="question-preview">{item.question}<small>{[item.market, item.language, "Intent " + item.intent + "/5"].filter(Boolean).join(" · ")}</small></p>
     <p className="answer-text">{item.answer}</p>
     <h3>Cited links ({item.citations.length})</h3>
-    {item.citations.map(url => <p key={url} className="small"><External url={url} /></p>)}
+    {item.citations.map(url => <p key={url} className="small"><External url={url} /> · <Link href={lab(site_url, "evidence") + "?source=" + encodeURIComponent(url)}>Check source</Link></p>)}
     {!!item.searches.length && <><h3>Engine searches</h3>{item.searches.map(s => <p key={s}>{s}</p>)}</>}
     {!!item.followups.length && <><h3>Follow-up questions</h3>{item.followups.map(s => <p key={s}>{s}</p>)}</>}
   </article>;
@@ -146,6 +146,6 @@ export function ReviewAnswer({ site, id }: { site: Context; id: string }) {
   return <>
     <Link href={lab(site.site_url, "answers")}>← Answer history</Link>
     {!data ? <Progress error={error} retry={reload} /> :
-      <div className="site-overview review-layout"><Original item={data} /><Editor item={data} site={site} reload={reload} /></div>}
+      <div className="site-overview review-layout"><Original item={data} site_url={site.site_url} /><Editor item={data} site={site} reload={reload} /></div>}
   </>;
 }
