@@ -21,4 +21,6 @@ Set `CHROME_BIN` to the Chrome executable and run `DASHBOARD_BENCHMARK=1 npm run
 | Dashboard with session and empty cache | 616.5 ms | 581 ms | 149,840 | 101,190 |
 | Dashboard with session and warm cache | 591 ms | 216.5 ms | 149,840 | 9,071 |
 
+A fresh 0.20.0 build measured 222.5 ms and 10,085 bytes for setup, 605 ms and 104,757 bytes for a cold authenticated load, and 224.5 ms and 10,090 bytes for an authenticated reload. This includes the expanded portfolio and inbox navigation. The study detail and site operations code loads on demand.
+
 These are four local runs per scenario. Actual results depend on the network, machine, service latency and cache. Separate unthrottled local Chrome traces of the setup form recorded 60 ms and 56 ms for Largest Contentful Paint and zero layout shift in both builds. Field data and interaction latency were outside this test. Browser tests also check that a rejected login loads no dashboard code, cached scripts transfer zero bytes, altered or unauthorized code stays blocked, and a missing panel can recover after a reload.

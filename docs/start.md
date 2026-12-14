@@ -1,6 +1,6 @@
 # Give a website to an agent
 
-Open **Sites** on your deployment. Choose one host that you control. Check where the live homepage lands first. `example.com` and `www.example.com` have separate workspaces.
+[Preview the workflow with sample websites](tour.md) or open **Sites** on your deployment. Choose one host that you control. Check where the live homepage lands first. `example.com` and `www.example.com` have separate workspaces.
 
 ## Start with a brief
 

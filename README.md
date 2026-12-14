@@ -21,7 +21,7 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 ## Give an agent a site to manage
 
-[Start with your first site and agent](docs/start.md). Use **Sites → Import sites** to give your website agents a draft template and review up to 20 briefs, property mappings, page lists and sets of buyer questions together. Existing websites are skipped.
+[Take a visual tour](docs/tour.md) or [start with your first site and agent](docs/start.md). Use **Sites → Import sites** to give your website agents a draft template and review up to 20 briefs, property mappings, page lists and sets of buyer questions together. Existing websites are skipped.
 
 Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Choose **Grant an agent access** from the overview and select **One website** to keep an agent on that host. A website writer can collect reports and prepare submissions. Use **Submissions** to review the exact provider, property and URLs before sending.
 
@@ -79,7 +79,7 @@ Ask an MCP-connected agent to retrieve `content_opportunities` and run it for yo
 
 ## Local development
 
-Use Node.js 24. From the repository root:
+Use Node.js 24. Run the following commands from the repository root. On npm 12, the project allows Git dependencies declared directly in `package.json` for the pinned quality checker. Its secret scanner has a version-specific install script approval. Review that pin when upgrading the scanner.
 
 ```sh
 npm ci
