@@ -3,6 +3,7 @@ import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
 import { integer, listField, textField } from "../sites/validate";
 import { isRecord, nowSec, OpError, sha256Hex } from "../util";
+import { brandList, brandKey } from "./brands";
 import { extractCitations, mentions, reviewFor } from "./extract";
 import type { Answer, Observation, Review } from "./model";
 
@@ -69,23 +70,24 @@ async function checkBatch(ctx: ToolCtx, site: Site, batch: Prepared[]) {
   }
 }
 
-function insert(ctx: ToolCtx, site: Site, a: Prepared) {
+function insert(ctx: ToolCtx, site: Site, a: Prepared, classification: string) {
   const time = nowSec();
   return ctx.env.DB.prepare(
     `INSERT INTO visibility_answers
-       (id,site_url,prompt_id,channel,engine,model,observed_at,created_at,answer,citations,searches,followups,mentions,review,external_id,fingerprint)
-     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+       (id,site_url,prompt_id,channel,engine,model,observed_at,created_at,answer,citations,searches,followups,mentions,review,external_id,fingerprint,classification)
+     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
      ON CONFLICT(site_url,external_id) DO NOTHING RETURNING id`,
   ).bind(a.id, site.site_url, a.prompt_id, a.channel, a.engine, a.model, a.observed_at ?? time, time,
     a.answer, JSON.stringify(a.citations), JSON.stringify(a.searches), JSON.stringify(a.followups),
-    JSON.stringify(a.mentions), a.review ? JSON.stringify(a.review) : null, a.external_id, a.fingerprint);
+    JSON.stringify(a.mentions), a.review ? JSON.stringify(a.review) : null, a.external_id, a.fingerprint, classification);
 }
 
 export async function saveAnswers(ctx: ToolCtx, site: Site, inputs: unknown[], channel: "import" | "api") {
   if (!inputs.length || inputs.length > 25) throw new OpError("Import between 1 and 25 answers per batch.");
   const batch = await Promise.all(inputs.map(input => prepare(site, input, channel)));
   await checkBatch(ctx, site, batch);
-  const results = await ctx.env.DB.batch<{ id: string }>(batch.map(a => insert(ctx, site, a)));
+  const classification = await brandKey(brandList(site));
+  const results = await ctx.env.DB.batch<{ id: string }>(batch.map(a => insert(ctx, site, a, classification)));
   const ids = results.flatMap(r => r.results.map(row => row.id));
   return { created: ids.length, duplicates: inputs.length - ids.length, ids };
 }
@@ -120,8 +122,8 @@ export async function reviewAnswer(ctx: ToolCtx, args: Args) {
   const review: Review = reviewFor(args.review, saved.answer, brands, site.profile.facts);
   if (JSON.stringify(review).length > 18000) throw new OpError("Shorten this review to 18,000 characters.");
   const result = await ctx.env.DB.prepare(
-    "UPDATE visibility_answers SET review=?3, mentions=?4,revision=revision+1 WHERE site_url=?1 AND id=?2 AND revision=?5 RETURNING id,revision",
-  ).bind(site.site_url, saved.id, JSON.stringify(review), JSON.stringify(brands), revision).first();
+    "UPDATE visibility_answers SET review=?3, mentions=?4,classification=?6,revision=revision+1 WHERE site_url=?1 AND id=?2 AND revision=?5 RETURNING id,revision",
+  ).bind(site.site_url, saved.id, JSON.stringify(review), JSON.stringify(brands), revision, await brandKey(brandList(site))).first();
   if (!result) throw new OpError("Another reviewer changed this answer. Reload and retry.");
   return result;
 }

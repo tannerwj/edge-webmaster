@@ -21,6 +21,7 @@ function observation(form: FormData, external: string) {
 }
 
 function AddAnswer({ site_url, preset, reload }: { site_url: string; preset?: string; reload: () => void }) {
+  const query = new URLSearchParams(location.search);
   const [bulk, setBulk] = useState(false);
   const [external, setExternal] = useState(() => crypto.randomUUID());
   const { submit, busy, status } = useAction();
@@ -47,8 +48,8 @@ function AddAnswer({ site_url, preset, reload }: { site_url: string; preset?: st
       </> : <>
         <PromptPicker site_url={site_url} preset={preset} />
         <div className="site-fields">
-          <label>Answer engine<input required name="engine" maxLength={80} placeholder="e.g. ChatGPT" /></label>
-          <label>Model or version<input name="model" maxLength={100} /></label>
+          <label>Answer engine<input required name="engine" defaultValue={query.get("engine") ?? ""} maxLength={80} placeholder="e.g. ChatGPT" /></label>
+          <label>Model or version<input name="model" defaultValue={query.get("model") ?? ""} maxLength={100} /></label>
         </div>
         <label>Full answer<textarea required name="answer" maxLength={20000} rows={7} /></label>
         <label>Additional citation URLs, one per line<textarea name="citations" placeholder="Links in the answer are included automatically." /></label>

@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+
+export async function studyUI(page, inspect) {
+  const link = name => page.getByRole("link", { name, exact: true });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const enter = (name, value) => page.getByLabel(name, { exact: true }).fill(value);
+  const top = async name => { await page.evaluate(() => window.scrollTo(0, 0)); await inspect(name); };
+  await link("AI visibility").click();
+  await link("Studies").click();
+  await enter("Study name", "Scheduling software for studios");
+  await button("Select this page").click();
+  await enter("Engine 1", "Example index");
+  await enter("Model 1", "Local model");
+  await button("Add target").click();
+  await enter("Engine 2", "Second engine");
+  await enter("Model 2", "Version one");
+  await page.getByText("20 planned answers").waitFor();
+  await top("study-form");
+  await enter("Samples per question and target", "1");
+  await enter("Minimum distinct UTC days", "1");
+  await button("Save study").click();
+  await page.getByRole("heading", { name: "Question groups" }).waitFor();
+  await page.getByText("1/2", { exact: true }).waitFor();
+  await top("study-plan");
+  await button("Compare brands").click();
+  await page.getByRole("cell", { name: "Harbor Calendar", exact: true }).waitFor();
+  await top("study-score");
+  await page.getByLabel(/Compare matching groups/).check();
+  await page.getByText(/No matching complete groups/).waitFor();
+  await page.getByLabel(/Compare matching groups/).uncheck();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await top("study-score-phone");
+  await button("Sampling plan").click();
+  await page.getByLabel("Sampling status").selectOption("collect");
+  await page.getByText(/Second engine · Version one/).waitFor();
+  await top("study-phone");
+  await page.getByRole("link", { name: /Add answer · 1 suggested/ }).click();
+  await page.locator(".question-preview").waitFor();
+  assert.equal(await page.getByLabel("Answer engine").inputValue(), "Second engine");
+  assert.equal(await page.getByLabel("Model or version").inputValue(), "Version one");
+  await link("Studies").click();
+  await link("Scheduling software for studios →").click();
+  await button("Compare brands").waitFor();
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await link("Overview").click();
+  console.log("PASS Chrome saved study, complete-only results, comparison, targeted collection, mobile layout");
+}

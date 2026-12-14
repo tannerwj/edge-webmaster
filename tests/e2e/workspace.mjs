@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { discoveryUI } from "./discovery-ui.mjs";
 import { experimentUI } from "./experiment-ui.mjs";
+import { studyUI } from "./study-ui.mjs";
 import { pagesUI } from "./pages-ui.mjs";
 import { visibilityUI } from "./visibility-ui.mjs";
 import { chromium } from "playwright-core";
@@ -66,6 +67,7 @@ try {
   await page.getByRole("heading", { name: "Latest reports" }).waitFor();
   await inspect("collected");
   await visibilityUI(page, inspect);
+  await studyUI(page, inspect);
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await page.getByRole("button", { name: "Manage monitors" }).click();
   await page.getByRole("combobox", { name: "Report to monitor" }).selectOption("search");

@@ -61,7 +61,7 @@ function Authorize({ site_url, engines, reload }: Props) {
       });
       reload();
     })}>
-      <PromptPicker site_url={site_url} />
+      <PromptPicker site_url={site_url} preset={new URLSearchParams(location.search).get("prompt") ?? undefined} />
       <div className="site-fields">
         <label>Engine and model<select name="config_id" required>
           {engines.map(e => <option value={e.config_id} key={e.config_id}>{e.engine} · {e.model}</option>)}

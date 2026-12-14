@@ -122,3 +122,24 @@ return await sites.plan_experiment({
 3. For a due test, call `sites.measure_experiment` with the latest ID, site URL and revision. Google reads use quota. AI visibility uses stored answers. Rate targets are percentage points. Count targets are absolute units. Subtract the comparison page's change from the test page's change when a comparison is available.
 4. Check warnings, dates, minimum samples, overlapping changes and the assumptions behind the comparison. Missing reporting days or insufficient evidence lead to an inconclusive result. Even a met target does not prove causation. `sites.get_experiment` includes the last ten measurements.
 5. Record `decision` (keep, iterate, revert or stop) and a rationale in `note` with `sites.close_experiment` and the current revision. Closing is final. This records a decision only. It cannot change a site or roll back a deployment.
+
+## Repeat an AI study
+
+**AI visibility → Studies** saves a set of questions and an exact engine, model and collection channel for each target. The default is ten answers per question and target across at least three distinct UTC days. These targets help with pacing. They do not guarantee statistical significance.
+
+```js
+const site_url = "https://studio.example.com/"
+const { prompts } = await sites.list_prompts({ site_url, limit: 100 })
+const selected = prompts.filter(p => p.intent >= 4 && p.market === "United States")
+if (!selected.length) return "Choose relevant buyer questions first"
+return await sites.create_study({
+  site_url, title: "US buying decisions", prompt_ids: selected.map(p => p.id),
+  targets: [{ engine: "Example engine", model: "Example version", channel: "import" }],
+  target_runs: 10, minimum_days: 3, external_id: "us-buyers-v1"
+})
+```
+
+- Retrieve designs with `sites.list_studies`. Use up to 100 questions and six unique targets. A blank model matches only unspecified models. Studies never approve spending or run an engine. Reuse the same study for later periods.
+- Read `sites.sampling_plan({site_url, study_id})`. Use `state` to filter and follow `next` with `offset`. A group is one question, engine, model and channel. Review any `review_id`, verify the brand list and check `suggested_today` before collecting more. A paused question can still contribute historical results. Older answers without a known brand list need review.
+- Read `sites.study_results({site_url, study_id, days: 28})`. The default end is today UTC, which is incomplete. Use inclusive `end_date` and optionally `previous_end_date` in YYYY-MM-DD format to freeze two non-overlapping windows of equal length. By default they are adjacent.
+- Study summaries aggregate all answers for the chosen groups and dates, including answers collected before the design was saved. The Summary tab separately shows up to 500 matching observations. Only groups meeting the sample, day and review requirements count. The comparison uses the intersection of complete groups and weights them equally. Rank, sentiment and share each require their own evidence on both sides. Exact-host citations are distinct from recommendations. Always report how many groups qualified.

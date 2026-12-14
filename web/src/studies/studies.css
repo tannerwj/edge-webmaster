@@ -1,0 +1,10 @@
+.study-questions { max-height: 320px; overflow-y: auto; }
+.study-questions label { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.study-questions label:has(:checked) { border-color: var(--accent-text); background: var(--surface-muted); }
+.study-questions span { min-width: 0; }
+.target-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: end; margin-bottom: 8px; }
+.target-row label { flex: 1 1 190px; min-width: 0; margin: 8px 0 0; }
+.sample-meter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; padding: 12px 0 4px; }
+.sample-meter progress { accent-color: var(--accent-text); height: 12px; max-width: 100%; }
+.lab .lab-item .card-head > strong { flex: 1 1 320px; }
+.lab .lab-item .card-head { gap: 8px; }
