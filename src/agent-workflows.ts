@@ -29,8 +29,9 @@ const steps: Record<Workflow, string[]> = {
     "Separate a discovery or indexing issue from lower search demand, poor engagement or a measurement gap. Return the most likely diagnosis, evidence dates, one falsification check and a proposed minimal fix. Do not submit a URL.",
   ],
   release_review: [
+    "Use sites.list_releases and sites.check_release with a build or crawler export before rollout. Supply each public URL, first HTTP status, robots_allowed, noindex, canonical, redirect, in_sitemap, has_title and schema_errors when known. Set complete true only for a complete directory inventory. Investigate holds and unresolved checks.",
     "Confirm the deployed revision and exact public URLs from the release or live site. Check sites.list_changes and sites.list_actions for earlier attempts. Never infer deployment from a commit alone. Verify status codes, crawl rules, redirects, canonical targets and the public sitemap.",
-    "When authorized, record a completed deployment with sites.record_change using a stable release external_id. Use sites.record_pages for the resulting inventory with current revisions. A structured record replaces its metadata and links. Preserve evidence or use URL-only records.",
+    "When authorized, record a completed deployment with sites.record_change using a stable release external_id. Use sites.record_pages for the resulting inventory with current revisions. A structured record replaces its metadata and links. Preserve evidence or use URL-only records. With permission, compare the live export via sites.record_release using stage live, baseline_id, change_id and a new stable external_id. Inspect sites.get_release for new and unverified findings.",
     "For a justified, authorized proposal, call sites.propose_action once per provider and release. Use a stable external_id, public URLs only and a matching change_id when available. Never invoke direct provider writes. Give the owner the review_path. Use sites.get_action to check uncertain delivery and sites.inspection_history for later crawl evidence.",
   ],
   visibility_study: [

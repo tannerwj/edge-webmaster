@@ -75,6 +75,7 @@ export interface PageSignals {
 }
 
 export interface PageDetails {
+  release?: { check_id: string; observed_at: number; stale: boolean; outcome: string; status: number | null };
   url: string;
   inventory: PageRecord | null;
   metrics: PageSignals;
@@ -84,7 +85,7 @@ export interface PageDetails {
   priority: number;
 }
 
-export const PAGE_VIEWS = ["all", "tracked", "discovered", "issues", "links", "indexing", "ai", "conversions", "friction", "changed"] as const;
+export const PAGE_VIEWS = ["all", "tracked", "discovered", "issues", "links", "indexing", "release", "ai", "conversions", "friction", "changed"] as const;
 export const PAGE_ORDERS = ["priority", "clicks", "sessions", "key_events", "cited_answers", "last_change", "url"] as const;
 export type PageSummary = Pick<PageDetails, "url" | "metrics" | "latest_change" | "priority"> & {
   title: string; topic: string; expectation: string; issues: string[]; first_issue: string;

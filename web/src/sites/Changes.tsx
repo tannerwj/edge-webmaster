@@ -13,6 +13,7 @@ export function History({ changes }: { changes: SiteChange[] }) {
       {item.urls.length > 0 && <details><summary>{item.urls.length} changed URLs</summary>
         {item.urls.map(url => <a key={url} href={url} rel="noreferrer" target="_blank">{url}</a>)}</details>}
       {item.urls.length > 0 && <Link href={rootPath(item.site_url, "actions/new") + "?change=" + item.id}>Prepare submission →</Link>}
+      <Link href={rootPath(item.site_url, "releases/new?change=" + item.id)}>Check live release →</Link>
       {item.external_id && <code>{item.external_id}</code>}
     </li>)}</ol>;
 }

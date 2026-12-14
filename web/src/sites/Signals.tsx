@@ -65,6 +65,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
       {source === "friction" ? <Friction site={site_url} rows={data.tables?.Pages ?? []} /> : source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
         <h3>{name}</h3><DataTable rows={rows} />
       </section>)}
+      {source === "release" && <p><Link href={rootPath(site_url, "releases")}>Inspect release history →</Link></p>}
       {source === "inventory" && <p><Link href={rootPath(site_url, "pages")}>Explore the inventory →</Link></p>}
       {source === "evidence" && <p><Link href={rootPath(site_url, "visibility/evidence")}>Review source checks →</Link></p>}
       {source === "visibility" && <p><Link href={rootPath(site_url, "visibility")}>Open AI visibility →</Link></p>}

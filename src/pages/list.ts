@@ -1,3 +1,4 @@
+import { applyLive } from "../releases/live";
 import { taskPreview } from "../tasks/read";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
@@ -42,6 +43,7 @@ async function inventory(ctx: ToolCtx, site: Site, exact = "") {
   for (const row of pages.rows) use(row.url)!.inventory = row;
   for (const row of checks.rows) use(row.url)!.checks[row.provider] = row;
   const evidence = await pageSources(ctx, site, use, scope, exact);
+  if (await applyLive(ctx, site.site_url, exact, use)) scope.limited.push("Latest 1,000 live release pages");
   for (const page of map.values()) {
     page.issues = pageIssues(page, site.site_url, linked > (page.inventory?.links_known ?? 0));
     page.priority = page.issues[0]?.priority ?? 0;
@@ -63,6 +65,7 @@ function inView(p: PageDetails, view: typeof PAGE_VIEWS[number]) {
     case "links": return p.issues.some(i => ["retired_link", "internal_links"].includes(i.kind));
     case "indexing": return p.issues.some(i => ["canonical", "indexing", "recrawl", "unexpected_index", "bing_error"].includes(i.kind));
     case "ai": return !!(p.metrics.google_ai_impressions || p.metrics.cited_answers || p.metrics.crawler_requests);
+    case "release": return p.issues.some(i => i.kind.startsWith("release_"));
     case "friction": return p.issues.some(i => i.kind.startsWith("friction_"));
     case "conversions": return !!p.metrics.key_events;
     case "changed": return !!p.latest_change;

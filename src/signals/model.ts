@@ -2,6 +2,7 @@ import type { Watch } from "./monitoring";
 import type { Finding } from "./search";
 
 export const SOURCES = {
+  release: { name: "Release checks", provider: "sites" },
   inventory: { name: "Page inventory", provider: "sites" },
   visibility: { name: "AI visibility", provider: "sites" },
   evidence: { name: "Claim evidence", provider: "sites" },

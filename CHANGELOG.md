@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-12-13
+
+- Check build and live manifests against page expectations. Inspect lost routes, crawl controls, canonical and redirect chains, sitemap conflicts and reported metadata errors.
+- Compare exact pages across releases. Keep omitted checks unverified, link live evidence to recorded changes, and ask for retests when observations become stale. Page priority uses the reader’s permitted metrics.
+- Apply migrations through `0018_release_checks.sql` before deployment.
+
 ## 0.8.0 — 2026-12-13
 
 - Coordinate work in a shared task queue. Promote findings, reserve a page across sessions, submit evidence and record an owner decision with revision history.

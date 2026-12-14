@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
+import { Releases } from "../releases/Releases";
 import { Tasks } from "../tasks/Tasks";
 import { Experiments } from "../experiments/Experiments";
 import { PagesView } from "../pages/Pages";
@@ -21,7 +22,7 @@ import type { Portfolio, PortfolioItem } from "../../../src/signals/model";
 import type { Provider } from "../../../src/sites/model";
 import "./sites.css";
 
-const tabs = { overview: "Overview", tasks: "Tasks", reports: "Reports", pages: "Pages", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", actions: "Submissions", experiments: "Experiments", profile: "Profile" };
+const tabs = { overview: "Overview", tasks: "Tasks", reports: "Reports", pages: "Pages", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", releases: "Releases", actions: "Submissions", experiments: "Experiments", profile: "Profile" };
 
 function discoveries(connectors: Connector[], sites: PortfolioItem[]) {
   const known = new Set(sites.map(site => new URL(site.site_url).hostname));
@@ -109,7 +110,7 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
   const task = url && url.origin + "/" === site.site_url && !url.username && !url.password && !url.hash
     ? handoff("url_investigation", site.site_url, url.href)
     : handoff(page === "tasks" ? "task_handoff" : page === "visibility" ? "recommendation_gaps" : page === "experiments" ? "experiment_review" :
-      page === "actions" || page === "changes" ? "release_review" : page === "profile" ? "site_onboarding" : "site_check_in", site.site_url);
+      page === "actions" || page === "changes" || page === "releases" ? "release_review" : page === "profile" ? "site_onboarding" : "site_check_in", site.site_url);
   return <>
     <Link className="small" href="/sites">← All sites</Link>
     <header className="site-head">
@@ -119,6 +120,7 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
     <nav className="site-tabs" aria-label="Site workspace">{Object.entries(tabs).map(([slug, label]) =>
       <Link key={slug} href={rootPath(site_url, slug)} aria-current={page === slug ? "page" : undefined}>{label}</Link>)}</nav>
     {page === "overview" && <><Pulse site_url={site_url} /><SiteOverview site={site} /></>}
+    {page === "releases" && <Releases site={site_url} section={section} />}
     {page === "tasks" && <Tasks site={site_url} section={section} />}
     {page === "reports" && <Signals site_url={site_url} connectors={connectors} />}
     {page === "opportunities" && <Opportunities site_url={site_url} />}

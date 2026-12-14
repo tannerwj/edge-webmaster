@@ -148,3 +148,6 @@
   .task-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .task-row div:last-child { text-align: left; }
 }
+
+.sites .release-fields { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+.sites .release-fields textarea { font-family: ui-monospace, monospace; font-size: 13px; }

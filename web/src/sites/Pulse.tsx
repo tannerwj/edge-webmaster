@@ -4,7 +4,7 @@ import { rootPath, useData } from "./client";
 import { formatNumber, pretty } from "./Numbers";
 
 const keyMetrics: Record<Source, string> = {
-  evidence: "conflicting_claims", inventory: "flagged", visibility: "recommendation_rate", search: "clicks", google_ai: "impressions", analytics: "key_events", bing: "issue_records",
+  release: "blockers", evidence: "conflicting_claims", inventory: "flagged", visibility: "recommendation_rate", search: "clicks", google_ai: "impressions", analytics: "key_events", bing: "issue_records",
   friction: "flagged_pages", vitals: "phone_lcp_ms", speed: "mobile_score", crawl: "requests", referrals: "referral_requests", indexnow: "verified",
 };
 

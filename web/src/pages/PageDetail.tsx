@@ -47,6 +47,7 @@ function Evidence({ item, site_url }: { item: PageView; site_url: string }) {
     <div className="card-head"><h2>{item.inventory?.title || "URL evidence"}</h2>
       <CopyButton label="Copy URL investigation" value={task} /></div>
     <External url={item.url} />
+    {item.release && <p><Link href={rootPath(site_url, "releases/" + item.release.check_id)}>Latest live check · {item.release.stale ? "Retest" : item.release.outcome} · {when(item.release.observed_at)}</Link></p>}
     {item.tasks.map(t => <p key={t.id}><Link href={rootPath(site_url, "tasks/" + t.id)}>{t.title} · {t.state}</Link></p>)}
     {!/[?#]/.test(item.url) && item.url.length <= 900 &&
       <p className="small"><Link href={rootPath(site_url, "tasks/new?url=" + encodeURIComponent(item.url))}>Create a task for this page →</Link></p>}

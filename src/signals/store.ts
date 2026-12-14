@@ -1,3 +1,4 @@
+import { releaseSnapshot } from "../releases/live";
 import { evidenceSnapshot } from "../evidence/report";
 import { inventorySnapshot } from "../pages/audit";
 import { visibilitySnapshot } from "../visibility/reports";
@@ -63,6 +64,7 @@ export async function collectOne(ctx: ToolCtx, site: Site, source: Source, prope
   try {
     const report = source === "visibility" ? await visibilitySnapshot(ctx, site)
       : source === "evidence" ? await evidenceSnapshot(ctx, site)
+      : source === "release" ? await releaseSnapshot(ctx, site.site_url)
       : source === "inventory" ? await inventorySnapshot(ctx, site.site_url)
       : await collect(ctx, site.site_url, source, property);
     return { source, report: await saveReport(ctx, site, source, property, report) };
