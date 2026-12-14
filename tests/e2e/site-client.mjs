@@ -18,8 +18,8 @@ export async function admin(path, args, expected = 200) {
 
 export const workspace = (op, args = {}, expected = 200) => admin("/api/workspace/" + op, args, expected);
 
-export async function token(scope, grants) {
-  const item = await admin("/api/tokens", { name: "site tests", scope, grants, expires_in_days: 1 });
+export async function token(scope, grants, extra = {}) {
+  const item = await admin("/api/tokens", { name: "site tests", scope, grants, expires_in_days: 1, ...extra });
   const rpc = async (method, params, expected = 200) => {
     const r = await post("/mcp", { jsonrpc: "2.0", method, id: 1, params }, { authorization: "Bearer " + item.token });
     const data = await r.json();
@@ -28,7 +28,7 @@ export async function token(scope, grants) {
   };
   const call = (name, args, status) => rpc("tools/call", { name, arguments: args }, status);
   return {
-    list: () => rpc("tools/list", {}), call,
+    record: item.record, list: () => rpc("tools/list", {}), call,
     async value(name, args) {
       const result = await call(name, args);
       assert.ok(!result.isError, result.content[0].text.slice(0, 250));

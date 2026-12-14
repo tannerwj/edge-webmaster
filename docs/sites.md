@@ -7,13 +7,23 @@ Edge Webmaster keeps context and evidence for each HTTPS hostname. Start with on
 1. Connect providers under **Connections** and test them.
 2. Open **Sites** and add a site. Confirm the actual hostname and brand name, including whether the live site uses `www`. Save known aliases, competitor names, customer needs, topics and supported facts. Enter a measurable goal.
 3. Link the exact Search Console property, GA4 ID, Bing property, IndexNow root and Cloudflare zone you have verified. Leave unknown properties blank. A domain property or parent zone may span several hosts. Site reports use the selected hostname where the provider supports it. Direct provider grants cover the full granted property.
-4. In **Agent access** grant the saved root under Sites and grant each required provider separately. Start with read access. A scoped writer can update local data but cannot remap provider links. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
+4. From a site's overview, select **Grant an agent access**. Choose **One website**, tick the reports it needs, and start with read access. For OAuth, open the MCP URL in the client and select the hostname during sign-in. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
+
+| Access | Reads | Additional capabilities for a writer |
+| --- | --- | --- |
+| One website | A saved site's workspace, including inventory, research, changes and permitted reports. No raw provider methods. | Update this site's data and collect reports. No property changes, direct submissions or paid runs. |
+| Workspace and provider reads | Permitted sites plus raw provider reads. A shared domain property can include other hosts. | Update workspace data and collect reports. No property changes, direct submissions or paid runs. |
+| Direct tools | Permitted workspace data and provider reads. | Use connected provider writes and delegated paid runs within the grant. Only an unrestricted writer can set property links. |
+
+One website pins the current property IDs at consent. Changing the profile to another mapping never extends an existing grant to the new property. Reconnect to add it. An OAuth website grant includes all current links and PageSpeed. Use a token to select a subset. The workspace is shared, so another agent's notes, evidence and change history can include references to other sites. Provider report collection uses read quota.
+
+For a token created through the administrator API, send `mode: "site"` with `site_url`, the current `revision` and an optional `providers` array. Omit `grants` in this mode. Use `mode: "review"` for workspace access with raw provider reads. Legacy connections and token creation requests without a mode retain direct access within their existing scopes and grants.
 
 **Find sites** checks selected providers on demand. Results distinguish exact origins, domain properties, parent zones, URL prefixes and GA4 web stream defaults. Confirm live hostnames and tags separately. Broad or ambiguous matches are left unselected. Each selected row needs a brand name. Up to twenty sites can be added per page. Existing sites are never overwritten and a failed row can be retried separately.
 
 Agents can call `sites.discover({})` for candidate sites, followed by `sites.readiness({site_url})` on each saved site. Discovery can spend read quota and checks up to ten Analytics properties per request. Use the returned cursors for more results. Individual property grants and limited site lists rely on declared grants instead of listing the whole account. Readiness checks saved state without contacting providers. A scoped writer can add a profile with no property links. Only an unrestricted writer or administrator can set property links. See [Google Analytics web streams](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams/list).
 
-The following example grants a hostname and its Search Console domain property. A site grant alone does not expose Google reports, even when someone has already saved them. A provider grant alone does not reveal the local site. An empty list grants every property in its namespace. Unrestricted credentials can access all sites and connected providers.
+For review or direct access, the following example grants a hostname and its Search Console domain property. A site grant alone does not expose Google reports, even when someone has already saved them. A provider grant alone does not reveal the local site. An empty list grants every property in its namespace. Unrestricted credentials can access all sites and connected providers.
 
 ```json
 {"sites":["https://studio.example.com/"],"gsc":["sc-domain:example.com"]}
@@ -95,7 +105,7 @@ Review each answer. A recommendation requires an explicit ordered list of mentio
 
 **API runs** is optional. Only a dashboard administrator can store or replace a site key and approve paid calls. The provider receives the question, market and language with a web search instruction. A run uses [OpenAI Responses](https://developers.openai.com/api/docs/guides/tools-web-search/) or [Perplexity Agent](https://docs.perplexity.ai/api-reference/agent-post) with the selected model. API output can differ from a consumer app. Provider storage and billing policies still apply. Set provider-side budgets. Attempt limits are not currency limits.
 
-An approval specifies one question, one engine configuration, a maximum number of attempts, minimum spacing and an expiration. Delegation to site writers is off by default. Run only approved attempts and reuse the same `request_id` after a network failure. Every reserved attempt counts toward both the approval and site engine’s UTC daily limit, including failed or uncertain requests. Replacing a key invalidates previous approvals without resetting daily use. Revocation prevents future reservations and cannot reverse a request already sent.
+An approval specifies one question, one engine configuration, a maximum number of attempts, minimum spacing and an expiration. Delegation to direct writers is off by default. Run only approved attempts and reuse the same `request_id` after a network failure. Every reserved attempt counts toward both the approval and site engine’s UTC daily limit, including failed or uncertain requests. Replacing a key invalidates previous approvals without resetting daily use. Revocation prevents future reservations and cannot reverse a request already sent.
 
 Save the visibility snapshot to feed site opportunities. Compare this evidence with [Google’s generative AI reporting](https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms), referral sessions and crawler requests as separate signals. Google’s generative AI report has no query or average position data.
 

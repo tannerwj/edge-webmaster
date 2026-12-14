@@ -37,6 +37,11 @@ function reportInput(args: Args) {
   return { range, base: { site_url: args.site_url, filters, data_state: "final" } };
 }
 
+function pageRows(rows: unknown[], layout: "page" | "query-page", args: Args) {
+  const prefix = args.page_prefix !== undefined ? new URL(str(args.page_prefix)).href : "";
+  return searchRows(rows, layout).filter(row => row.page.startsWith(prefix));
+}
+
 function withDate(rows: unknown[]) {
   return rows.flatMap(row => {
     const metrics = searchMetrics(row);
@@ -60,7 +65,7 @@ async function aiPerformance(query: Query, ctx: ToolCtx, args: Args) {
     read(range.current, []), read(range.previous, []), read(range.current, ["page"]), read(range.current, ["date"]),
   ]);
   return { range, scope, current: traffic(current), previous: traffic(previous),
-    trend: withDate(trend), pages: searchRows(pages, "page").slice(0, 100).map(({ page, clicks, impressions, ctr }) => ({ page, clicks, impressions, ctr })),
+    trend: withDate(trend), pages: pageRows(pages, "page", args).slice(0, 100).map(({ page, clicks, impressions, ctr }) => ({ page, clicks, impressions, ctr })),
     coverage: "Google generative AI features only. No query, position or recommendation data. Empty results are unknown. Coverage begins 2026-05-18." };
 }
 
@@ -85,9 +90,9 @@ async function opportunities(query: Query, ctx: ToolCtx, args: Args) {
   const [pairs, current, previous] = await Promise.all([
     read(range.current, ["query", "page"]), read(range.current, ["page"]), read(range.previous, ["page"]),
   ]);
-  const queries = searchRows(pairs, "query-page");
-  const pages = searchRows(current, "page");
-  const before = searchRows(previous, "page");
+  const queries = pageRows(pairs, "query-page", args);
+  const pages = pageRows(current, "page", args);
+  const before = pageRows(previous, "page", args);
   const reach = { query_pages: queries.length, pages: pages.length, previous_pages: before.length, row_limit: rowLimit,
     capped: [pairs, current, previous].some(set => set.length === rowLimit), min_impressions: min };
   const result = findOpportunities(queries, pages, before, min, limit);

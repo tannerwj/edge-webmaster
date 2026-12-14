@@ -1,9 +1,14 @@
 import { siteTools } from "./sites/tools";
 import { grantTools, type Grants } from "./grants";
 import { PACKS } from "./packs";
-import { liveTools, packStatuses, type Env, type ToolDef } from "./registry";
+import { liveTools, packStatuses, type AccessMode, type Env, type ToolDef } from "./registry";
 
-export async function liveToolsFor(env: Env, grants?: Grants | null): Promise<ToolDef[]> {
-  const statuses = await packStatuses(env, PACKS);
-  return grantTools([...liveTools(statuses), ...siteTools], grants);
+const paid = new Set(["sites_run_approved", "sites_list_approvals"]);
+
+export async function liveToolsFor(env: Env, grants?: Grants | null, mode: AccessMode = "direct"): Promise<ToolDef[]> {
+  const services = mode === "site" ? [] : liveTools(await packStatuses(env, PACKS));
+  const tools = grantTools([...services, ...siteTools], grants);
+  if (mode === "direct") return tools;
+  return tools.filter(tool => tool.namespace === "sites" ? !paid.has(tool.name) : !tool.write)
+    .map(tool => ({ ...tool, handler: (ctx, args) => tool.handler({ ...ctx, mode }, args) }));
 }

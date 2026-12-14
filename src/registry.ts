@@ -11,7 +11,9 @@ export interface Env extends CredEnv {
   PUBLIC_URL?: string;
 }
 
+export type AccessMode = "site" | "review" | "direct";
 export interface ToolCtx {
+  mode?: AccessMode;
   grants?: Record<string, string[]> | null;
   env: Env;
   tokenId: string;

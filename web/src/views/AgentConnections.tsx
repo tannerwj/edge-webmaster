@@ -1,3 +1,4 @@
+import { accessLabels } from "../components/WebsiteAccess";
 import { useEffect, useState } from "react";
 import { api, errText, type Connector } from "../api";
 import { CopyButton } from "../components/CopyButton";
@@ -6,7 +7,7 @@ interface Connection {
   id: string;
   clientId: string;
   scope: string[];
-  metadata: { name: string; grants?: Record<string, string[]>; redirectHost: string };
+  metadata: { mode?: keyof typeof accessLabels; name: string; grants?: Record<string, string[]>; redirectHost: string };
 }
 
 export function AgentConnections({ connectors }: { connectors: Connector[] }) {
@@ -39,7 +40,7 @@ export function AgentConnections({ connectors }: { connectors: Connector[] }) {
       {!connections.length && <p className="muted">Your approved connections will appear here.</p>}
       <ul className="token-list">
         {connections.map(({ id, scope, metadata }) => <li key={id}>
-          <div><strong>{metadata.name}</strong><small>{metadata.redirectHost} · {scope.includes("write") ? "Read and write" : "Read only"}</small>
+          <div><strong>{metadata.name}</strong><small>{metadata.redirectHost} · {accessLabels[metadata.mode ?? "direct"]} · {scope.includes("write") ? "Read and write" : "Read only"}</small>
             <small>{metadata.grants ? Object.entries(metadata.grants).map(([ns, sites]) => {
               const name = connectors.find(connector => connector.namespace === ns)?.name ?? ns;
               return sites.length ? `${name} (${sites.join(", ")})` : name;

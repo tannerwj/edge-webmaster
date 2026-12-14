@@ -80,6 +80,7 @@ export interface StatusBody {
 }
 
 export interface AgentToken {
+  mode?: "direct" | "review" | "site";
   expires_at?: number | null;
   id: string;
   name: string;

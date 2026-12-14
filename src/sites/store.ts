@@ -54,7 +54,7 @@ export async function listSites(ctx: ToolCtx, args: Args) {
 
 function permittedMapping(ctx: ToolCtx, args: Args, root: string) {
   if (args.properties === undefined) return null;
-  if (ctx.grants) throw new OpError("Only a workspace administrator or unrestricted writer can link properties.");
+  if (ctx.grants || (ctx.mode && ctx.mode !== "direct")) throw new OpError("Only a workspace administrator or unrestricted writer can link properties.");
   return JSON.stringify(propertiesFor(args.properties, root));
 }
 

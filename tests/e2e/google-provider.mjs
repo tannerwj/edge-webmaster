@@ -111,7 +111,7 @@ globalThis.fetch = async (input, init) => {
       keys: [new Date(Date.parse(args.startDate) + i * 86400000).toISOString().slice(0, 10)],
       clicks: (i + 1) * (ai ? 1 : 8), impressions: (i + 1) * (ai ? 12 : 120), ...(!ai && { position: 6 }),
     })) });
-    const article = "https://new.example.com/scheduling";
+    const article = page?.operator === "includingRegex" ? page.expression.slice(1).replaceAll("\\.", ".") + "scheduling" : "https://new.example.com/scheduling";
     if (fields === "page") return Response.json({ rows: [{ keys: [article], clicks: ai ? 28 : 34, impressions: ai ? 336 : 500, ...(!ai && { position: 8 }) }] });
     if (fields === "query,page") return Response.json({ rows: [
       { keys: ["best studio calendar", article], clicks: 23, impressions: 1234, position: 6.5 },

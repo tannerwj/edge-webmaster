@@ -67,7 +67,7 @@ async function readiness(ctx: ToolCtx, args: Args): Promise<Readiness> {
   const integrations = await Promise.all(providers.map(ns => integration(ctx, site, ns, results)));
   const fields = ["goal", "offering", "audience", "market"] as const;
   const view = { site_url: site.site_url, missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
-    can_link: ctx.scope === "write" && !ctx.grants, can_collect: ctx.scope === "write", integrations };
+    can_link: ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"), can_collect: ctx.scope === "write", integrations };
   return { ...view, next: tasks(view) };
 }
 

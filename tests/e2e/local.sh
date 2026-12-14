@@ -48,6 +48,7 @@ for mode in code raw; do
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/probe.mjs"
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/crawler-operations.mjs"
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/sites.mjs"
+  BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/policies.mjs"
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/visibility.mjs"
   BASE="$base" MODE="$mode" SETUP_TOKEN=local-probe node "$root/tests/e2e/engines.mjs"
   if [[ "$mode" == raw ]]; then

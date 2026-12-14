@@ -68,7 +68,8 @@ describe("Google generative AI search scope", () => {
     const calls: Record<string, unknown>[] = [];
     const tool = googleReports(async (_, args) => {
       calls.push(args);
-      return { rows: [] };
+      return { rows: (args.dimensions as string[])[0] === "page"
+        ? [{ keys: ["https://sibling.example.org/a+b/page"], clicks: 3, impressions: 100 }] : [] };
     }).find(t => t.name === "gsc_get_ai_performance")!;
     const response = await tool.handler({} as ToolCtx, { site_url: "sc-domain:example.org", page_prefix: "https://example.org/a+b/" });
     expect(calls).toHaveLength(4);

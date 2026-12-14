@@ -2,7 +2,7 @@ import { submitFeedback } from "./feedback";
 import { configureIndexNow, disconnectIndexNow, submitIndexNow } from "./packs/indexnow";
 import { liveToolsFor } from "./runtime";
 import { workspaceRequest } from "./sites/api";
-import { validGrants } from "./grants";
+import { permissionFor } from "./policy";
 import { deleteCredential, getCredential, putCredential } from "./creds";
 import {
   googleAuthSource,
@@ -492,14 +492,18 @@ async function routeTokens(req: Request, env: Env, ctx: ExecutionContext, path: 
   if (path === "/api/tokens" && req.method === "POST") {
     const body = await readObject(req);
     if (body instanceof Response) return body;
-    const name = str(body.name) || "agent";
-    const scope = str(body.scope) === "write" ? "write" : "read";
-    const grants = body.grants ?? null;
-    if (grants !== null && !validGrants(grants)) return json({ error: "Check the connector selection and property identifiers." }, 400);
+    const name = str(body.name).trim() || "agent";
+    if (name.length > 100) return json({ error: "Use a token name up to 100 characters." }, 400);
+    let permission;
+    try { permission = await permissionFor(env, body); }
+    catch (error) {
+      if (error instanceof OpError) return json({ error: error.message }, 400);
+      throw error;
+    }
     const expiresAt = tokenLifetime(body.expires_in_days);
     if (expiresAt === null) return json({ error: "Token lifetime must be between 1 and 365 days." }, 400);
-    const created = await createAgentToken(env, name, scope, grants, expiresAt);
-    audit(ctx, env, "setup-ui", "token.create", `${name}:${scope}`);
+    const created = await createAgentToken(env, name, permission, expiresAt);
+    audit(ctx, env, "setup-ui", "token.create", `${name}:${permission.scope}:${permission.mode}`);
     return json({ token: created.token, record: created.record });
   }
   const match = path.match(/^\/api\/tokens\/([A-Za-z0-9_-]+)$/);

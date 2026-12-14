@@ -1,7 +1,8 @@
+import { restricted } from "./policy";
 import { readJson } from "./read-json";
 import { feedbackTool } from "./feedback";
 import { getPlaybook, playbookCatalog, playbookTool } from "./playbooks";
-import { packStatuses, searchTools, type Env, type ToolDef } from "./registry";
+import { searchTools, type Env, type ToolDef } from "./registry";
 import { PACKS } from "./packs";
 import { liveToolsFor } from "./runtime";
 import { toolDeclarations } from "./registry";
@@ -106,10 +107,20 @@ function isCodeMode(env: Env): boolean {
 }
 
 async function toolsList(env: Env, auth: AgentToken): Promise<Record<string, unknown>> {
-  const tools = await liveToolsFor(env, auth.grants);
+  const tools = await liveToolsFor(env, auth.grants, auth.mode);
   const visible = tools.filter((t) => !t.write || auth.scope === "write");
   const standard = [SEARCH_TOOL, executeToolDef(visible), rawToolDef(feedbackTool), rawToolDef(playbookTool)];
   return { tools: isCodeMode(env) ? standard : [...standard, ...visible.map(rawToolDef)] };
+}
+
+function unavailable(auth: AgentToken, id: RpcId, name: string) {
+  if (auth.mode === "site" || auth.mode === "review" || auth.grants)
+    return rpcError(id, -32602, `Tool unavailable for this connection: ${name}. Check search_tools for permitted actions.`);
+  if (!PACKS.some(p => p.tools.some(t => t.name === name))) return rpcError(id, -32602, `Unknown tool: ${name}`);
+  return json({ jsonrpc: "2.0", id, result: {
+    content: [{ type: "text", text: `Error: ${name} belongs to a connector that is not connected on this deployment. Finish its setup first.` }],
+    isError: true,
+  } });
 }
 
 async function callTool(
@@ -123,7 +134,7 @@ async function callTool(
   const args = isRecord(params.arguments) ? params.arguments : {};
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
   if (name === "search_tools") {
-    const tools = await liveToolsFor(env, auth.grants);
+    const tools = await liveToolsFor(env, auth.grants, auth.mode);
     const found = searchTools([...tools.filter((tool) => !tool.write || auth.scope === "write"), feedbackTool, playbookTool], str(args.query));
     return ok({
       content: [
@@ -139,21 +150,11 @@ async function callTool(
     });
   }
   if (name === "execute") {
-    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, scope: auth.scope, grants: auth.grants }));
+    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, scope: auth.scope, grants: auth.grants, mode: auth.mode }));
   }
-  const tools = await liveToolsFor(env, auth.grants);
+  const tools = await liveToolsFor(env, auth.grants, auth.mode);
   const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
-  if (!tool) {
-    const statuses = await packStatuses(env, PACKS);
-    const known = statuses.flatMap((s) => s.pack.tools);
-    if (known.some((t) => t.name === name)) {
-      return ok({
-        content: [{ type: "text", text: `Error: ${name} belongs to a connector that is not connected on this deployment. Finish its setup first.` }],
-        isError: true,
-      });
-    }
-    return rpcError(id, -32602, `Unknown tool: ${name}`);
-  }
+  if (!tool) return unavailable(auth, id, name);
   if (tool.write && tool !== feedbackTool && auth.scope !== "write") {
     return json(
       { jsonrpc: "2.0", id, error: { code: -32001, message: `${name} requires write access. This connection is read-only.` } },
@@ -176,10 +177,12 @@ async function callTool(
   }
 }
 
-function simpleResult(body: RpcBody, scope: AgentToken["scope"]): unknown {
+function simpleResult(body: RpcBody, { scope, mode }: AgentToken): unknown {
   const instructions = INSTRUCTIONS + (scope === "write"
     ? " This connection has read and write access to its permitted tools. Use search_tools to discover available write operations."
-    : " This connection has read-only access to its permitted webmaster tools.");
+    : " This connection has read-only access to its permitted webmaster tools.") +
+    (mode === "site" ? " This agent uses one pinned website and its site reports. Direct connector tools and paid calls are unavailable." :
+      mode === "review" ? " Direct provider writes, property remapping and paid calls are unavailable." : "");
   switch (body.method) {
     case "initialize": {
       const asked = typeof body.params.protocolVersion === "string" ? body.params.protocolVersion : "";
@@ -219,11 +222,17 @@ async function authenticate(req: Request, env: Env, ctx: ExecutionContext): Prom
   return email ? { id: "access:" + email, name: email, scope: "read" } : null;
 }
 
+function fromConsent(auth: AgentToken): AgentToken | null {
+  if (auth.policy == null) return auth;
+  const permission = restricted(auth.policy);
+  return permission ? { id: auth.id, name: auth.name, ...permission } : null;
+}
+
 export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext, approved?: AgentToken): Promise<Response> {
   if (req.method !== "POST") {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Use POST." } }, 405, { allow: "POST" });
   }
-  const auth = approved ?? await authenticate(req, env, ctx);
+  const auth = approved ? fromConsent(approved) : await authenticate(req, env, ctx);
   if (!auth) {
     return json(
       {
@@ -256,7 +265,7 @@ export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext, a
       return rpcError(id, -32602, error.message);
     }
   }
-  const result = simpleResult(body, auth.scope);
+  const result = simpleResult(body, auth);
   if (result !== undefined) return json({ jsonrpc: "2.0", id, result });
   return rpcError(id, -32601, `Method not found: ${body.method}`);
 }

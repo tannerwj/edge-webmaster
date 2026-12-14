@@ -29,7 +29,7 @@ async function discover(ctx: ToolCtx, args: Args): Promise<Discovery> {
     sources: reports.map(r => r.info), next: keys.length > limit ? roots.at(-1)! : null,
     ga4_next: reports.find(r => r.info.provider === "ga4")?.next ?? null,
     cloudflare_next: reports.find(r => r.info.provider === "cloudflare")?.next ?? null,
-    can_link: ctx.scope === "write" && !ctx.grants,
+    can_link: ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"),
   };
 }
 

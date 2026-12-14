@@ -48,6 +48,20 @@ try {
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByText("Added calendar sync comparison", { exact: true }).waitFor();
   await inspect("site-overview");
+  await page.getByRole("link", { name: "Grant an agent access" }).click();
+  await page.getByRole("checkbox", { name: /GA4 · 321/ }).uncheck();
+  assert.equal(await page.getByLabel("Website", { exact: true }).inputValue(), "https://studio.example.com/");
+  await page.getByLabel("Token name").fill("Northwind operator");
+  await page.getByRole("combobox", { name: "Permissions", exact: true }).selectOption("write");
+  await page.getByRole("button", { name: "Create token", exact: true }).click();
+  const issued = page.getByRole("listitem").filter({ hasText: "Northwind operator" });
+  await issued.getByText(/One website · Read and write/).waitFor();
+  assert.doesNotMatch(await issued.textContent(), /321/);
+  await issued.getByRole("button", { name: /Revoke/ }).click();
+  await issued.waitFor({ state: "detached" });
+  await inspect("website-access");
+  await page.goBack();
+  await page.getByText("More qualified demo requests", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Collect reports" }).click();
   await page.getByRole("checkbox", { name: "Mobile speed" }).check();
   await page.getByRole("button", { name: /Refresh selected/ }).click();
@@ -104,7 +118,7 @@ try {
     assert.equal(icon.status(), 200);
     assert.equal(icon.headers()["content-type"], type);
   }
-  await page.getByRole("link", { name: "Agent access" }).click();
+  await page.getByRole("link", { name: "Agent access", exact: true }).click();
   await page.getByRole("heading", { name: "Your connected agents" }).waitFor();
   await page.getByRole("button", { name: "Copy URL" }).waitFor();
   await inspect("agent-access");
@@ -165,7 +179,7 @@ try {
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await inspect("mobile-connections");
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("link", { name: "Agent access" }).click();
+  await page.getByRole("link", { name: "Agent access", exact: true }).click();
   await page.getByText("Automation tokens", { exact: true }).click();
   await page.setViewportSize({ width: 320, height: 720 });
   await page.getByLabel("Token name").fill("mobile check");

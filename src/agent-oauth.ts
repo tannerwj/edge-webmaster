@@ -2,7 +2,8 @@ import { AuthorizationError, OAuthAuthorizationServer, OAuthResourceServer, type
 import { handleMcp } from "./mcp";
 import { resolveIdentity } from "./prefs";
 import type { Env } from "./registry";
-import { json, randomToken, str } from "./util";
+import { json, OpError, randomToken, str } from "./util";
+import { permissionFor, storedPermission } from "./policy";
 
 const endpoint = "/mcp";
 const legacyEndpoint = "/mcp/connect";
@@ -24,11 +25,35 @@ function consentPage(body: string, headers?: Headers, status = 200) {
   main{margin:auto;max-width:28rem;padding:clamp(20px,5vw,32px);border:1px solid #73847965;border-radius:18px;background:light-dark(#fff,#18231e);box-shadow:0 12px 36px #0001;overflow-wrap:anywhere}
   h1{font-size:clamp(23px,6vw,30px);line-height:1.15;margin:0}p{margin:12px 0;color:light-dark(#56665f,#b7c8bf)}fieldset{padding:0;border:0;margin:20px 0}legend{font-weight:650;margin-bottom:8px}
   label{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:6px 0;border:1px solid #73847965;border-radius:9px;cursor:pointer}label:has(:checked){border-color:#3b9277;background:#3b927716}input{accent-color:#24705f}
+  select{width:100%;font:inherit;padding:10px;border-radius:9px;background:transparent;color:inherit}fieldset{min-width:0}small{display:block;margin:8px 0}
   .actions{display:flex;flex-wrap:wrap;gap:10px}button{font:inherit;font-weight:650;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer;border:1px solid #73847965}button[value=approve]{background:#24705f;border-color:#24705f;color:white}
   </style><main>${body}</main></html>`, { headers: output, status });
 }
 
-async function authorizeAgent(req: Request, api: OAuthHelpers, userId: string) {
+async function consentChoices(env: Env) {
+  const { results } = await env.DB.prepare("SELECT site_url,revision FROM sites ORDER BY site_url LIMIT 1001")
+    .all<{ site_url: string; revision: number }>();
+  const sites = results.slice(0, 1000).map(site =>
+    `<option value="${site.revision}|${escape(site.site_url)}">${escape(new URL(site.site_url).hostname)}</option>`);
+  return `<fieldset><legend>Access</legend><select required name="access" aria-label="Choose access">
+    <option value="">Choose access…</option>
+    ${sites.length ? '<optgroup label="One site · workspace tools">' + sites.join("") + '</optgroup>' : ""}
+    <option value="review">All sites · provider reads</option>
+    <option value="direct">All sites · direct tools</option></select>
+    <small>One site includes its current links and PageSpeed through site reports. All sites includes future sites and direct provider reads.</small>
+    ${results.length > 1000 ? "<small>For sites beyond this list, create a website token in the dashboard.</small>" : ""}
+    </fieldset>`;
+}
+
+function consentSettings(form: FormData) {
+  const access = form.get("access");
+  if (access === "direct" || access === "review") return { mode: access };
+  const parts = str(access).split("|");
+  if (parts.length !== 2) throw new OpError("Go back and choose the website or workspace access for this agent.");
+  return { mode: "site", site_url: parts[1], revision: Number(parts[0]) };
+}
+
+async function authorizeAgent(req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method === "GET") {
     const request = await api.parseAuthRequest(req);
     const client = await api.describeConsent(request);
@@ -36,15 +61,16 @@ async function authorizeAgent(req: Request, api: OAuthHelpers, userId: string) {
     return consentPage(`<h1>Connect ${escape(client.clientName)}</h1>
       <p>Authorize this agent to use your connected webmaster tools. It will return to <strong>${escape(client.redirectHost)}</strong>.</p>
       <form method="post" action="${authorize}"><input type="hidden" name="handle" value="${escape(transaction.handle)}">
+      ${await consentChoices(env)}
       <fieldset><legend>Permissions</legend><label><input type="radio" name="scope" value="read" checked> Read only</label>
       <label><input type="radio" name="scope" value="write"> Read and write</label></fieldset>
-      <p>Write access can submit sitemaps and IndexNow URLs. You can revoke access in Agent access.</p>
-      <div class="actions"><button name="decision" value="approve">Allow access</button><button name="decision" value="deny">Cancel</button></div></form>`, transaction.headers);
+      <p>Write lets the agent update workspace data. With direct tools it can also change connected services, submit URLs and spend approved budgets. Revoke connections in Agent access.</p>
+      <div class="actions"><button name="decision" value="approve">Allow access</button><button name="decision" value="deny" formnovalidate>Cancel</button></div></form>`, transaction.headers);
   }
-  return submitConsent(req, api, userId);
+  return submitConsent(req, api, userId, env);
 }
 
-async function submitConsent(req: Request, api: OAuthHelpers, userId: string) {
+async function submitConsent(req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method !== "POST") return new Response(null, { status: 405 });
   const form = await req.formData();
   const handle = str(form.get("handle"));
@@ -56,13 +82,15 @@ async function submitConsent(req: Request, api: OAuthHelpers, userId: string) {
   if (form.get("decision") !== "approve" || (scope !== "read" && scope !== "write")) {
     return consentPage("<h1>Choose a permission</h1><p>Go back and choose Read only or Read and write.</p>", undefined, 400);
   }
+  const permission = await permissionFor(env, { ...consentSettings(form), scope });
+  const actor = randomToken("oauth:");
   const { request, headers } = await api.approveConsent(req, handle, { scope: [scope] });
   const client = await api.describeConsent(request);
   const name = client.clientName.slice(0, 100);
   const { redirectTo } = await api.completeAuthorization({
     request, userId, scope: [scope],
-    metadata: { name, redirectHost: client.redirectHost },
-    props: { id: randomToken("oauth:"), name, scope },
+    metadata: { name, actor, redirectHost: client.redirectHost, mode: permission.mode, grants: permission.grants ?? undefined },
+    props: { id: actor, name, ...storedPermission(permission) },
   });
   headers.set("location", redirectTo);
   return new Response(null, { status: 303, headers });
@@ -91,9 +119,9 @@ async function manageOAuth(req: Request, env: Env, api: OAuthHelpers) {
   }
   const userId = encodeURIComponent(identity.key);
   try {
-    return isConsent ? await authorizeAgent(req, api, userId) : await agentConnections(req, api, userId);
+    return isConsent ? await authorizeAgent(req, api, userId, env) : await agentConnections(req, api, userId);
   } catch (error) {
-    if (isConsent && error instanceof AuthorizationError) {
+    if (isConsent && (error instanceof AuthorizationError || error instanceof OpError)) {
       return consentPage(`<h1>Could not connect this agent</h1><p>${escape(error.message)}</p>`, undefined, 400);
     }
     console.warn("Agent OAuth request failed", { method: req.method, isConsent, kind: error instanceof Error ? error.name : "unknown" });

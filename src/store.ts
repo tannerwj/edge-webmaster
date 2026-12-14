@@ -1,8 +1,11 @@
 import type { Grants } from "./grants";
-import type { Env } from "./registry";
+import type { AccessMode, Env } from "./registry";
+import { restricted, storedPermission, type Permission } from "./policy";
 import { nowSec, randomToken, sha256Hex } from "./util";
 
 export interface AgentToken {
+  mode?: AccessMode;
+  policy?: unknown;
   grants?: Grants | null;
   id: string;
   name: string;
@@ -12,18 +15,18 @@ export interface AgentToken {
 export async function createAgentToken(
   env: Env,
   name: string,
-  scope: "read" | "write",
-  grants: Grants | null,
+  permission: Permission,
   expiresAt: number,
 ): Promise<{ token: string; record: AgentToken & { expires_at: number } }> {
   const token = randomToken("ew_");
+  const { scope, grants, policy } = storedPermission(permission);
   const id = randomToken("tok_").slice(0, 16);
   await env.DB.prepare(
-    "INSERT INTO agent_tokens (id, name, token_hash, scope, created_at, grants, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    "INSERT INTO agent_tokens (id, name, token_hash, scope, created_at, grants, expires_at, policy) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
   )
-    .bind(id, name, await sha256Hex(token), scope, nowSec(), JSON.stringify(grants), expiresAt)
+    .bind(id, name, await sha256Hex(token), scope, nowSec(), JSON.stringify(grants), expiresAt, policy && JSON.stringify(policy))
     .run();
-  return { token, record: { id, name, scope, grants, expires_at: expiresAt } };
+  return { token, record: { id, name, ...permission, expires_at: expiresAt } };
 }
 
 export async function authenticateAgentToken(env: Env, raw: string): Promise<AgentToken | null> {
@@ -37,17 +40,26 @@ export function tokenStillActive(env: Env, tokenId: string): Promise<AgentToken 
 
 async function lookupToken(env: Env, column: "id" | "token_hash", value: string): Promise<AgentToken | null> {
   const row = await env.DB.prepare(
-    `SELECT id, name, scope, grants FROM agent_tokens WHERE ${column} = ?1 AND (expires_at IS NULL OR expires_at > ?2)`,
-  ).bind(value, nowSec()).first<{ id: string; name: string; scope: string; grants: string | null }>();
+    `SELECT id, name, scope, grants, policy FROM agent_tokens WHERE ${column} = ?1 AND (expires_at IS NULL OR expires_at > ?2)`,
+  ).bind(value, nowSec()).first<{ id: string; name: string; scope: string; grants: string | null; policy: string | null }>();
   if (!row) return null;
-  return { id: row.id, name: row.name, scope: row.scope === "write" ? "write" : "read", grants: JSON.parse(row.grants ?? "null") };
+  try {
+    const permission = row.policy !== null ? restricted(JSON.parse(row.policy)) : {
+      scope: row.scope === "write" ? "write" as const : "read" as const, grants: JSON.parse(row.grants ?? "null"),
+    };
+    return permission && { id: row.id, name: row.name, ...permission };
+  } catch { return null; }
 }
 
 export async function listAgentTokens(env: Env): Promise<Record<string, unknown>[]> {
   const res = await env.DB.prepare(
-    "SELECT id, name, scope, grants, created_at, last_used_at, expires_at FROM agent_tokens ORDER BY created_at DESC",
+    "SELECT id, name, scope, grants, policy, created_at, last_used_at, expires_at FROM agent_tokens ORDER BY created_at DESC",
   ).all<Record<string, unknown>>();
-  return res.results.map((row) => ({ ...row, grants: typeof row.grants === "string" ? JSON.parse(row.grants) : null }));
+  return res.results.map(({ policy, ...row }) => {
+    const grants = typeof row.grants === "string" ? JSON.parse(row.grants) : null;
+    const settings = typeof policy === "string" ? restricted(JSON.parse(policy)) : { mode: "direct" };
+    return { ...row, grants, ...settings };
+  });
 }
 
 export async function revokeAgentToken(env: Env, id: string): Promise<void> {

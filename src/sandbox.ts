@@ -2,12 +2,13 @@ import type { Grants } from "./grants";
 import { PACKS } from "./packs";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { toolForProxy } from "./registry";
-import type { Env } from "./registry";
+import type { AccessMode, Env } from "./registry";
 import { liveToolsFor } from "./runtime";
 import { tokenStillActive, trackCall } from "./store";
 import { isRecord, OpError } from "./util";
 
 interface SandboxProps {
+  mode?: AccessMode;
   tokenId: string;
   scope: "read" | "write";
   grants?: Grants | null;
@@ -23,12 +24,12 @@ export class WebmasterCodeSandbox extends WorkerEntrypoint<Env> {
     if (!props?.tokenId) throw new Error("credential rejected");
     // Props are issued by the parent Worker for this authenticated execute request.
     const active = props.tokenId.startsWith("access:")
-      ? { id: props.tokenId, scope: "read" as const, grants: null }
+      ? { id: props.tokenId, scope: "read" as const, grants: null, mode: "direct" as const }
       : props.tokenId.startsWith("oauth:")
-        ? { id: props.tokenId, scope: props.scope, grants: props.grants }
+        ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode }
         : await tokenStillActive(this.env, props.tokenId);
     if (!active) throw new Error("credential rejected");
-    const tools = await liveToolsFor(this.env, active.grants);
+    const tools = await liveToolsFor(this.env, active.grants, active.mode);
     const tool = toolForProxy(tools, namespace, method);
     if (!tool) {
       throw new Error(

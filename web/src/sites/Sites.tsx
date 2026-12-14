@@ -86,7 +86,8 @@ function SiteOverview({ site }: { site: Context }) {
       {Object.entries(site.properties).map(([key, value]) => <div className="property" key={key}>
         <span>{labels[key as Provider]}</span><code>{value}</code></div>)}
       {!Object.keys(site.properties).length && <p className="muted">Choose property IDs in Profile. Your agent's grants apply to each source.</p>}
-      <Link href="/connections">Manage connections →</Link>
+      <div className="row"><Link href="/connections">Manage connections →</Link>
+        <Link href={"/tokens?site=" + encodeURIComponent(site.site_url)}>Grant an agent access →</Link></div>
     </section>
     <section className="card card-wide">
       <div className="card-head"><h2>Latest changes</h2><Link href={rootPath(site.site_url, "changes")}>View history →</Link></div>
