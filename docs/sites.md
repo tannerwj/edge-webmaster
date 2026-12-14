@@ -279,3 +279,32 @@ Use **Positioning** or `sites.positioning_report` to see new names, high-intent 
 3. Recheck an existing source with its revision from `sites.list_source_checks`. Use a stable `external_id` for retries. Each successful recheck creates a permanent new revision. Read older assessments with `include_history:true`.
 4. `sites.claim_report` separates first-party support, reviewer-declared independent publishers, distinct supporting excerpts, contradictions and aging checks. The default freshness window is 90 days. Group related publications under one publisher. Check for syndication even when names and wording differ.
 5. Save a **Claim evidence** report in Reports, or use `sites.refresh` with `sources:["evidence"]`. Contradictions, stale checks and missing primary support feed Opportunities. Monitor `conflicting_claims`, `stale_checks` or `missing_primary` when useful.
+
+## Compare Bing AI Performance exports
+
+Use **AI visibility → Bing AI** for [Bing AI Performance](https://www.bing.com/webmasters/help/ai-performance-9f8e7d6c). Link the exact Bing property in the site profile first. Bing provides reports through its dashboard. This workflow reads supplied exports and never needs a Bing session cookie.
+
+1. Export one table at a time. Use the same filters and reporting dates across views. Upload CSV or TSV, or paste a spreadsheet selection including the header row. Remove personal data, private pages and sensitive query text before importing.
+2. Select the table, date range and column mappings. Check the preview before saving. Only mapped fields are sent. To correct an existing view, replace the entire table. Other tables for that period stay intact.
+3. For comparisons, import the immediately preceding period with the same number of days and filters. Check **Daily totals** for coverage. A missing date makes the total unknown. The tool never adds up different views to estimate totals.
+4. Choose **Save latest Bing AI report** to update the website’s reports, opportunities, page evidence and threshold alerts. Refreshing this source reuses the most recent export by end date, breaking ties by later start date. Check the reporting dates before acting. A new period needs a new export.
+
+Agents can request the `bing_ai_review` playbook. Read `sites.get_context` to confirm the property. Both website and Bing grants apply. A writer can import up to 1,000 distinct rows per table, subject to request limits and 260 KB of normalized data. Each row requires a nonnegative integer `citations`.
+
+| Kind | Required dimensions | Optional fields |
+| --- | --- | --- |
+| `pages` | `page` on this site and under the linked property path, without a query or fragment | |
+| `queries` | `query` | `topic`, `intent`, `share` as a fraction from 0 to 1 |
+| `pairs` | `page` and `query` reported together | `topic`, `intent` |
+| `daily` | `date` within the export period | `cited_pages` |
+
+```js
+const site_url = "https://shop.example.com/"
+const period = { site_url, start_date: "2026-10-01", end_date: "2026-10-31" }
+const property = "https://shop.example.com/"
+await sites.import_bing_ai({ ...period, property, kind: "pairs",
+  rows: [{ page: site_url + "plans", query: "compare booking plans", citations: 9 }] })
+return sites.bing_ai_report({ ...period, kind: "pairs" })
+```
+
+Reuse an identical export on retry. For an authorized correction, supply the current table `revision` from `sites.bing_ai_history`. Older revisions are retained. Pass `next` as `offset` to continue. Only comparable rows receive changes. Missing rows are unknown. A decline of at least half from five or more reported citations is a lead for investigation. Bing's sampled grounding phrases describe retrieval. Check the actual cited page, reviewed recommendations and traffic separately.

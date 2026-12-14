@@ -9,6 +9,7 @@ export const SOURCES = {
   search: { name: "Google Search", provider: "gsc" },
   google_ai: { name: "Google AI", provider: "gsc" },
   analytics: { name: "Acquisition", provider: "ga4" },
+  bing_ai: { name: "Bing AI Performance", provider: "bing" },
   bing: { name: "Bing Webmaster", provider: "bing" },
   crawl: { name: "AI crawlers", provider: "cloudflare" },
   referrals: { name: "AI referrals", provider: "cloudflare" },

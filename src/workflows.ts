@@ -27,6 +27,10 @@ export const WORKFLOWS = {
     title: "Design a buyer question study",
     description: "Choose commercial questions, fix a repeatable sampling plan and check what evidence is missing.",
   },
+  bing_ai_review: {
+    title: "Trace Bing AI citations",
+    description: "Review reported grounding queries, cited pages and meaningful changes between exported periods.",
+  },
   recommendation_gaps: {
     title: "Find recommendation gaps",
     description: "Identify where another brand is preferred, inspect cited publishers and plan a measurable test.",

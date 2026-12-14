@@ -14,7 +14,7 @@ function Sources({ site_url, sources, connectors, changed }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const configured = (src: Source) => SOURCES[src].provider === "sites" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured && (src !== "vitals" || c.credentials_present));
+  const configured = (src: Source) => src === "bing_ai" || SOURCES[src].provider === "sites" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured && (src !== "vitals" || c.credentials_present));
   const target = new URLSearchParams(location.search).get("source");
   const defaults = sources.filter(s => s === target && configured(s));
   const [checked, select] = useState(defaults.length ? defaults : sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
@@ -39,6 +39,7 @@ function Sources({ site_url, sources, connectors, changed }: {
       {busy ? "Collecting…" : `Refresh selected (${checked.length})`}</button>
       <Link href="/connections">Manage connections</Link>
     </div>
+    {checked.includes("bing_ai") && <small>Uses the latest <Link href={rootPath(site_url,"visibility/bing")}>Bing AI imports</Link> for this property.</small>}
     {checked.includes("friction") && <small>Clarity exports are shared across agents for the UTC day. Only public URLs in your page inventory are included.</small>}
     {sources.includes("referrals") && <small>AI referrals require an eligible Cloudflare plan.</small>}
     {error && <p className="result-bad" role="alert">{error}</p>}
@@ -65,6 +66,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
       {source === "friction" ? <Friction site={site_url} rows={data.tables?.Pages ?? []} /> : source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
         <h3>{name}</h3><DataTable rows={rows} />
       </section>)}
+      {source === "bing_ai" && <p><Link href={rootPath(site_url, "visibility/bing")}>Compare Bing AI exports →</Link></p>}
       {source === "release" && <p><Link href={rootPath(site_url, "releases")}>Inspect release history →</Link></p>}
       {source === "inventory" && <p><Link href={rootPath(site_url, "pages")}>Explore the inventory →</Link></p>}
       {source === "evidence" && <p><Link href={rootPath(site_url, "visibility/evidence")}>Review source checks →</Link></p>}

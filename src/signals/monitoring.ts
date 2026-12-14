@@ -9,6 +9,7 @@ export const TARGETS: Record<Source, string[]> = {
   inventory: ["pages", "flagged", "broken_links", "duplicate_pages"],
   search: ["clicks", "impressions", "ctr", "position"],
   google_ai: ["clicks", "impressions", "ctr"],
+  bing_ai: ["citations", "average_cited_pages", "page_rows", "query_rows"],
   bing: ["issue_records", "page_records"],
   analytics: ["sessions", "key_events", "ai_sessions", "ai_key_events"],
   referrals: ["referral_requests"], crawl: ["error_requests", "requests"],
@@ -38,6 +39,7 @@ export function isRate(metric: string) {
 }
 
 function hasPrevious(source: Source, key: string) {
+  if (source === "bing_ai") return ["citations", "average_cited_pages"].includes(key);
   if (source === "search" || source === "google_ai" || source === "vitals") return true;
   return source === "analytics" && ["sessions", "key_events"].includes(key);
 }

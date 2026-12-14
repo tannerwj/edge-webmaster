@@ -56,6 +56,7 @@ export interface PageSignals {
   position?: number;
   google_ai_clicks?: number;
   google_ai_impressions?: number;
+  bing_ai_citations?: number;
   bing_clicks?: number;
   bing_impressions?: number;
   bing_http?: number;
@@ -106,6 +107,7 @@ export interface PageListing extends PageScope {
 }
 
 export interface PageView extends PageDetails, PageScope {
+  bing_grounding: { query: string; citations: number }[];
   tasks: import("../tasks/model").TaskSummary[];
   links: { incoming: string[]; outgoing: string[]; broken: string[]; duplicates: string[]; suggested: string[] };
   queries: { query: string; clicks: number; impressions: number }[];

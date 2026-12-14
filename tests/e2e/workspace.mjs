@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { bingAIUI } from "./bing-ai-ui.mjs";
 import { releasesUI } from "./releases-ui.mjs";
 import { tasksUI } from "./tasks-ui.mjs";
 import { clarityUI } from "./clarity-ui.mjs";
@@ -126,6 +127,7 @@ try {
   await tasksUI(page, inspect);
   await experimentUI(page, inspect);
   await releasesUI(page, inspect);
+  await bingAIUI(page, inspect);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await inspect("signals-picker");

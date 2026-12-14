@@ -70,6 +70,7 @@ for mode in code raw; do
     "$wrangler" d1 execute DB --local --env="" --command="UPDATE site_tasks SET lease_until=unixepoch()-1,revision=revision+1 WHERE external_id='expiry-probe'"
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/task-expiry.mjs"
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/releases.mjs"
+    BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/bing-ai.mjs"
     if [[ -n "${CHROME_BIN:-}" ]]; then
       BASE="$base" SETUP_TOKEN=local-probe CHROME_BIN="$(command -v "$CHROME_BIN")" node "$root/tests/e2e/workspace.mjs"
     fi

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 — 2026-12-13
+
+- Import Bing AI Performance exports in the dashboard or through MCP. Preview mapped fields and protect corrections with property and revision checks.
+- Compare matched periods, see which pages support grounding queries and bring citation changes into page reports, alerts and a dedicated agent playbook.
+
 ## 0.9.0 — 2026-12-13
 
 - Check build and live manifests against page expectations. Inspect lost routes, crawl controls, canonical and redirect chains, sitemap conflicts and reported metadata errors.

@@ -1,5 +1,6 @@
 import { Link } from "../components/nav";
 import type { Context } from "../sites/client";
+import { BingAI } from "../bing-ai/BingAI";
 import { Studies } from "../studies/Studies";
 import { Questions } from "./Questions";
 import { Answers } from "./Answers";
@@ -12,7 +13,7 @@ import { Runs } from "./Runs";
 import { lab } from "./shared";
 import "./visibility.css";
 
-const sections = { "": "Summary", questions: "Questions", studies: "Studies", answers: "Answers", positioning: "Positioning", evidence: "Evidence", influence: "Influence", runs: "API runs" };
+const sections = { "": "Summary", questions: "Questions", studies: "Studies", answers: "Answers", positioning: "Positioning", evidence: "Evidence", influence: "Influence", bing: "Bing AI", runs: "API runs" };
 
 export function Visibility({ site, section = "" }: { site: Context; section?: string }) {
   const [slug, id] = section.split("/");
@@ -27,6 +28,7 @@ export function Visibility({ site, section = "" }: { site: Context; section?: st
     {page === "positioning" && <Positioning site={site} />}
     {page === "evidence" && <Evidence site={site} />}
     {page === "influence" && <Influence site={site} />}
+    {page === "bing" && <BingAI site={site} />}
     {page === "runs" && <Runs site={site} />}
   </div>;
 }

@@ -85,7 +85,18 @@ function bots(tables: Tables, use: UsePage, host: string) {
   }
 }
 
-function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, queries: PageView["queries"]) {
+function bingAI(tables: Tables, use: UsePage, page: string, pairs: PageView["bing_grounding"]) {
+  for (const row of tables.Pages ?? []) {
+    const item = use(str(row.page));
+    if (item) item.metrics.bing_ai_citations = num(row.citations);
+  }
+  if (!page) return;
+  for (const row of tables["Query and page pairs"] ?? []) {
+    if (row.page === page && pairs.length < 20) pairs.push({ query: str(row.query), citations: Number(row.citations) });
+  }
+}
+
+function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, queries: PageView["queries"], pairs: PageView["bing_grounding"]) {
   const tables: Tables = JSON.parse(row.data ?? "{}");
   switch (row.source) {
     case "google_ai": return traffic(tables, use, true);
@@ -98,6 +109,7 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
       break;
     case "friction": return clarity(tables, use);
     case "analytics": return landings(tables, use);
+    case "bing_ai": return bingAI(tables, use, exact, pairs);
     case "bing": return bing(tables, use);
     case "crawl": return bots(tables, use, host);
   }
@@ -105,7 +117,7 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
 
 async function savedSources(ctx: ToolCtx, site: Site) {
   const allowed = permitted(ctx, site);
-  const sources = ["search", "google_ai", "analytics", "bing", "crawl", "friction"];
+  const sources = ["search", "google_ai", "analytics", "bing", "bing_ai", "crawl", "friction"];
   const targets = Object.fromEntries(Object.entries(allowed).filter(([key]) => sources.includes(key)));
   const { results } = await ctx.env.DB.prepare(
     `SELECT source,captured_at,summary->>'period' AS period,detail->'tables' AS data FROM site_reports WHERE id IN (
@@ -157,13 +169,14 @@ function applyHistory(rows: Awaited<ReturnType<typeof localHistory>>, use: UsePa
 export async function pageSources(ctx: ToolCtx, site: Site, use: UsePage, scope: PageScope, exact: string) {
   const [reports, history] = await Promise.all([savedSources(ctx, site), localHistory(ctx, site.site_url, exact)]);
   const queries: PageView["queries"] = [];
+  const bing_grounding: PageView["bing_grounding"] = [];
   const own = (raw: string) => {
     if (!raw || (!raw.startsWith("/") && !raw.startsWith(site.site_url))) return;
     try { return use(internalLink(raw, site.site_url)); } catch { return; }
   };
   for (const row of reports) {
     scope.reports.push({ source: row.source, captured_at: row.captured_at, period: row.period });
-    applyReport(row, own, new URL(site.site_url).hostname, exact, queries);
+    applyReport(row, own, new URL(site.site_url).hostname, exact, queries, bing_grounding);
   }
-  return { queries, ...applyHistory(history, own, exact, scope.limited) };
+  return { queries, bing_grounding, ...applyHistory(history, own, exact, scope.limited) };
 }

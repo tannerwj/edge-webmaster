@@ -1,3 +1,4 @@
+import { bingSnapshot } from "../bing-ai/report";
 import { exportFor } from "../clarity/export";
 import { fieldReport } from "./vitals";
 import { PACKS } from "../packs";
@@ -138,6 +139,7 @@ export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source
     case "search": return google(read, site, false);
     case "google_ai": return google(read, site, true);
     case "analytics": return read<ReportData>("get_acquisition", { hostname });
+    case "bing_ai": return bingSnapshot(ctx, site, property);
     case "bing": return bing(read);
     case "crawl": return crawl(read, hostname, false);
     case "referrals": return crawl(read, hostname, true);

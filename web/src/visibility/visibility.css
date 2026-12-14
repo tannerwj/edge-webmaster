@@ -1,6 +1,7 @@
 .sub-nav, .lab-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; align-items: center; }
 .sub-nav a { border-radius: 8px; text-decoration: none; padding: 7px 12px; color: var(--muted); font-size: 14px; font-weight: 550; }
 .sub-nav a[aria-current], .sub-nav a:hover { color: var(--accent-text); background: var(--surface-muted); box-shadow: inset 0 0 0 1px var(--line); }
+.lab-filters button[aria-pressed=true] { background: var(--surface-muted); border-color: var(--accent-text); color: var(--accent-text); }
 .lab-filters select { flex: 1; min-width: min(145px, 100%); }
 .sites .lab-filters select { font-size: 13px; padding: 7px 8px; }
 .sites .inline-check { display: flex; align-items: center; gap: 9px; margin: 10px 0; cursor: pointer; color: var(--text); font-size: 14px; }

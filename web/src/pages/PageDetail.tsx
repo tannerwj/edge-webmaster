@@ -54,6 +54,7 @@ function Evidence({ item, site_url }: { item: PageView; site_url: string }) {
     <p className="small"><Link href={rootPath(site_url, "experiments") + "?url=" + encodeURIComponent(item.url)}>Plan an experiment on this page →</Link></p>
     {Object.keys(item.metrics).length ? <MetricsRow metrics={{ ...item.metrics }} /> :
       <p className="muted">No matching metrics in the latest report samples. <Link href={rootPath(site_url, "reports")}>Collect reports</Link></p>}
+    {item.bing_grounding.length > 0 && <><h3>Bing AI grounding queries</h3><DataTable rows={item.bing_grounding} /></>}
     {item.queries.length > 0 && <><h3>Queries reaching this page</h3><DataTable rows={item.queries} /></>}
     {item.examples.length > 0 && <div className="row small">Cited in
       {item.examples.map((id, i) => <Link href={evidence(site_url, id)} key={id}>Answer {i + 1}</Link>)}</div>}

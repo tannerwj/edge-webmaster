@@ -1,3 +1,4 @@
+import { bingAITools } from "../bing-ai/tools";
 import { releaseTools } from "../releases/tools";
 import { taskTools } from "../tasks/tools";
 import { checkInTool } from "./check-in";
@@ -42,6 +43,7 @@ export const siteTools: ToolDef[] = [
   ...actionTools,
   ...taskTools,
   ...releaseTools,
+  ...bingAITools,
   ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,
