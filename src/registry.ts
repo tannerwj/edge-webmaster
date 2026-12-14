@@ -2,6 +2,7 @@ import type { CredEnv } from "./creds";
 import { isRecord } from "./util";
 
 export interface Env extends CredEnv {
+  ASSETS?: Fetcher;
   LOADER?: WorkerLoader;
   OAUTH_KV?: KVNamespace;
   MCP_MODE?: string;

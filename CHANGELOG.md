@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 — 2026-12-13
+
+- Deploy the signed dashboard scripts through Workers Static Assets, with the existing access policy, hash-based script checks and private immutable caching. Keep them out of the Worker code bundle.
+
 ## 0.15.0 — 2026-12-13
 
 - Check sitemap XML, text lists and indexes against the inventory and prior revisions. Preview omissions, date issues and conflicts, add reviewed pages and draft XML locally.

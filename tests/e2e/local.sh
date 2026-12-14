@@ -20,6 +20,7 @@ trap 'exit 1' INT TERM
 # Isolate Wrangler's configuration, credentials and D1 state from the developer's checkout.
 cp -R "$root/src" "$root/migrations" "$root/wrangler.jsonc" "$fixture/"
 mkdir "$fixture/web"
+cp -R "$root/web/static" "$fixture/web/"
 cp "$root/web/public-info.ts" "$fixture/web/"
 cp "$root/tests/e2e/google-provider.mjs" "$fixture/src/"
 { echo 'import "./google-provider.mjs";'; cat "$root/src/index.ts"; } >"$fixture/src/index.ts"

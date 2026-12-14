@@ -1,14 +1,28 @@
 import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ WorkerEntrypoint: class {} }));
 
 import { putCredential } from "../src/creds";
-import { UI_ASSETS, UI_HTML } from "../src/frontend.gen";
+import { UI_ASSET_FILES, UI_HTML } from "../src/frontend.gen";
 import worker from "../src/index";
 import type { Env } from "../src/registry";
 import { nowSec } from "../src/util";
+
+const staticRoot = new URL("../web/static/",import.meta.url);
+const UI_ASSETS = Object.fromEntries(Object.entries(UI_ASSET_FILES).map(([path,file])=>[
+  path,readFileSync(new URL(file.slice(1),staticRoot),"utf8"),
+]));
+const files = {
+  async fetch(value: string, init: RequestInit) {
+    const url=new URL(value);
+    expect(url.search).toBe("");
+    expect([...new Headers(init.headers)]).toHaveLength(0);
+    return new Response(init.method==="HEAD" ? null : readFileSync(new URL(url.pathname.slice(1),staticRoot),"utf8"));
+  }
+} as unknown as Fetcher;
 
 class FakeD1 {
   settings = new Map<string, { value: string; updatedAt: number }>();
@@ -67,7 +81,7 @@ async function signedHeaders(aud = "dashboard") {
 }
 
 function makeEnv(db: FakeD1, over: Partial<Env> = {}): Env {
-  return { DB: db as unknown as D1Database, DEPLOYMENT_SECRET: "backend-test-secret", ACCESS_TEAM_DOMAIN: issuer, ACCESS_ADMIN_AUD: "dashboard", ...over };
+  return { ASSETS: files, DB: db as unknown as D1Database, DEPLOYMENT_SECRET: "backend-test-secret", ACCESS_TEAM_DOMAIN: issuer, ACCESS_ADMIN_AUD: "dashboard", ...over };
 }
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
@@ -138,6 +152,7 @@ describe("SPA fallback routing", () => {
   });
 
   it("serves only the signed scripts at immutable content addresses", async () => {
+    expect(readdirSync(staticRoot).sort()).toEqual(Object.values(UI_ASSET_FILES).map(f=>f.slice(1)).sort());
     const code = UI_HTML + Object.values(UI_ASSETS).join("\n");
     for (const [path, source] of Object.entries(UI_ASSETS)) {
       const digest = createHash("sha256").update(source).digest();
@@ -153,6 +168,18 @@ describe("SPA fallback routing", () => {
       expect((await call(env(), path, { method: "HEAD" })).body).toBeNull();
       expect((await call(env(), path, { method: "POST" })).status).toBe(404);
       expect((await call(env(), path.replace("-","-old-"))).status).toBe(404);
+    }
+  });
+
+  it("isolates static storage, keeps hashed routes private and fails closed on missing assets",async()=>{
+    const path = Object.keys(UI_ASSET_FILES)[0]!;
+    const res = await call(env(),path+"?cache=off",{headers:{ cookie:"user=session", authorization:"Bearer example" }});
+    expect(await res.text()).toBe(UI_ASSETS[path]);
+    expect((await call(env(),UI_ASSET_FILES[path]!)).status).toBe(404);
+    for (const ASSETS of [undefined,{fetch:async()=>new Response("missing",{status:404})} as unknown as Fetcher]) {
+      const missing = await call({...env(),ASSETS},path);
+      expect(missing.status).toBe(503);
+      expect(missing.headers.get("cache-control")).toBe("no-store");
     }
   });
 

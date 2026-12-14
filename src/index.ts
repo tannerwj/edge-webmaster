@@ -2,7 +2,7 @@ import { handleApi, handleGoogleCallback, handleSetupAgentDoc } from "./api";
 import { setupSessionCookie } from "./prefs";
 import { handleMcp, VERSION } from "./mcp";
 import type { Env } from "./registry";
-import { UI_ASSETS, UI_HTML, UI_SCRIPT_HASHES } from "./frontend.gen";
+import { UI_ASSET_FILES, UI_HTML, UI_SCRIPT_HASHES } from "./frontend.gen";
 
 import { publicInfo } from "../web/public-info";
 
@@ -66,21 +66,30 @@ async function routeRequest(req: Request, env: Env, ctx: ExecutionContext): Prom
   } else if (path === "/setup-agent.md") {
     res = await handleSetupAgentDoc(req, env);
   } else {
-    res = dashboard(path, req);
+    res = await dashboard(path, req, env);
   }
   return withHeaders(res);
 }
 
-function dashboard(path: string, req: Request): Response {
+async function script(path: string, req: Request, env: Env) {
+  const file = new URL(UI_ASSET_FILES[path]!, req.url);
+  const asset = await env.ASSETS?.fetch(file.href, { method: req.method, redirect: "manual" });
+  if (asset?.status !== 200) return new Response("Dashboard script unavailable", {
+    status: 503, headers: { "cache-control": "no-store" },
+  });
+  return new Response(req.method === "HEAD" ? null : asset.body, {
+    headers: {
+      "content-type": "text/javascript; charset=utf-8",
+      "cache-control": "private, max-age=31536000, immutable",
+      "cross-origin-resource-policy": "same-origin",
+    },
+  });
+}
+
+async function dashboard(path: string, req: Request, env: Env): Promise<Response> {
   const method = req.method;
   if (method === "GET" || method === "HEAD") {
-    if (Object.hasOwn(UI_ASSETS, path)) return new Response(method === "HEAD" ? null : UI_ASSETS[path], {
-      headers: {
-        "content-type": "text/javascript; charset=utf-8",
-        "cache-control": "private, max-age=31536000, immutable",
-        "cross-origin-resource-policy": "same-origin",
-      },
-    });
+    if (Object.hasOwn(UI_ASSET_FILES, path)) return script(path, req, env);
     if (isSpaPath(path)) return new Response(method === "HEAD" ? null : shell(req), {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });

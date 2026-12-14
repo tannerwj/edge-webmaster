@@ -22,7 +22,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Check that the committed dashboard matches its sources
-        run: git diff --exit-code --stat -- src/frontend.gen.ts
+        run: git diff --exit-code --stat -- src/frontend.gen.ts web/static/
       - run: npm run typecheck
       - run: npm test
       - run: npm run gates -- --with-size
