@@ -1,3 +1,4 @@
+import { taskPreview } from "../tasks/read";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
@@ -103,7 +104,7 @@ export async function listPages(ctx: ToolCtx, args: Args): Promise<PageListing> 
 export async function getPage(ctx: ToolCtx, args: Args): Promise<PageView> {
   const site = await getSite(ctx, args);
   const url = sitePage(args.url, site.site_url);
-  const { map, scope, evidence } = await inventory(ctx, site, url);
+  const [{ map, scope, evidence }, tasks] = await Promise.all([inventory(ctx, site, url), taskPreview(ctx, site, url)]);
   const page = map.get(url)!;
-  return { ...page, ...scope, ...evidence, links: await linkDetail(ctx, site.site_url, url, page.inventory) };
+  return { ...page, ...scope, ...evidence, tasks, links: await linkDetail(ctx, site.site_url, url, page.inventory) };
 }

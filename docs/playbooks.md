@@ -10,6 +10,7 @@ In **Sites**, open a website and find **Delegate a task**. Select a playbook and
 | --- | --- |
 | `portfolio_review` | Priorities combined across all pages of permitted sites |
 | `site_check_in` | Changes since the last visit, evidence freshness and the next decision |
+| `task_handoff` | An authorized claim, acceptance evidence or a precise handoff note for the next operator |
 | `site_onboarding` | Missing context, unconfirmed property links and the smallest useful baseline |
 | `url_investigation` | A page diagnosis and a way to test it |
 | `release_review` | Confirmed release details, changed URLs and any owner review links |

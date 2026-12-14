@@ -42,13 +42,17 @@ async function identified(row: Latest, finding: Finding): Promise<Opportunity> {
   return { ...finding, source: row.source, id, status: "open", note: "", revision: 0 };
 }
 
-interface Review extends Pick<Opportunity, "status" | "note" | "revision"> { site_url: string; finding_id: string }
+interface Review extends Pick<Opportunity, "status" | "note" | "revision"> { site_url: string; finding_id: string; task_id: string | null }
 
 async function triage(ctx: ToolCtx, briefs: Brief[]) {
   const ids = Object.fromEntries(briefs.map(b => [b.site_url, b.opportunities.map(item => item.id)]));
   const { results } = await ctx.env.DB.prepare(
-    `SELECT r.* FROM json_each(?1) s JOIN json_each(s.value) f
-       JOIN site_reviews r ON r.site_url=s.key AND r.finding_id=f.value`,
+    `SELECT s.key AS site_url,f.value AS finding_id,COALESCE(r.status,'open') AS status,
+       COALESCE(r.note,'') AS note,COALESCE(r.revision,0) AS revision,t.id AS task_id
+       FROM json_each(?1) s JOIN json_each(s.value) f
+       LEFT JOIN site_reviews r ON r.site_url=s.key AND r.finding_id=f.value
+       LEFT JOIN site_tasks t ON t.site_url=s.key AND t.finding_id=f.value AND t.finding_id!='' AND t.state NOT IN ('done','cancelled')
+       WHERE r.finding_id IS NOT NULL OR t.id IS NOT NULL`,
   ).bind(JSON.stringify(ids)).all<Review>();
   const reviews = new Map(results.map(r => [r.site_url + r.finding_id, r]));
   for (const brief of briefs) {
@@ -56,6 +60,7 @@ async function triage(ctx: ToolCtx, briefs: Brief[]) {
       const review = reviews.get(brief.site_url + item.id);
       if (!review) continue;
       Object.assign(item, { status: review.status, note: review.note, revision: review.revision });
+      if (review.task_id) item.task_id = review.task_id;
       if (finished(item)) brief.reviewed++;
     }
     brief.opportunities.sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));

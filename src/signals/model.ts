@@ -44,6 +44,7 @@ export interface Opportunity extends Finding {
   source: Source;
   id: string;
   status: ReviewState;
+  task_id?: string;
   revision: number;
   note: string;
 }
@@ -65,7 +66,7 @@ export interface RefreshResult {
 
 export interface Focus {
   priority: number;
-  kind: "alert" | "opportunity" | "due" | "retry" | "review" | "baseline" | "current" | "experiment" | "approval";
+  kind: "alert" | "opportunity" | "due" | "retry" | "review" | "baseline" | "current" | "experiment" | "approval" | "task";
   title: string;
   reason: string;
   page: string;
@@ -81,6 +82,8 @@ export interface PortfolioItem {
   active: number;
   alerts: number;
   monitors: number;
+  tasks: number;
+  queue: import("../tasks/model").TaskCounts;
   approvals: number;
   experiments: number;
   due: Source[];
@@ -93,6 +96,6 @@ export interface PortfolioItem {
 export interface Portfolio {
   sites: PortfolioItem[];
   next: string | null;
-  totals: { approvals: number; alerts: number; experiments: number; due: number; active: number; unreviewed: number; failed: number };
+  totals: { tasks: number; approvals: number; alerts: number; experiments: number; due: number; active: number; unreviewed: number; failed: number };
   coverage: string;
 }

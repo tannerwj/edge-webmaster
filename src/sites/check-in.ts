@@ -1,3 +1,4 @@
+import { taskPreview } from "../tasks/read";
 import { dueExperiments } from "../experiments/due";
 import type { ToolCtx } from "../registry";
 import { siteBriefs } from "../signals/brief";
@@ -40,8 +41,8 @@ function freshness(brief: Brief, since: number, cutoff: number) {
   return { updates, stale, missing, snapshots };
 }
 
-function finding({ source, id, priority, status, title, evidence, action, url, query }: Opportunity) {
-  return { source, id, priority, status, title: title.slice(0, 160), evidence: evidence.slice(0, 300),
+function finding({ source, id, priority, status, task_id, title, evidence, action, url, query }: Opportunity) {
+  return { source, id, priority, status, task_id, title: title.slice(0, 160), evidence: evidence.slice(0, 300),
     action: action.slice(0, 300), url: url && url.length <= 512 ? url : undefined, query: query?.slice(0, 200) };
 }
 
@@ -51,15 +52,15 @@ async function checkIn(ctx: ToolCtx, args: Args) {
   const now = nowSec();
   const since = integer(args.since ?? now - 86400, 0, now + 60, "Since (Unix seconds)");
   const hours = integer(args.stale_hours ?? 72, 1, 8760, "Report age in hours");
-  const [briefs, stats, due, updates, setup] = await Promise.all([
-    siteBriefs(ctx, [site]), activity(ctx, [site]), dueExperiments(ctx, [site]), recent(ctx, site_url, since), setupFor(ctx, site),
+  const [briefs, stats, due, updates, setup, tasks] = await Promise.all([
+    siteBriefs(ctx, [site]), activity(ctx, [site]), dueExperiments(ctx, [site]), recent(ctx, site_url, since), setupFor(ctx, site), taskPreview(ctx, site),
   ]);
   const brief = briefs[0]!;
   const work = summarize(brief, stats.get(site_url)!, due.get(site_url) ?? 0);
   return {
     site_url, name, revision, goal: profile.goal, audience: profile.audience, offering: profile.offering, market: profile.market,
     access: { scope: ctx.scope, mode: ctx.mode ?? "direct", properties, can_link: setup.can_link },
-    since, next_since: now, activity: updates, work, opportunities: brief.opportunities.slice(0, 3).map(finding),
+    since, next_since: now, activity: updates, work, tasks, opportunities: brief.opportunities.slice(0, 3).map(finding),
     reports: { stale_hours: hours, ...freshness(brief, since, now - hours * 3600) },
     setup: { coverage: setup.coverage, missing: setup.missing_context, next: setup.next },
     coverage: "Stored evidence only. Since is inclusive by recording time. Deduplicate changes by ID. Check periods and coverage with get_report. Freshness measures collection time. The top three findings include work already in progress.",
@@ -67,5 +68,5 @@ async function checkIn(ctx: ToolCtx, args: Args) {
 }
 
 export const checkInTool = siteTool("check_in",
-  "Start a session on a saved website. Returns goals, allowed properties, changes, priorities, pending decisions, due reports and comparable metrics in one local read. Pass next_since as since on your next visit. No provider calls.",
+  "Start a session on a saved website. Returns goals, allowed properties, changes, priorities, task claims, pending decisions, due reports and comparable metrics in one local read. Pass next_since as since on your next visit. No provider calls.",
   checkIn, { since: { type: "integer" }, stale_hours: { type: "integer", minimum: 1, maximum: 8760 } });

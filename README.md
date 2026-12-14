@@ -30,7 +30,7 @@ const { sites: work, next } = await sites.portfolio({ limit: 10 })
 return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, focus, due })), next }
 ```
 
-[Read the site operations guide](docs/sites.md) for the URL inventory, report monitors, AI visibility, and repeatable evidence reviews.
+Use **Tasks** to queue work for your agents. A website writer can reserve a task, leave a handoff note or submit evidence for the owner to check. Claims expire automatically. [Read the site operations guide](docs/sites.md) for the work queue, URL inventory, report monitors, AI visibility and repeatable evidence reviews.
 
 ## Choose what to connect
 

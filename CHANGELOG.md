@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 — 2026-12-13
+
+- Coordinate work in a shared task queue. Promote findings, reserve a page across sessions, submit evidence and record an owner decision with revision history.
+- Surface work in the portfolio, page explorer and session check-in. Limit linked tasks to the original provider grant. Add the task handoff playbook.
+- Apply migrations through `0017_site_tasks.sql` before deployment.
+
 ## 0.7.0 — 2026-12-13
 
 - Compare phone and desktop Core Web Vitals, inspect page histories and monitor performance regressions separately from lab measurements.

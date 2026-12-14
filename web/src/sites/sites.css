@@ -136,3 +136,15 @@
 .friction-list li strong { font-variant-numeric: tabular-nums; display: block; text-align: right; }
 .friction-list .rate-track { height: 8px; margin-top: 6px; background: var(--surface-muted); border-radius: 4px; overflow: hidden; }
 .friction-list .rate-track span { height: 100%; display: block; background: var(--accent); }
+
+.task-row { color: var(--text); display: grid; grid-template-columns: 2fr 1.2fr; text-decoration: none; align-items: center; gap: 20px; border-top: 1px solid var(--line); padding: 15px 0; }
+.task-row strong { color: var(--accent-text); }
+.task-row:hover strong { text-decoration: underline; }
+.task-row small { margin-top: 5px; }
+.task-row div:last-child { text-align: right; }
+.task-context { padding: 12px; background: var(--surface-muted); border-left: 3px solid var(--accent); border-radius: 4px; }
+.task-context p, .task-text { white-space: pre-wrap; }
+@media (max-width: 540px) {
+  .task-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .task-row div:last-child { text-align: left; }
+}

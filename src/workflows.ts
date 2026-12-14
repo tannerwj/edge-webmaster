@@ -7,6 +7,10 @@ export const WORKFLOWS = {
     title: "Resume work on a website",
     description: "Check the latest changes against the site goal, evidence freshness and outstanding work.",
   },
+  task_handoff: {
+    title: "Pick up a website task",
+    description: "Check existing claims, reserve one task and submit verifiable evidence for review.",
+  },
   site_onboarding: {
     title: "Check a site's setup",
     description: "Find missing connections, verify property scope and plan the first useful baseline.",

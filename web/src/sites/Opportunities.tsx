@@ -29,6 +29,8 @@ function Review({ item, site_url, saved }: { item: Opportunity; site_url: string
     <div className="row">
       <span className="provider-label">{SOURCES[item.source].name} · {pretty(item.status)}</span>
       <button className="ghost btn-small" onClick={() => setEdit(!edit)}>{edit ? "Cancel" : "Review"}</button>
+      {item.task_id ? <Link href={rootPath(site_url, "tasks/" + item.task_id)}>View task</Link> :
+        item.status !== "dismissed" && item.status !== "done" && <Link href={rootPath(site_url, "tasks/new?finding=" + item.id)}>Create task</Link>}
       {item.url?.startsWith(site_url) && <Link href={pagePath(site_url, item.url)}>See URL evidence</Link>}
       {item.source === "evidence" && <Link href={rootPath(site_url, "visibility/evidence")}>Check source evidence</Link>}
       {item.source === "visibility" && <Link href={rootPath(site_url, "visibility")}>Review AI evidence</Link>}

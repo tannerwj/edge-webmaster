@@ -1,3 +1,4 @@
+import { emptyCounts, taskCounts } from "../tasks/read";
 import { dueExperiments } from "../experiments/due";
 import { obj, type ToolCtx, type ToolDef } from "../registry";
 import { listSites, type Args } from "../sites/store";
@@ -5,7 +6,7 @@ import { integer } from "../sites/validate";
 import { siteBriefs } from "./brief";
 import { SOURCES, type Brief, type Focus, type Portfolio, type PortfolioItem, type Source } from "./model";
 
-type Recent = Pick<PortfolioItem, "approvals" | "unreviewed" | "last_change" | "site_url">;
+type Recent = Pick<PortfolioItem, "tasks" | "queue" | "approvals" | "unreviewed" | "last_change" | "site_url">;
 
 export async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
   const roots = Object.fromEntries(sites.map(s => [s.site_url, s.properties]));
@@ -18,8 +19,12 @@ export async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_ur
      (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.key AND a.review IS NULL) AS unreviewed,
      (SELECT max(occurred_at) FROM site_changes c WHERE c.site_url=s.key) AS last_change
      FROM json_each(?1) s`,
-  ).bind(JSON.stringify(roots), ctx.administrator ? 1 : 0).all<Recent>();
-  return new Map(results.map(r => [r.site_url, r]));
+  ).bind(JSON.stringify(roots), ctx.administrator ? 1 : 0).all<Omit<Recent, "tasks" | "queue">>();
+  const counts = await taskCounts(ctx, sites);
+  return new Map(results.map(r => {
+    const queue = counts.get(r.site_url) ?? emptyCounts;
+    return [r.site_url, { ...r, tasks: queue.active, queue }];
+  }));
 }
 
 function needsReview(item: PortfolioItem["unreviewed"]): Focus {
@@ -33,8 +38,16 @@ function collection(sources: Source[], failed: boolean): Focus {
     reason: sources.map(s => SOURCES[s].name).join(", "), next_read: "sites.get_brief", page: "reports" };
 }
 
-function nextStep(brief: Brief, due: Source[], failed: Source[], { unreviewed, approvals }: Recent, experiments: number): Focus {
+function nextTask(queue: Recent["queue"]): Focus {
+  const pending = queue.review + queue.blocked;
+  return { priority: pending ? 87 : queue.ready ? 70 : 25, kind: "task", next_read: "sites.list_tasks", page: "tasks",
+    title: pending ? "Review task handoffs" : queue.ready ? "Pick up a website task" : "Check work in progress",
+    reason: queue.ready + " ready · " + queue.claimed + " claimed · " + pending + " need a decision" };
+}
+
+function nextStep(brief: Brief, due: Source[], failed: Source[], { unreviewed, approvals, queue }: Recent, experiments: number): Focus {
   const options: Focus[] = [];
+  if (queue.active) options.push(nextTask(queue));
   if (approvals) options.push({ priority: 89, kind: "approval", title: "Review submissions",
     reason: approvals + " awaiting an owner decision", next_read: "sites.list_actions", page: "actions" });
   if (experiments) options.push({ priority: 83, kind: "experiment", title: "Measure completed windows",
@@ -42,7 +55,7 @@ function nextStep(brief: Brief, due: Source[], failed: Source[], { unreviewed, a
   if (failed.length) options.push(collection(failed, true));
   if (due.length) options.push(collection(due, false));
   if (unreviewed) options.push(needsReview(unreviewed));
-  const item = brief.opportunities[0];
+  const item = brief.opportunities.find(o => !o.task_id);
   if (item) options.push({
     priority: item.priority, kind: item.kind === "threshold" ? "alert" : "opportunity",
     title: item.title.slice(0, 140), reason: item.evidence.slice(0, 250), next_read: "sites.get_brief", page: "opportunities",
@@ -70,9 +83,9 @@ export function summarize(brief: Brief, recent: Recent, experiments: number) {
 
 function rollup(items: PortfolioItem[]) {
   return items.reduce((total, s) => ({
-    approvals: total.approvals + s.approvals, alerts: total.alerts + s.alerts, experiments: total.experiments + s.experiments, due: total.due + s.due.length, active: total.active + s.active,
+    tasks: total.tasks + s.tasks, approvals: total.approvals + s.approvals, alerts: total.alerts + s.alerts, experiments: total.experiments + s.experiments, due: total.due + s.due.length, active: total.active + s.active,
     unreviewed: total.unreviewed + s.unreviewed, failed: total.failed + s.failed.length,
-  }), { approvals: 0, alerts: 0, experiments: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
+  }), { tasks: 0, approvals: 0, alerts: 0, experiments: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
 }
 
 async function portfolio(ctx: ToolCtx, args: Args): Promise<Portfolio> {

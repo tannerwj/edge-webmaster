@@ -47,6 +47,9 @@ function Evidence({ item, site_url }: { item: PageView; site_url: string }) {
     <div className="card-head"><h2>{item.inventory?.title || "URL evidence"}</h2>
       <CopyButton label="Copy URL investigation" value={task} /></div>
     <External url={item.url} />
+    {item.tasks.map(t => <p key={t.id}><Link href={rootPath(site_url, "tasks/" + t.id)}>{t.title} · {t.state}</Link></p>)}
+    {!/[?#]/.test(item.url) && item.url.length <= 900 &&
+      <p className="small"><Link href={rootPath(site_url, "tasks/new?url=" + encodeURIComponent(item.url))}>Create a task for this page →</Link></p>}
     <p className="small"><Link href={rootPath(site_url, "experiments") + "?url=" + encodeURIComponent(item.url)}>Plan an experiment on this page →</Link></p>
     {Object.keys(item.metrics).length ? <MetricsRow metrics={{ ...item.metrics }} /> :
       <p className="muted">No matching metrics in the latest report samples. <Link href={rootPath(site_url, "reports")}>Collect reports</Link></p>}

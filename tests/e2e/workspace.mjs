@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { tasksUI } from "./tasks-ui.mjs";
 import { clarityUI } from "./clarity-ui.mjs";
 import { actionsUI } from "./actions-ui.mjs";
 import path from "node:path";
@@ -121,6 +122,7 @@ try {
   console.log("PASS Chrome report monitors and portfolio filters");
   await pagesUI(page, inspect);
   await clarityUI(page, inspect);
+  await tasksUI(page, inspect);
   await experimentUI(page, inspect);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Reports", exact: true }).click();

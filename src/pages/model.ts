@@ -105,6 +105,7 @@ export interface PageListing extends PageScope {
 }
 
 export interface PageView extends PageDetails, PageScope {
+  tasks: import("../tasks/model").TaskSummary[];
   links: { incoming: string[]; outgoing: string[]; broken: string[]; duplicates: string[]; suggested: string[] };
   queries: { query: string; clicks: number; impressions: number }[];
   examples: string[];
