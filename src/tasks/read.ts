@@ -97,3 +97,14 @@ export async function taskPreview(ctx: ToolCtx, site: Site, url = "") {
   ).bind(...argsFor(ctx, [site], nowSec()), url).all<TaskSummary>();
   return results.map(summary);
 }
+
+export async function inboxTasks(ctx:ToolCtx,sites:SiteRef[],now:number) {
+  const {results}=await ctx.env.DB.prepare(access+
+    `, ranked AS (
+       SELECT ${fields},row_number() OVER (
+         PARTITION BY site_url,display_state ORDER BY own DESC,priority DESC,created_at,id
+       ) AS position FROM visible WHERE own OR ready OR display_state IN ('blocked','review')
+     ) SELECT * FROM ranked WHERE position<=3 OR own ORDER BY site_url,state,position`,
+  ).bind(...argsFor(ctx,sites,now)).all<TaskSummary & {position:number}>();
+  return results.map(summary);
+}

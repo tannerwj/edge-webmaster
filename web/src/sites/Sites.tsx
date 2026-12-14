@@ -3,7 +3,7 @@ import { Link } from "../components/nav";
 import { SectionNav } from "../components/SectionNav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
-import { Experiments, PagesView, Panel, Releases, Tasks, Visibility } from "../panels";
+import { Experiments, Inbox, PagesView, Panel, Releases, Tasks, Visibility } from "../panels";
 import { Discover } from "./Discover";
 import { Readiness } from "./Readiness";
 import { Opportunities } from "./Opportunities";
@@ -45,11 +45,11 @@ export function SiteDirectory({ connectors, compact = false }: { connectors: Con
   const match = (value: string) => value.toLowerCase().includes(query.trim().toLowerCase());
   const sites = data.sites.filter(site => matches(site, queue) && match(site.name + " " + site.site_url)).slice(0, compact ? 3 : 25);
   const suggested = queue === "all" && !data.next && pages.length === 1 ? discoveries(connectors, data.sites).filter(([host]) => match(host)) : [];
-  const add = <div className="row"><Link href="/sites/discover">Find sites</Link><Link className="btn-link" href="/sites/new">Add site</Link></div>;
+  const add = <div className="row"><Link href="/sites/inbox">Priority inbox</Link><Link href="/sites/discover">Find sites</Link><Link className="btn-link" href="/sites/new">Add site</Link></div>;
   if (compact && !sites.length) return <section className="card site-cta"><div><h2>Set up your first site</h2>
     <p>Link properties and save a brief your agents can use across sessions.</p></div>{add}</section>;
   return <section className="sites">
-    {compact ? <div className="section-title"><h2>Site priorities</h2><Link href="/sites">Manage sites →</Link></div> :
+    {compact ? <div className="section-title"><h2>Site priorities</h2><div className="row"><Link href="/sites/inbox">Priority inbox</Link><Link href="/sites">Manage sites →</Link></div></div> :
       <><div className="overview-head"><h1>Sites</h1>{add}</div>
         {!!data.sites.length && <Queues queue={queue} select={select} data={data} />}
         <input type="search" value={query} placeholder="Filter this page by name or domain" aria-label="Filter sites" onChange={e => setQuery(e.target.value)} /></>}
@@ -86,7 +86,8 @@ function SiteOverview({ site }: { site: Context }) {
       {Object.entries(site.properties).map(([key, value]) => <div className="property" key={key}>
         <span>{labels[key as Provider]}</span><code>{value}</code></div>)}
       {!Object.keys(site.properties).length && <p className="muted">Choose property IDs in Profile. Your agent's grants apply to each source.</p>}
-      <div className="row"><Link href="/connections">Manage connections →</Link>
+      <div className="row"><Link href={"/sites/inbox?site="+encodeURIComponent(site.site_url)}>Site inbox →</Link>
+        <Link href="/connections">Manage connections →</Link>
         <Link href={"/tokens?site=" + encodeURIComponent(site.site_url)}>Grant an agent access →</Link></div>
     </section>
     <section className="card card-wide">
@@ -154,7 +155,7 @@ export function Sites({ path, connectors }: { path: string; connectors: Connecto
   if (path === "/sites") return <SiteDirectory connectors={connectors} />;
   const match = path.match(/^\/sites\/([a-z0-9.-]+)\/([a-z-]+)(?:\/(.+))?$/);
   return <div className="sites">
-    {path === "/sites/discover" ? <Discover connectors={connectors} /> : path === "/sites/new" ? <><Link href="/sites">← All sites</Link><ProfileForm connectors={connectors} /></> :
+    {path === "/sites/inbox" ? <Panel><Inbox /></Panel> : path === "/sites/discover" ? <Discover connectors={connectors} /> : path === "/sites/new" ? <><Link href="/sites">← All sites</Link><ProfileForm connectors={connectors} /></> :
       match && Object.hasOwn(tabs, match[2]!) ? <SiteDetail key={path + location.search} site_url={"https://" + match[1] + "/"} page={match[2]!} section={match[3]} connectors={connectors} /> :
       <Link href="/sites">Back to Sites</Link>}
   </div>;

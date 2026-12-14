@@ -1,5 +1,6 @@
 import { dashboardAssets, panelFailure } from "./assets.mjs";
 import assert from "node:assert/strict";
+import { inboxUI } from "./inbox-ui.mjs";
 import { logsUI } from "./logs-ui.mjs";
 import { inventoryUI } from "./inventory-ui.mjs";
 import { sitemapsUI } from "./sitemaps-ui.mjs";
@@ -124,7 +125,7 @@ try {
   await page.getByRole("group", { name: "Filter priorities" }).waitFor();
   await inspect("portfolio");
   await page.getByRole("button", { name: /^Alerts/ }).click();
-  await page.getByRole("link", { name: /Google Search · clicks/ }).waitFor();
+  await page.locator(".site-card").filter({hasText:"studio.example.com"}).getByRole("link", { name: /Google Search · clicks/ }).waitFor();
   await page.setViewportSize({ width: 320, height: 720 });
   await inspect("portfolio-phone");
   await page.getByRole("link", { name: /Northwind studio.example.com/ }).click();
@@ -230,6 +231,7 @@ try {
   await sitemapsUI(page,inspect);
   await inventoryUI(page,inspect);
   await logsUI(page,inspect);
+  await inboxUI(page,inspect);
   await panelFailure(page);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and mobile Chrome navigation, Search Console and Cloudflare reports, and dark theme");

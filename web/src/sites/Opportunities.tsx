@@ -10,7 +10,7 @@ function Review({ item, site_url, saved }: { item: Opportunity; site_url: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [edit, setEdit] = useState(false);
-  const task = `Use Edge Webmaster to investigate opportunity ${item.id} for ${site_url}. Get its current evidence from sites.get_brief with include_reviewed=true and limit=150. Check the site profile, recent changes and relevant providers. Explain the best next step and its success measure. Do not publish or modify anything.`;
+  const task = `Use Edge Webmaster to investigate opportunity ${item.id} for ${site_url}. Use sites.get_opportunity with this site_url and id to get its current evidence. Check the site profile, recent changes and relevant providers. Explain the best next step and its success measure. Do not publish or modify anything.`;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -47,13 +47,28 @@ function Review({ item, site_url, saved }: { item: Opportunity; site_url: string
   </FindingView>;
 }
 
-export function Opportunities({ site_url }: { site_url: string }) {
+function Focused({site_url,id}:{site_url:string;id:string}) {
+  const {data,error,reload}=useData<{item:Opportunity}>("get_opportunity",{site_url,id});
+  return <section className="card">
+    <div className="card-head"><h2>Selected opportunity</h2>
+      <Link href={rootPath(site_url,"opportunities")}>All opportunities →</Link></div>
+    {data ? <Review item={data.item} site_url={site_url} saved={reload}/> :
+      <p role="status">{error ?? "Loading opportunity…"}</p>}
+  </section>;
+}
+
+export function Opportunities({site_url}:{site_url:string}) {
+  const id=new URLSearchParams(location.search).get("finding");
+  return id ? <Focused site_url={site_url} id={id}/> : <Current site_url={site_url}/>;
+}
+
+function Current({ site_url }: { site_url: string }) {
   const { data, error, reload } = useData<Brief>("get_brief", { site_url, limit: 150, include_reviewed: true });
   const [filter, setFilter] = useState("active");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(10);
   if (!data) return <p role="status">{error ?? "Loading opportunities…"}</p>;
-  const active = data.opportunities.length - data.reviewed;
+  const active = data.opportunities.filter(i=>i.status!=="done" && i.status!=="dismissed").length;
   const matches = data.opportunities.filter(i => {
     const selected = filter === "active" ? i.status !== "done" && i.status !== "dismissed" : filter === "all" || i.status === filter;
     const text = [i.url, i.title, i.query, i.evidence, i.note, SOURCES[i.source].name].join(" ").toLowerCase();

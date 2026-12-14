@@ -1,3 +1,4 @@
+import { inboxTool } from "../inbox/read";
 import { logTools } from "../logs/tools";
 import { sitemapTools } from "../sitemaps/tools";
 import { navigationTools } from "../navigation/tools";
@@ -19,7 +20,7 @@ import { readinessTool } from "./readiness";
 import { discoveryTool } from "./discover";
 import { siteTool } from "./definition";
 import { SOURCES, REVIEW_STATES } from "../signals/model";
-import { brief, reviewFinding } from "../signals/brief";
+import { brief, opportunity, reviewFinding } from "../signals/brief";
 import { getReport, refreshReports, reportHistory } from "../signals/store";
 import { obj, type ToolDef } from "../registry";
 import { CHANGE_KINDS, PROVIDERS } from "./model";
@@ -37,6 +38,7 @@ const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 
 export const siteTools: ToolDef[] = [
   ...visibilityTools,
+  inboxTool,
   portfolioTool,
   checkInTool,
   discoveryTool,
@@ -60,6 +62,8 @@ export const siteTools: ToolDef[] = [
     description: "List saved websites and permitted provider mappings. Use next as after to continue.",
     inputSchema: obj({ after: text, limit: number }), handler: listSites,
   },
+  siteTool("get_opportunity","Get a finding by id with its latest accessible source summary, review, revision and any linked task. Older findings can leave the current brief.",
+    opportunity,{id:text},["id"]),
   siteTool("get_brief", "Read latest saved source summaries and ranked opportunities. Only returns evidence for the site's current mapping and your provider grants.",
     brief, { include_reviewed: { type: "boolean" }, limit: number }),
   siteTool("refresh", "Collect and save selected reports. Read-only at providers, one snapshot per UTC day per source. Inspect results for individual failures.",

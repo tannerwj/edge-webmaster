@@ -1,3 +1,4 @@
+export type AccessMode = "site" | "review" | "direct";
 export const PROVIDERS = ["gsc", "ga4", "bing", "cloudflare", "indexnow", "clarity"] as const;
 export type Provider = typeof PROVIDERS[number];
 export type Properties = Partial<Record<Provider, string>>;

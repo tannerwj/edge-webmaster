@@ -114,10 +114,16 @@ export async function brief(ctx: ToolCtx, args: Args): Promise<Brief> {
   return result;
 }
 
-export async function reviewFinding(ctx: ToolCtx, args: Args) {
-  const { site_url, opportunities } = await brief(ctx, { site_url: args.site_url, limit: 150, include_reviewed: true });
-  const item = opportunities.find(f => f.id === args.id);
+export async function opportunity(ctx:ToolCtx,args:Args) {
+  const site=await getSite(ctx,args);
+  const [view]=await siteBriefs(ctx,[site],true);
+  const item=view?.opportunities.find(f=>f.id===args.id);
   if (!item) throw new OpError("Choose a current opportunity for this site.");
+  return {site_url:site.site_url,item,report:view?.reports.find(r=>r.source===item.source)};
+}
+
+export async function reviewFinding(ctx: ToolCtx, args: Args) {
+  const { site_url, item } = await opportunity(ctx,args);
   const revision = integer(args.revision, 0, Number.MAX_SAFE_INTEGER, "Revision");
   const status = choice(args.status, REVIEW_STATES);
   const note = textField(args.note ?? item.note, "Review note", 500);

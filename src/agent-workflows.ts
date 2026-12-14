@@ -4,6 +4,7 @@ import { WORKFLOWS, type Workflow } from "./workflows";
 
 const steps: Record<Workflow, string[]> = {
   portfolio_review: [
+    "Start with sites.inbox. Resume current claims only in the session that holds them. Use lane agent or owner to separate investigations from decisions. Follow next as offset with version. Once exhausted, pass next_after as after with no offset or version. Inspect each selected item using read.method and read.arguments. These are local reads.",
     "Call sites.portfolio with limit 25 and follow next as after until null. Totals and ranks are page-local. Keep site_url, focus, due, failed, approvals and experiments. Combine pages before selecting priorities.",
     "Check the leading sites with sites.check_in and sites.get_brief. Look up pending and uncertain requests with sites.list_actions. A threshold breach can reflect missing or delayed data, seasonality or an intentional change. Verify the reporting period before calling it a regression.",
     "Return at most five decisions with the hostname, goal, severity, measured evidence and age, next read, owner and success metric. Separate urgent intervention from routine collection. Use read-only operations throughout.",

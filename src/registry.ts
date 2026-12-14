@@ -1,3 +1,4 @@
+import type { AccessMode } from "./sites/model";
 import type { CredEnv } from "./creds";
 import { isRecord } from "./util";
 
@@ -12,7 +13,7 @@ export interface Env extends CredEnv {
   PUBLIC_URL?: string;
 }
 
-export type AccessMode = "site" | "review" | "direct";
+export type { AccessMode };
 export interface ToolCtx {
   administrator?: { identity: string; origin: string };
   agentName?: string;

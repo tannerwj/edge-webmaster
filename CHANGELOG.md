@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0 — 2026-12-13
+
+- Open a priority inbox across up to 50 authorized sites at once. Separate owner decisions from agent investigations and resume active claims for the current connection.
+- Provide a scoped next read for each item and a direct finding lookup, including active task and source evidence. Detect changes during pagination.
+
 ## 0.17.0 — 2026-12-13
 
 - Count server access logs locally in the browser or from standard input. Keep visitor details and unknown paths out of the transmitted aggregates.

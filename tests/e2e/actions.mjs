@@ -38,6 +38,8 @@ assert.equal((await hidden.value(list, { site_url })).actions.length, 0);
 assert.equal((await reader.value(list, { site_url, status: "pending" })).actions.length, 1);
 assert.equal((await reader.execute("return sites.portfolio({});")).totals.approvals, 1);
 assert.equal((await hidden.execute("return sites.portfolio({});")).totals.approvals, 0);
+assert.equal((await reader.execute("return sites.inbox({kind:'approval'});")).total,1);
+assert.equal((await hidden.execute("return sites.inbox({kind:'approval'});")).total,0);
 assert.ok((await colleague.call("sites_send_action", approve)).isError);
 assert.match(await writer.execute("return sites.send_action(" + JSON.stringify(approve) + ");", true), /Unknown or unconfigured/);
 for (const patch of [{ digest: "" }, { confirm: "another.example.com" }, { urls: [site_url] }, { site_url: "https://raw.example.com/" }])

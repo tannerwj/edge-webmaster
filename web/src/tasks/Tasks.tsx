@@ -1,6 +1,6 @@
 import type { Brief as QuestionBrief } from "../../../src/coverage/model";
 import { useState } from "react";
-import { SOURCES, type Brief, type Opportunity } from "../../../src/signals/model";
+import { SOURCES, type Opportunity } from "../../../src/signals/model";
 import { TASK_VIEWS, type Task, type TaskList, type TaskSummary } from "../../../src/tasks/model";
 import { Link, navigate } from "../components/nav";
 import { field, rootPath, useData, workspace } from "../sites/client";
@@ -61,10 +61,10 @@ function Form({ site, finding, draft }: { site: string; finding?: Opportunity; d
 }
 
 function Promote({ site, id }: { site: string; id: string }) {
-  const { data, error, reload } = useData<Brief>("get_brief", { site_url: site, limit: 150 });
+  const { data, error, reload } = useData<{item:Opportunity}>("get_opportunity",{site_url:site,id});
   if (!data) return <Progress error={error} retry={reload} />;
-  const item = data.opportunities.find(i => i.id === id);
-  if (!item) return <p>This finding is no longer in the active brief. <Link href={rootPath(site, "opportunities")}>Review current findings</Link></p>;
+  const {item}=data;
+  if (item.status==="done" || item.status==="dismissed") return <p>This finding is no longer in the active brief. <Link href={rootPath(site, "opportunities")}>Review current findings</Link></p>;
   if (item.task_id) return <p>This finding already has an <Link href={rootPath(site, "tasks/" + item.task_id)}>active task</Link>.</p>;
   return <Form site={site} finding={item} />;
 }

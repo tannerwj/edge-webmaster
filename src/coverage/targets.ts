@@ -85,10 +85,10 @@ export async function pageTargets(ctx: ToolCtx, site: string, url: string, page:
 
 interface TargetCounts { questions: number; unassigned: number; needs_proof: number; recheck: number; supported: number }
 
-export async function targetCounts(ctx: ToolCtx, site: string, now = nowSec()) {
-  return ctx.env.DB.prepare(
+export async function coverageBySite(ctx: ToolCtx, sites: string[], now = nowSec()) {
+  const {results}=await ctx.env.DB.prepare(
     `WITH coverage AS (
-       SELECT CASE
+       SELECT q.site_url,CASE
          WHEN t.url IS NULL THEN 'unassigned'
          WHEN t.updated_at<=?2 OR p.revision IS NOT t.page_revision OR p.expectation!='index'
               OR (p.canonical!='' AND p.canonical!=t.url) THEN 'recheck'
@@ -97,9 +97,15 @@ export async function targetCounts(ctx: ToolCtx, site: string, now = nowSec()) {
        FROM visibility_prompts q
        LEFT JOIN answer_targets t ON q.site_url=t.site_url AND q.id=t.prompt_id
        LEFT JOIN site_pages p ON p.site_url=t.site_url AND p.url=t.url
-       WHERE q.site_url=?1 AND q.active=1)
-     SELECT count(*) AS questions, count(*) FILTER (WHERE state='unassigned') AS unassigned,
+       WHERE q.site_url IN (SELECT value FROM json_each(?1)) AND q.active=1)
+     SELECT site_url,count(*) AS questions, count(*) FILTER (WHERE state='unassigned') AS unassigned,
        count(*) FILTER (WHERE state='recheck') AS recheck, count(*) FILTER (WHERE state='needs_proof') AS needs_proof,
-       count(*) FILTER (WHERE state='supported') AS supported FROM coverage`,
-  ).bind(site,now-90*86400).first<TargetCounts>();
+       count(*) FILTER (WHERE state='supported') AS supported FROM coverage GROUP BY site_url`,
+  ).bind(JSON.stringify(sites),now-90*86400).all<TargetCounts & {site_url:string}>();
+  return new Map(results.map(({site_url,...counts})=>[site_url,counts]));
+}
+
+export async function targetCounts(ctx:ToolCtx,site:string,now=nowSec()) {
+  const counts=await coverageBySite(ctx,[site],now);
+  return counts.get(site) ?? { questions:0,unassigned:0,recheck:0,needs_proof:0,supported:0 };
 }

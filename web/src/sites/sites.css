@@ -179,3 +179,11 @@
 .http-breakdowns .data-table td:first-child, .http-breakdowns .data-table th:first-child { min-width: 56px; }
 .http-breakdowns .data-table td { white-space: nowrap; }
 .http-breakdowns .data-table { scrollbar-width: thin; }
+
+.inbox-item h2 { margin:8px 0; }
+.inbox-item .card-head { min-width:0; gap:12px; }
+.inbox-item .card-head:last-child { margin-top:12px; margin-bottom:0; }
+.inbox-item .card-head details { flex:1 1 180px; min-width:0; }
+.inbox-item pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }
+.inbox-item .row > * { margin-block:0; }
+.inbox-item .provider-label { white-space:normal; }
