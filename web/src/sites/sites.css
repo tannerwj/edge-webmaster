@@ -116,3 +116,6 @@
 .candidate:has(:checked) { border-color: var(--accent-text); }
 .candidate small { margin-top: 4px; }
 .candidate label { min-width: 0; }
+.action-urls { background: var(--surface-muted); padding: 12px 14px 12px 40px; border-radius: 8px; }
+.action-urls li { padding: 4px; font-size: 14px; }
+.action-urls code { overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -10,6 +10,7 @@ import { Readiness } from "./Readiness";
 import { Opportunities } from "./Opportunities";
 import { Pulse } from "./Pulse";
 import { Signals } from "./Signals";
+import { Submissions } from "./Submissions";
 import { Changes, History } from "./Changes";
 import { ProfileForm } from "./Profile";
 import { labels, rootPath, useData, type Context } from "./client";
@@ -18,7 +19,7 @@ import type { Portfolio, PortfolioItem } from "../../../src/signals/model";
 import type { Provider } from "../../../src/sites/model";
 import "./sites.css";
 
-const tabs = { overview: "Overview", reports: "Reports", pages: "Pages", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", experiments: "Experiments", profile: "Profile" };
+const tabs = { overview: "Overview", reports: "Reports", pages: "Pages", opportunities: "Opportunities", visibility: "AI visibility", changes: "Changes", actions: "Submissions", experiments: "Experiments", profile: "Profile" };
 
 function discoveries(connectors: Connector[], sites: PortfolioItem[]) {
   const known = new Set(sites.map(site => new URL(site.site_url).hostname));
@@ -117,6 +118,7 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
     {page === "pages" && <PagesView site={site} section={section} />}
     {page === "visibility" && <Visibility site={site} section={section} />}
     {page === "experiments" && <Experiments site={site} />}
+    {page === "actions" && <Submissions site={site} section={section} />}
     {page === "changes" && <Changes site_url={site_url} />}
   </>;
 }

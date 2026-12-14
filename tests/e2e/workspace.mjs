@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { actionsUI } from "./actions-ui.mjs";
 import path from "node:path";
 import { discoveryUI } from "./discovery-ui.mjs";
 import { experimentUI } from "./experiment-ui.mjs";
@@ -43,11 +44,13 @@ try {
   await page.getByText("More qualified demo requests", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Changes", exact: true }).click();
   await page.getByLabel("Change title").fill("Added calendar sync comparison");
+  await page.getByLabel("Changed URLs · one per line").fill("https://studio.example.com/sitemap.xml");
   await page.getByRole("button", { name: "Log change" }).click();
   await page.getByText("Added calendar sync comparison", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByText("Added calendar sync comparison", { exact: true }).waitFor();
   await inspect("site-overview");
+  await actionsUI(page, inspect);
   await page.getByRole("link", { name: "Grant an agent access" }).click();
   await page.getByRole("checkbox", { name: /GA4 · 321/ }).uncheck();
   assert.equal(await page.getByLabel("Website", { exact: true }).inputValue(), "https://studio.example.com/");

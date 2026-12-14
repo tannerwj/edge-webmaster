@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — 2026-12-13
+
+- Pin OAuth connections and tokens to a saved hostname. Grant workspace writes without direct provider writes or paid calls. Choose individual linked reports on tokens.
+- Queue and review Google and Bing sitemaps, Bing URL submissions and IndexNow notifications. Check the payload, host, active credentials and Bing quota before sending. Record provider receipts and manually reconcile uncertain delivery.
+- Connect change history to submissions and show requests awaiting a decision in the portfolio. Existing connections retain their original scopes.
+
 ## 0.5.0 — 2026-12-13
 
 - Save repeatable question sets and inspect coverage by engine, model, method and day. Compare only complete groups using equal weights. Review results against the same brand list.

@@ -40,12 +40,11 @@ export async function openSecret(env: object, sealed: string): Promise<string> {
 }
 
 export async function getCredential<T>(env: CredEnv, key: string): Promise<T | null> {
-  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1")
-    .bind(`cred:${key}`)
-    .first<{ value: string }>();
-  if (!row) return null;
+  const sealed = env.credentialSnapshot ? env.credentialSnapshot.get("cred:" + key) :
+    (await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind("cred:" + key).first<{ value: string }>())?.value;
+  if (!sealed) return null;
   try {
-    return JSON.parse(await openSecret(env, row.value)) as T;
+    return JSON.parse(await openSecret(env, sealed)) as T;
   } catch {
     return null;
   }
@@ -65,6 +64,7 @@ export async function deleteCredential(env: CredEnv, key: string): Promise<void>
 }
 
 export interface CredEnv {
+  credentialSnapshot?: ReadonlyMap<string, string>;
   DB: D1Database;
   DEPLOYMENT_SECRET?: string;
   SETUP_TOKEN?: string;

@@ -85,6 +85,20 @@ for (const [scope, resource, access] of [
     const denied = await call("tools/call", { name: "execute", arguments: { code: "return gsc.submit_sitemap({});" } }).then(r => r.json());
     assert.match(denied.result.content[0].text, /Unknown or unconfigured/);
   }
+  let awaiting;
+  const dashboard = (name, args) => fetch(base + "/api/workspace/" + name, { method: "POST",
+    headers: { cookie: session, "content-type": "application/json" }, body: JSON.stringify(args) }).then(r => r.json());
+  if (pinned && scope === "write") {
+    const action = async external_id => {
+      const args = { site_url, operation: "gsc_submit_sitemap", external_id, reason: "New index", urls: [site_url + external_id + ".xml"] };
+      const data = await call("tools/call", { name: "sites_propose_action", arguments: args }).then(r => r.json());
+      const { id, digest } = data.result.structuredContent.action;
+      return { site_url, id, digest, confirm: new URL(site_url).hostname };
+    };
+    const reviewed = await dashboard("send_action", await action("oauth-accepted"));
+    assert.equal(reviewed.status, "succeeded", JSON.stringify(reviewed));
+    awaiting = await action("oauth-withdrawn");
+  }
   const refresh = await fetch(server.token_endpoint, { method: "POST", body: new URLSearchParams({
     grant_type: "refresh_token", refresh_token, client_id, resource,
   }) });
@@ -98,5 +112,6 @@ for (const [scope, resource, access] of [
   else assert.equal(items[0].metadata.grants, undefined);
   assert.equal((await fetch(inbox + "?id=" + items[0].id, { method: "DELETE", headers: { cookie: session } })).status, 200);
   assert.equal((await call("tools/list")).status, 401);
+  if (awaiting) assert.equal((await dashboard("get_action", awaiting)).status, "withdrawn");
 }
 console.log("PASS OAuth discovery, PKCE consent, read/write catalog, sandbox access, listing and revocation");

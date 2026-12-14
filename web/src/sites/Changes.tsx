@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { fmtDate } from "../api";
 import { CHANGE_KINDS, type SiteChange } from "../../../src/sites/model";
-import { field, lines, reason, useData, workspace } from "./client";
+import { Link } from "../components/nav";
+import { field, lines, reason, rootPath, useData, workspace } from "./client";
 
 export function History({ changes }: { changes: SiteChange[] }) {
   if (!changes.length) return <p className="muted">Deployments, edits and notes will appear here.</p>;
@@ -11,11 +12,25 @@ export function History({ changes }: { changes: SiteChange[] }) {
       {item.notes && <p>{item.notes}</p>}
       {item.urls.length > 0 && <details><summary>{item.urls.length} changed URLs</summary>
         {item.urls.map(url => <a key={url} href={url} rel="noreferrer" target="_blank">{url}</a>)}</details>}
+      {item.urls.length > 0 && <Link href={rootPath(item.site_url, "actions/new") + "?change=" + item.id}>Prepare submission →</Link>}
       {item.external_id && <code>{item.external_id}</code>}
     </li>)}</ol>;
 }
 
+function SingleChange({ site_url, id }: { site_url: string; id: string }) {
+  const { data, error } = useData<SiteChange>("get_change", { site_url, id });
+  return <section className="card">
+    <Link href={rootPath(site_url, "changes")}>← All changes</Link>
+    {data ? <History changes={[data]} /> : <p role="status">{error ?? "Loading change…"}</p>}
+  </section>;
+}
+
 export function Changes({ site_url }: { site_url: string }) {
+  const id = new URLSearchParams(location.search).get("id");
+  return id ? <SingleChange site_url={site_url} id={id} /> : <RecentChanges site_url={site_url} />;
+}
+
+function RecentChanges({ site_url }: { site_url: string }) {
   const { data, error, reload } = useData<{ changes: SiteChange[] }>("list_changes", { site_url, limit: 100 });
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);

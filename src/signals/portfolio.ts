@@ -5,15 +5,20 @@ import { integer } from "../sites/validate";
 import { siteBriefs } from "./brief";
 import { SOURCES, type Brief, type Focus, type Portfolio, type PortfolioItem, type Source } from "./model";
 
-type Recent = Pick<PortfolioItem, "unreviewed" | "last_change" | "site_url">;
+type Recent = Pick<PortfolioItem, "approvals" | "unreviewed" | "last_change" | "site_url">;
 
-async function activity(ctx: ToolCtx, roots: string[]) {
+async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
+  const roots = Object.fromEntries(sites.map(s => [s.site_url, s.properties]));
   const { results } = await ctx.env.DB.prepare(
-    `SELECT s.value AS site_url,
-     (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.value AND a.review IS NULL) AS unreviewed,
-     (SELECT max(occurred_at) FROM site_changes c WHERE c.site_url=s.value) AS last_change
+    `SELECT s.key AS site_url,
+     (SELECT count(*) FROM site_actions a WHERE a.site_url=s.key
+       AND (a.status='uncertain' OR (a.status='sending' AND a.updated_at<=unixepoch()-600)
+         OR (a.status='pending' AND a.expires_at>unixepoch()))
+       AND (?2 OR a.property=json_extract(s.value,'$.' || a.provider))) AS approvals,
+     (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.key AND a.review IS NULL) AS unreviewed,
+     (SELECT max(occurred_at) FROM site_changes c WHERE c.site_url=s.key) AS last_change
      FROM json_each(?1) s`,
-  ).bind(JSON.stringify(roots)).all<Recent>();
+  ).bind(JSON.stringify(roots), ctx.administrator ? 1 : 0).all<Recent>();
   return new Map(results.map(r => [r.site_url, r]));
 }
 
@@ -28,8 +33,10 @@ function collection(sources: Source[], failed: boolean): Focus {
     reason: sources.map(s => SOURCES[s].name).join(", "), next_read: "sites.get_brief", page: "reports" };
 }
 
-function nextStep(brief: Brief, due: Source[], failed: Source[], unreviewed: number, experiments: number): Focus {
+function nextStep(brief: Brief, due: Source[], failed: Source[], { unreviewed, approvals }: Recent, experiments: number): Focus {
   const options: Focus[] = [];
+  if (approvals) options.push({ priority: 89, kind: "approval", title: "Review submissions",
+    reason: approvals + " awaiting an owner decision", next_read: "sites.list_actions", page: "actions" });
   if (experiments) options.push({ priority: 83, kind: "experiment", title: "Measure completed windows",
     reason: experiments + " ready for measurement", next_read: "sites.list_experiments", page: "experiments" });
   if (failed.length) options.push(collection(failed, true));
@@ -57,21 +64,21 @@ function summarize(brief: Brief, recent: Recent, experiments: number) {
     ...recent, due, failed, experiments, alerts: brief.opportunities.filter(o => o.kind === "threshold").length,
     reports: brief.reports.length, monitors: brief.watches.length, active: brief.opportunities.length,
     latest_report: Math.max(0, ...brief.reports.map(r => r.captured_at)) || null,
-    focus: nextStep(brief, due, failed, recent.unreviewed, experiments),
+    focus: nextStep(brief, due, failed, recent, experiments),
   };
 }
 
 function rollup(items: PortfolioItem[]) {
   return items.reduce((total, s) => ({
-    alerts: total.alerts + s.alerts, experiments: total.experiments + s.experiments, due: total.due + s.due.length, active: total.active + s.active,
+    approvals: total.approvals + s.approvals, alerts: total.alerts + s.alerts, experiments: total.experiments + s.experiments, due: total.due + s.due.length, active: total.active + s.active,
     unreviewed: total.unreviewed + s.unreviewed, failed: total.failed + s.failed.length,
-  }), { alerts: 0, experiments: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
+  }), { approvals: 0, alerts: 0, experiments: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
 }
 
 async function portfolio(ctx: ToolCtx, args: Args): Promise<Portfolio> {
   const limit = integer(args.limit ?? 12, 1, 25, "Limit");
   const { sites, next } = await listSites(ctx, { limit, after: args.after });
-  const [briefs, recent, ready] = await Promise.all([siteBriefs(ctx, sites), activity(ctx, sites.map(s => s.site_url)), dueExperiments(ctx, sites)]);
+  const [briefs, recent, ready] = await Promise.all([siteBriefs(ctx, sites), activity(ctx, sites), dueExperiments(ctx, sites)]);
   const items = sites.map((site, i) => ({
     ...site, ...summarize(briefs[i]!, recent.get(site.site_url)!, ready.get(site.site_url) ?? 0),
   })).sort((a, b) => b.focus.priority - a.focus.priority || a.site_url.localeCompare(b.site_url));

@@ -1,3 +1,4 @@
+import { actionAdministration } from "../actions/tools";
 import { engineAdministration } from "../visibility/permissions";
 import { readJson } from "../read-json";
 import type { Env } from "../registry";
@@ -12,13 +13,16 @@ export async function workspaceRequest(req: Request, env: Env, ctx: ExecutionCon
       req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")
     return json({ error: "Use a same-origin JSON POST." }, 403);
   const name = url.pathname.slice("/api/workspace/".length);
-  const tool = [...siteTools, ...engineAdministration].find(t => t.name === "sites_" + name);
+  const tool = [...siteTools, ...engineAdministration, ...actionAdministration].find(t => t.name === "sites_" + name);
   if (!tool) return json({ error: "Unknown workspace operation." }, 404);
   try {
     const args = await readJson(req);
     if (!isRecord(args)) throw new OpError("Use a JSON object.");
-    const result = await tool.handler({ env, scope: "write", tokenId: "dashboard" }, args);
-    if (tool.write) audit(ctx, env, actor, tool.name, "");
+    const result = await tool.handler({ env, scope: "write", tokenId: "dashboard", administrator: { identity: actor, origin: url.origin } }, args);
+    if (tool.write) {
+      const detail = name.endsWith("_action") && typeof args.id === "string" ? args.id : "";
+      audit(ctx, env, actor, tool.name, detail);
+    }
     return json(result, 200, { "cache-control": "no-store" });
   } catch (error) {
     if (error instanceof OpError) return json({ error: error.message }, 400);

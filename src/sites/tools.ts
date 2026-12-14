@@ -1,3 +1,4 @@
+import { actionTools } from "../actions/tools";
 import { evidenceTools } from "../evidence/tools";
 import { studyTools } from "../studies/tools";
 import { experimentTools } from "../experiments/tools";
@@ -13,7 +14,7 @@ import { brief, reviewFinding } from "../signals/brief";
 import { getReport, refreshReports, reportHistory } from "../signals/store";
 import { obj, type ToolDef } from "../registry";
 import { CHANGE_KINDS, PROVIDERS } from "./model";
-import { changesFor, getSite, listChanges, listSites, recordChange, saveSite } from "./store";
+import { changesFor, getChange, getSite, listChanges, listSites, recordChange, saveSite } from "./store";
 
 const text = { type: "string" };
 const strings = { type: "array", items: text };
@@ -34,6 +35,7 @@ export const siteTools: ToolDef[] = [
   ...experimentTools,
   ...studyTools,
   ...evidenceTools,
+  ...actionTools,
   ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,
@@ -57,6 +59,7 @@ export const siteTools: ToolDef[] = [
     }),
   siteTool("save_site", "Create a website or replace its full profile using the current revision. Only unrestricted writers can replace property links. Omit properties to preserve them.",
     saveSite, { name: text, profile, properties, revision: number }, ["name", "profile"], true),
+  siteTool("get_change", "Read a specific change and its public URLs by ID.", getChange, { id: text }, ["id"]),
   siteTool("list_changes", "Read recent deployments, content changes and notes. since is Unix seconds.",
     listChanges, { since: number, limit: number }),
   siteTool("record_change", "Record a completed deployment, content edit or other change. Use external_id for idempotency, such as a release ID. Times are Unix seconds.",

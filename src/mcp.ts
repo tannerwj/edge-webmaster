@@ -11,7 +11,7 @@ import { accessEmail } from "./access";
 import { authenticateAgentToken, touchToken, trackCall, type AgentToken } from "./store";
 import { json, isRecord, OpError, str } from "./util";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MODERN_VERSION = "2026-07-28";
 const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: VERSION };
@@ -150,7 +150,7 @@ async function callTool(
     });
   }
   if (name === "execute") {
-    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, scope: auth.scope, grants: auth.grants, mode: auth.mode }));
+    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode }));
   }
   const tools = await liveToolsFor(env, auth.grants, auth.mode);
   const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
@@ -164,7 +164,7 @@ async function callTool(
   }
   const started = Date.now();
   try {
-    const result = await tool.handler({ env, tokenId: auth.id, scope: auth.scope }, args);
+    const result = await tool.handler({ env, tokenId: auth.id, agentName: auth.name, scope: auth.scope }, args);
     trackCall(ctx, env, name, started, null, auth.id);
     return ok({
       content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

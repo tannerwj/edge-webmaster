@@ -1,15 +1,15 @@
-import { AuthorizationError, OAuthAuthorizationServer, OAuthResourceServer, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { AuthorizationError, type OAuthAuthorizationServer, OAuthResourceServer, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { agentServer, locateGrant } from "./oauth-server";
 import { handleMcp } from "./mcp";
 import { resolveIdentity } from "./prefs";
 import type { Env } from "./registry";
-import { json, OpError, randomToken, str } from "./util";
+import { isRecord, json, OpError, randomToken, str } from "./util";
 import { permissionFor, storedPermission } from "./policy";
 
 const endpoint = "/mcp";
 const legacyEndpoint = "/mcp/connect";
 const protectedResource = "/.well-known/oauth-protected-resource";
 const authorize = "/agent-oauth/authorize";
-const scopes = ["read", "write"];
 const escape = (value: string) => value.replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[c]!);
@@ -96,7 +96,7 @@ async function submitConsent(req: Request, api: OAuthHelpers, userId: string, en
   return new Response(null, { status: 303, headers });
 }
 
-async function agentConnections(req: Request, api: OAuthHelpers, userId: string) {
+async function agentConnections(req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method === "GET") {
     const cursor = new URL(req.url).searchParams.get("cursor") ?? undefined;
     return json(await api.listUserGrants(userId, { cursor }));
@@ -104,7 +104,13 @@ async function agentConnections(req: Request, api: OAuthHelpers, userId: string)
   if (req.method === "DELETE") {
     const id = new URL(req.url).searchParams.get("id");
     if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) return json({ error: "Invalid connection." }, 400);
+    const grant = await locateGrant(api, userId, g => g.id === id);
     await api.revokeGrant(id, userId);
+    if (isRecord(grant?.metadata) && typeof grant.metadata.actor === "string") {
+      await env.DB.prepare(
+        "UPDATE site_actions SET status='withdrawn',updated_at=unixepoch(),decision='Connection revoked.' WHERE actor=?1 AND status='pending'",
+      ).bind(grant.metadata.actor).run();
+    }
     return json({ ok: true });
   }
   return new Response(null, { status: 405 });
@@ -119,7 +125,7 @@ async function manageOAuth(req: Request, env: Env, api: OAuthHelpers) {
   }
   const userId = encodeURIComponent(identity.key);
   try {
-    return isConsent ? await authorizeAgent(req, api, userId, env) : await agentConnections(req, api, userId);
+    return isConsent ? await authorizeAgent(req, api, userId, env) : await agentConnections(req, api, userId, env);
   } catch (error) {
     if (isConsent && (error instanceof AuthorizationError || error instanceof OpError)) {
       return consentPage(`<h1>Could not connect this agent</h1><p>${escape(error.message)}</p>`, undefined, 400);
@@ -157,11 +163,7 @@ export function routeAgentOAuth(req: Request, env: Env, ctx: ExecutionContext) {
   const resource = resourcePath(pathname);
   const manage = pathname === authorize || pathname === "/api/agent-connections";
   if (!resource && !manage && !pathname.startsWith("/agent-oauth/") && pathname !== "/.well-known/oauth-authorization-server") return null;
-  const server = new OAuthAuthorizationServer<Env>({
-    issuer: origin, authorizeEndpoint: authorize, tokenEndpoint: "/agent-oauth/token",
-    clientRegistrationEndpoint: "/agent-oauth/register", scopesSupported: scopes,
-    resources: [origin + endpoint, origin + legacyEndpoint], defaultResource: origin + endpoint,
-  });
+  const server = agentServer(origin);
   if (manage) return manageOAuth(req, env, server.getOAuthApi(env));
   if (resource) return serveResource(req, env, ctx, server, origin + resource);
   return server.fetch(req, env, ctx);

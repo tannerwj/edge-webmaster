@@ -135,6 +135,11 @@ globalThis.fetch = async (input, init) => {
       decodeURIComponent(url.pathname) === "/webmasters/v3/sites/sc-domain:new.example.com") {
     return new Response(null, { status: 204 });
   }
+  if (url.hostname === "www.googleapis.com" && method === "PUT" &&
+      decodeURIComponent(url.pathname).startsWith("/webmasters/v3/sites/sc-domain:example.com/sitemaps/https://")) {
+    if (url.pathname.includes("unconfirmed")) return Response.json({ error: { message: "private diagnostic" } }, { status: 503 });
+    return new Response(null, { status: 204 });
+  }
   if (url.hostname === "api.cloudflare.com" && new Headers(init.headers).get("authorization") === "Bearer cloudflare-fixture") {
     const base = "/client/v4/zones";
     const zonePath = base + "/" + zone;

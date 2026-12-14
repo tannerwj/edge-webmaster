@@ -13,6 +13,8 @@ export interface Env extends CredEnv {
 
 export type AccessMode = "site" | "review" | "direct";
 export interface ToolCtx {
+  administrator?: { identity: string; origin: string };
+  agentName?: string;
   mode?: AccessMode;
   grants?: Record<string, string[]> | null;
   env: Env;

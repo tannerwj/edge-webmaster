@@ -8,6 +8,7 @@ import { tokenStillActive, trackCall } from "./store";
 import { isRecord, OpError } from "./util";
 
 interface SandboxProps {
+  agentName?: string;
   mode?: AccessMode;
   tokenId: string;
   scope: "read" | "write";
@@ -40,7 +41,7 @@ export class WebmasterCodeSandbox extends WorkerEntrypoint<Env> {
       throw new Error(`${tool.name} requires write access. This connection is read-only.`);
     }
     try {
-      return await tool.handler({ env: this.env, tokenId: active.id, scope: active.scope }, args ?? {});
+      return await tool.handler({ env: this.env, tokenId: active.id, agentName: props.agentName, scope: active.scope }, args ?? {});
     } catch (e) {
       throw new Error(e instanceof OpError ? e.message : `Internal error: ${e instanceof Error ? e.message : String(e)}`);
     }

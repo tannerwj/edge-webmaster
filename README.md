@@ -21,7 +21,7 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 ## Give an agent a site to manage
 
-Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Under **Agent access**, grant the site and only the provider properties that agent needs. A site grant alone lets an agent read shared context and local evidence. It does not grant provider access.
+Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Choose **Grant an agent access** from the overview and select **One website** to keep an agent on that host. A website writer can collect reports and prepare submissions. Use **Submissions** to review the exact provider, property and URLs before sending.
 
 Ask a connected agent to run this read-only check in code mode.
 
@@ -46,7 +46,7 @@ return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, f
 
 ## Connect an agent
 
-Open **Agent access**, copy the MCP URL and add it to an OAuth-capable client. When your browser opens, choose read-only or read/write access for the connected tools. Review or revoke each approval under **Your connected agents**.
+Open **Agent access**, copy the MCP URL and add it to an OAuth-capable client. When your browser opens, choose a website or portfolio access, then read or write. For a portfolio agent, provider reads with workspace writes let it maintain local evidence and queue submissions. Direct access also allows provider writes with a write scope. Review or revoke each approval under **Your connected agents**.
 
 Existing installations can enable the consent flow by adding the OAuth storage binding and checking their Access routes. For scheduled jobs, open **Automation tokens** to choose a lifetime, permissions, connectors, and optional site restrictions. Both OAuth clients and automation tokens use `/mcp`. [Enable agent sign-in](DEPLOY.md#enable-agent-sign-in)
 

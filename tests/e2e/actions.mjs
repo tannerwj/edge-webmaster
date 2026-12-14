@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { admin, base, cookie, post, token, workspace } from "./site-client.mjs";
+
+const site_url = "https://new.example.com/";
+const site = await workspace("get_context", { site_url });
+const pinned = { mode: "site", site_url, revision: site.revision };
+const writer = await token("write", null, pinned);
+const reader = await token("read", null, pinned);
+const hidden = await token("write", null, { ...pinned, providers: [] });
+const colleague = await token("write", null, { mode: "review" });
+const ask = "sites_propose_action";
+const list = "sites_list_actions";
+const urls = [site_url + "article?lang=en"];
+const { change } = await workspace("record_change", { site_url, title: "Update article", kind: "content", urls });
+const p = { site_url, urls, external_id: "content-v1", change_id: change.id, reason: "Changed the article", operation: "indexnow_submit_urls" };
+await reader.call(ask, p, 403);
+assert.ok((await hidden.call(ask, p)).isError);
+for (const invalid of [{ urls: [site_url + "wrong"] }, { change_id: "missing" }, { urls: ["https://example.com/"] },
+  { urls: [site_url + "#section"] }, { operation: "bing_remove_sitemap" }, { property: "changed" }, { mode: "direct" }]) {
+  assert.ok((await writer.call(ask, { ...p, ...invalid })).isError);
+}
+const attempts = await Promise.all([1, 2, 3].map(() => writer.value(ask, p)));
+assert.equal(attempts.filter(a => a.created).length, 1);
+assert.equal(new Set(attempts.map(a => a.action.id)).size, 1);
+const first = attempts[0];
+assert.doesNotMatch(JSON.stringify(first), /credential_hash|tok_|target_hash|bing-fixture/);
+assert.equal(first.action.requested_by, "site tests");
+assert.equal(first.action.status, "pending");
+assert.equal(first.action.own, true);
+assert.ok((await writer.call(ask, { ...p, reason: "Another reason" })).isError);
+assert.ok((await writer.call(ask, { ...p, external_id: "duplicate" })).isError);
+const ref = a => ({ site_url, id: a.id, digest: a.digest, confirm: new URL(site_url).hostname });
+const approve = ref(first.action);
+assert.equal((await colleague.value("sites_get_action", approve)).own, false);
+assert.ok((await colleague.call("sites_withdraw_action", approve)).isError);
+assert.ok((await hidden.call("sites_get_action", approve)).isError);
+assert.equal((await hidden.value(list, { site_url })).actions.length, 0);
+assert.equal((await reader.value(list, { site_url, status: "pending" })).actions.length, 1);
+assert.equal((await reader.execute("return sites.portfolio({});")).totals.approvals, 1);
+assert.equal((await hidden.execute("return sites.portfolio({});")).totals.approvals, 0);
+assert.ok((await colleague.call("sites_send_action", approve)).isError);
+assert.match(await writer.execute("return sites.send_action(" + JSON.stringify(approve) + ");", true), /Unknown or unconfigured/);
+for (const patch of [{ digest: "" }, { confirm: "another.example.com" }, { urls: [site_url] }, { site_url: "https://raw.example.com/" }])
+  await workspace("send_action", { ...approve, ...patch }, 400);
+const path = "/api/workspace/send_action";
+assert.equal((await post(path, approve)).status, 401);
+assert.equal((await post(path, approve, { cookie, origin: "https://example.org" })).status, 403);
+const sent = await Promise.all([1,2,3].map(() => post(path, approve, { cookie })));
+assert.deepEqual(sent.map(r => r.status).sort((a,b) => a - b), [200, 400, 400]);
+const outcome = await writer.value("sites_get_action", approve);
+assert.equal(outcome.status, "succeeded");
+assert.match(outcome.receipt, /202/);
+assert.ok((await writer.call(ask, { ...p, external_id: "duplicate-again" })).isError);
+assert.equal((await writer.value(ask, p)).created, false);
+const request = async (id, op = "gsc_submit_sitemap", links = [site_url + id + ".xml"]) => {
+  const data = { site_url, operation: op, urls: links, external_id: id, reason: "Release " + id };
+  return ref((await writer.execute("return sites.propose_action(" + JSON.stringify(data) + ");")).action);
+};
+for (const proposal of [await request("gsc"), await request("sitemap", "bing_submit_sitemap"), await request("bing", "bing_submit_urls", urls)])
+  assert.equal((await workspace("send_action", proposal)).status, "succeeded");
+const tooMany = await request("quota", "bing_submit_urls", Array.from({ length: 11 }, (_, i) => site_url + i));
+assert.match((await workspace("send_action", tooMany, 400)).error, /quota/);
+assert.equal((await writer.value("sites_withdraw_action", tooMany)).status, "withdrawn");
+await workspace("send_action", tooMany, 400);
+const declined = await request("reject");
+assert.equal((await workspace("reject_action", { ...declined, note: "Not published yet" })).status, "rejected");
+await workspace("send_action", declined, 400);
+const failed = await request("unconfirmed");
+const result = await workspace("send_action", failed);
+assert.equal(result.status, "uncertain");
+assert.match(result.receipt, /503/);
+assert.doesNotMatch(result.receipt, /private diagnostic/);
+await workspace("send_action", failed, 400);
+assert.ok((await writer.call(ask, { site_url, urls: result.urls, external_id: "dup", operation: result.operation, reason: "Retry" })).isError);
+assert.equal((await workspace("resolve_action", { ...failed, note: "Checked Search Console", result: "confirmed" })).status, "confirmed");
+const rotated = await request("rotate", "bing_submit_urls", [site_url + "other"]);
+await admin("/api/connectors/bing-webmaster/configure", { api_key: "bing-fixture" });
+assert.match((await workspace("send_action", rotated, 400)).error, /connection/);
+assert.ok((await reader.value(list, { site_url, limit: 2 })).next);
+const dated = await request("dated");
+await workspace("save_site", { site_url, name: site.name, profile: site.profile, properties: site.properties, revision: site.revision });
+assert.equal((await workspace("get_action", dated)).status, "stale");
+await workspace("send_action", dated, 400);
+const revoked = await request("withdraw");
+assert.equal((await fetch(base + "/api/tokens/" + writer.record.id, { method: "DELETE", headers: { cookie } })).status, 200);
+assert.equal((await workspace("get_action", revoked)).status, "withdrawn");
+await workspace("send_action", revoked, 400);
+console.log("PASS four reviewed operations, immutable payloads, parallel approval, quota, uncertain delivery, revocation and rotation");

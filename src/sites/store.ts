@@ -92,6 +92,14 @@ export async function changesFor(ctx: ToolCtx, site: string, limit: number, sinc
   return results.map(parseChange);
 }
 
+export async function getChange(ctx: ToolCtx, args: Args) {
+  const site = await getSite(ctx, args);
+  const row = await ctx.env.DB.prepare(`SELECT ${changeFields} FROM site_changes WHERE site_url=?1 AND id=?2`)
+    .bind(site.site_url, textField(args.id, "Change ID", 80, true)).first<ChangeRow>();
+  if (!row) throw new OpError("No matching change on this site.");
+  return parseChange(row);
+}
+
 export async function listChanges(ctx: ToolCtx, args: Args) {
   const site = await getSite(ctx, args);
   const limit = integer(args.limit ?? 15, 1, 100, "Limit");

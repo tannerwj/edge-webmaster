@@ -5,7 +5,7 @@ import { Link } from "../components/nav";
 import { labels, rootPath } from "./client";
 import { quantity, when } from "./shared";
 
-const queues = { all: "All sites", alerts: "Alerts", due: "Due reports", experiments: "Tests ready", failed: "Failed collections", active: "Opportunities", unreviewed: "Answers to review" };
+const queues = { all: "All sites", alerts: "Alerts", approvals: "Submissions", due: "Due reports", experiments: "Tests ready", failed: "Failed collections", active: "Opportunities", unreviewed: "Answers to review" };
 export type Queue = keyof typeof queues;
 
 export function matches(site: PortfolioItem, queue: Queue) {
@@ -50,6 +50,7 @@ export function SiteCard({ item: s, compact }: { item: PortfolioItem; compact: b
     <div className="portfolio-meta">
       <small>{s.active} open · {quantity(s.unreviewed, "answer")} pending</small>
       <small>{quantity(s.reports, "report")} · {s.monitors} monitored · {s.due.length} due</small>
+      {s.approvals > 0 && <Link className="small" href={rootPath(s.site_url, "actions")}>{quantity(s.approvals, "submission")} to review →</Link>}
       {s.experiments > 0 && <small>{s.experiments} ready to measure</small>}
       {s.latest_report && <small>Last collection {when(s.latest_report)}</small>}
       {s.last_change && <small>Last change {when(s.last_change)}</small>}
