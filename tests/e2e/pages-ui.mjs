@@ -41,6 +41,7 @@ export async function pagesUI(page, inspect) {
   await page.getByLabel("Page title").fill("Studio plans");
   await page.getByLabel("Page topic").fill("Scheduling");
   await page.getByLabel("Purchase intent from").fill("5");
+  await page.getByLabel(/Firsthand evidence, one point/).fill("Example invoice for five studios");
   await page.getByLabel("Internal links have been checked").check();
   await page.getByLabel(/Outgoing links on this site/).fill("/calendar");
   await button("Save page record").click();

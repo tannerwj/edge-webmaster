@@ -1,5 +1,6 @@
 import { dashboardAssets, panelFailure } from "./assets.mjs";
 import assert from "node:assert/strict";
+import { coverageUI } from "./coverage-ui.mjs";
 import { bingAIUI } from "./bing-ai-ui.mjs";
 import { releasesUI } from "./releases-ui.mjs";
 import { tasksUI } from "./tasks-ui.mjs";
@@ -130,6 +131,7 @@ try {
   await experimentUI(page, inspect);
   await releasesUI(page, inspect);
   await bingAIUI(page, inspect);
+  await coverageUI(page, inspect);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await inspect("signals-picker");

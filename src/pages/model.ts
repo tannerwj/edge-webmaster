@@ -107,6 +107,7 @@ export interface PageListing extends PageScope {
 }
 
 export interface PageView extends PageDetails, PageScope {
+  answer_targets: import("../coverage/model").PageTarget[];
   bing_grounding: { query: string; citations: number }[];
   tasks: import("../tasks/model").TaskSummary[];
   links: { incoming: string[]; outgoing: string[]; broken: string[]; duplicates: string[]; suggested: string[] };

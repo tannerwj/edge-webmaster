@@ -31,6 +31,10 @@ export const WORKFLOWS = {
     title: "Trace Bing AI citations",
     description: "Review reported grounding queries, cited pages and meaningful changes between exported periods.",
   },
+  answer_map: {
+    title: "Map buyer questions to evidence",
+    description: "Inspect observed searches, page matches and firsthand evidence for a buyer’s decision.",
+  },
   recommendation_gaps: {
     title: "Find recommendation gaps",
     description: "Identify where another brand is preferred, inspect cited publishers and plan a measurable test.",

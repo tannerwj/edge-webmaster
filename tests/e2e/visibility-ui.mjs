@@ -27,6 +27,9 @@ export async function visibilityUI(page, inspect) {
   await page.getByLabel("Model or version").fill("Local model");
   await page.getByLabel("Full answer").fill("Northwind charges for calendar sync. I recommend Harbor Calendar for its low price. Second choice is Plum Clock. <script>throw 'malicious'</script>");
   await page.getByLabel(/Additional citation URLs/).fill("https://reviews.example.org/best-studio-booking\nhttps://studio.example.com/pricing");
+  await page.getByText("Observation time, searches and follow-ups").click();
+  await page.getByLabel(/Searches made by the engine/).fill("best studio calendar");
+  await page.getByLabel(/Suggested follow-up questions/).fill("What is the cost for five studios?");
   await button("Save and review").click();
   await page.getByText(/Other brands in this answer/).click();
   await page.getByLabel("Additional brand name").fill("Plum Clock");

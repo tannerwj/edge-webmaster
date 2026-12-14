@@ -1,3 +1,4 @@
+import { pageTargets } from "../coverage/targets";
 import { applyLive } from "../releases/live";
 import { taskPreview } from "../tasks/read";
 import type { ToolCtx } from "../registry";
@@ -109,5 +110,8 @@ export async function getPage(ctx: ToolCtx, args: Args): Promise<PageView> {
   const url = sitePage(args.url, site.site_url);
   const [{ map, scope, evidence }, tasks] = await Promise.all([inventory(ctx, site, url), taskPreview(ctx, site, url)]);
   const page = map.get(url)!;
-  return { ...page, ...scope, ...evidence, tasks, links: await linkDetail(ctx, site.site_url, url, page.inventory) };
+  const [links, answer_targets] = await Promise.all([
+    linkDetail(ctx, site.site_url, url, page.inventory), pageTargets(ctx,site.site_url,url,page.inventory),
+  ]);
+  return { ...page, ...scope, ...evidence, tasks, links, answer_targets };
 }

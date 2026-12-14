@@ -1,3 +1,4 @@
+import { targetCounts } from "../coverage/targets";
 import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
 import { choice, integer, textField } from "../sites/validate";
@@ -107,12 +108,13 @@ export function visibilityFindings(report: Analysis) {
 }
 
 export async function visibilitySnapshot(ctx: ToolCtx, site: Site): Promise<ReportData> {
-  const result = await analyzeSite(ctx, site, {});
+  const [result,targets] = await Promise.all([analyzeSite(ctx, site, {}),targetCounts(ctx,site.site_url)]);
   const s = result.summary;
   if (!s.answers) throw new OpError("Add an answer in AI visibility before saving a baseline.");
   return {
-    period: "Latest " + s.answers + " observations", coverage: methodology,
+    period: "Latest " + s.answers + " observations", coverage: methodology + " Page selections cover all active questions at collection time.",
     metrics: { citation_rate: s.citation_rate, mention_rate: s.mention_rate, recommendation_rate: s.recommendation_rate,
+      recheck_targets: targets?.recheck ?? null, supported_questions: targets?.supported ?? null,
       first_rate: s.first_rate, answers: s.answers, reviewed: s.reviewed, fact_issues: s.discrepancies },
     tables: {
       Brands: result.brands.slice(0, 25).map(b => ({ brand: b.brand, mentions: b.mentions, recommendations: b.recommendations,

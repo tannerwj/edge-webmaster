@@ -30,6 +30,8 @@ const { sites: work, next } = await sites.portfolio({ limit: 10 })
 return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, focus, due })), next }
 ```
 
+Open **AI visibility → Answer map** to connect buyer questions to pages and firsthand evidence, trace observed searches, and assign a follow-up when a competitor gets recommended. [Map a question to a verified example](docs/sites.md#map-questions-to-pages-and-firsthand-evidence).
+
 Use **Releases** to compare build or crawler observations with your page inventory and retest live URLs after a deployment. Use **Tasks** to queue work for your agents. A website writer can reserve a task, leave a handoff note or submit evidence for the owner to check. Claims expire automatically. [Read the site operations guide](docs/sites.md) for the work queue, URL inventory, report monitors, AI visibility and repeatable evidence reviews.
 
 ## Choose what to connect

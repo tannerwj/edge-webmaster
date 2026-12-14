@@ -1,3 +1,4 @@
+import { coverageTools } from "../coverage/tools";
 import { bingAITools } from "../bing-ai/tools";
 import { releaseTools } from "../releases/tools";
 import { taskTools } from "../tasks/tools";
@@ -44,6 +45,7 @@ export const siteTools: ToolDef[] = [
   ...taskTools,
   ...releaseTools,
   ...bingAITools,
+  ...coverageTools,
   ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,

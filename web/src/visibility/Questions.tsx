@@ -61,6 +61,7 @@ function QuestionItem({ prompt, refresh }: { prompt: Prompt; refresh: () => void
       {prompt.active === 1 && <Link href={lab(prompt.site_url, "answers") + "?import=" + prompt.id}>Add answer</Link>}
       {!!prompt.answers && <Link href={lab(prompt.site_url, "answers") + "?prompt=" + prompt.id}>View answers</Link>}
       <CopyButton label="Copy question" value={prompt.question} />
+      <Link href={lab(prompt.site_url,"coverage/" + prompt.id)}>Answer map</Link>
       <CopyButton label="Copy ID" value={prompt.id} />
       <button disabled={busy} className="ghost btn-small" onClick={() => run(async () => {
         await workspace("set_prompt_active", { site_url: prompt.site_url, prompt_id: prompt.id, active: !prompt.active });

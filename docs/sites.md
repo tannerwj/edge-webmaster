@@ -308,3 +308,29 @@ return sites.bing_ai_report({ ...period, kind: "pairs" })
 ```
 
 Reuse an identical export on retry. For an authorized correction, supply the current table `revision` from `sites.bing_ai_history`. Older revisions are retained. Pass `next` as `offset` to continue. Only comparable rows receive changes. Missing rows are unknown. A decline of at least half from five or more reported citations is a lead for investigation. Bing's sampled grounding phrases describe retrieval. Check the actual cited page, reviewed recommendations and traffic separately.
+
+## Map questions to pages and firsthand evidence
+
+Use **AI visibility → Answer map**, or ask an agent for the `answer_map` playbook. Start with buyer questions and a page inventory. The map can suggest an existing page before any search traffic arrives. When you have observations, record actual searches and follow-ups alongside the original answer. Invented searches would make the report misleading.
+
+1. Open a question and review the reason for its priority. Read the original answer before drawing a conclusion. A cited page can appear alongside an explicit recommendation for a competitor.
+2. Review potential pages. The map considers exact public HTTPS page citations, query-to-page rows in the latest authorized Google Search and Bing AI snapshots, exact topic labels and shared title or topic words. Matched queries use Unicode normalization, case folding and collapsed whitespace. URL suggestions exclude private-looking query strings and known retired, redirected, non-indexable or alternate canonical pages. A suggestion is a lead. Verify the language, market, intent and live page.
+3. Choose a tracked page and record your reason. Optionally select one exact point of firsthand evidence from its inventory. A selected proof represents the reviewer’s judgment. If the page revision changes, its expected status changes or the selection reaches 90 days, the map requests another review. A URL can answer several questions. The detailed page view shows up to 20 assigned questions.
+4. **Draft investigation** opens an editable website task with a question ID and any selected public URL. The task stays within the site. Reports stay behind their provider permissions. Keep confidential provider data out of shared notes and task descriptions.
+
+The ranking assigns up to 30 points for buying intent, 25 for incomplete or stale coverage, 20 for competitor-only recommendations, 10 for recurring terms, 10 for matches in saved query reports and 5 when the site is cited alongside a competitor-only recommendation. Read the breakdown in the question brief. The score helps order investigations. It cannot estimate sales or causal effects.
+
+```js
+const site_url = "https://shop.example.com/"
+const { questions, limited } = await sites.answer_coverage({ site_url, limit: 5 })
+if (!questions.length) return { questions, limited }
+const prompt_id = questions[0].id
+const result = await sites.question_brief({ site_url, prompt_id })
+return { item: result.item, pages: result.pages, branches: result.branches, sources: result.sources, limited: result.limited }
+```
+
+- Use Unix seconds for `since` and `until` for a start-inclusive, end-exclusive answer window. The default is the last 90 days. Saved search and traffic snapshots carry their own dates. Key events are for all sessions landing on that page. They cannot be attributed to an individual search, AI answer or recommendation here.
+- The map ranks up to 100 matching active questions. Use `search` for a question, topic or exact ID and `state` for a work queue. `sites.question_brief` also accepts paused question IDs. Both methods accept up to 25 items at once. Use `next` as `offset`. A brief pages through terms and returns up to ten page candidates.
+- Review the `limited` field. The map uses up to 1,000 recently observed inventory pages, existing target records, and the latest 2,000 observations within an 8 MB metadata budget. Each question keeps up to 5,000 distinct terms. Filtering a large sample or opening one question can recover additional observations. Search and follow-up counts each deduplicate within an answer. Combined counts deduplicate across both. Recurring means at least two UTC days. Reviews made under a different brand list need a fresh assessment before they can contribute to recommendations.
+- Use `sites.get_page` to review the latest inventory. After checking the actual page, send `sites.set_answer_target` with `site_url`, `prompt_id`, `revision` from `item.target_revision`, `url`, `page_revision` from `inventory.revision`, a `note` and optional exact `proof`. To clear, send only the site, question ID, current target revision and `clear: true`. A conflicting revision requires a new review.
+- `sites.check_in` returns `answer_map` counts for all active questions. Unassigned includes both suggested and unmatched pages. A visibility snapshot can monitor `recheck_targets` and `supported_questions`. Use a fixed study to measure recommendation changes.

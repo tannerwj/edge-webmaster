@@ -49,3 +49,11 @@
   .lab .node { padding: 7px; }
   .lab .card { padding: 14px; }
 }
+
+.lab .answer-frequency { width: 100%; height: 14px; margin-top: 8px; }
+.lab .answer-frequency::-webkit-meter-optimum-value { background: var(--accent); }
+.lab .answer-frequency::-webkit-meter-bar { background: var(--surface-muted); border: 0; }
+.lab .review-layout .card-head > div { min-width: 0; }
+.lab .review-layout blockquote { margin: 14px 0; padding-left: 12px; border-left: 3px solid var(--accent); }
+.lab .review-layout .lab-item strong { overflow-wrap: anywhere; }
+.lab .review-layout .lab-item .pill { flex-shrink: 0; }

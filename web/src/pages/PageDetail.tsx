@@ -6,7 +6,8 @@ import { pagePath, rootPath, useData, type Context } from "../sites/client";
 import { External, FindingView } from "../sites/FindingView";
 import { DataTable, MetricsRow } from "../sites/Numbers";
 import { Progress, when } from "../sites/shared";
-import { evidence } from "../visibility/shared";
+import { STATE_NAMES } from "../../../src/coverage/model";
+import { evidence, lab } from "../visibility/shared";
 import { Coverage } from "./Coverage";
 import { Inspections } from "./Inspections";
 import { PagePerformance } from "../sites/Vitals";
@@ -54,6 +55,11 @@ function Evidence({ item, site_url }: { item: PageView; site_url: string }) {
     <p className="small"><Link href={rootPath(site_url, "experiments") + "?url=" + encodeURIComponent(item.url)}>Plan an experiment on this page →</Link></p>
     {Object.keys(item.metrics).length ? <MetricsRow metrics={{ ...item.metrics }} /> :
       <p className="muted">No matching metrics in the latest report samples. <Link href={rootPath(site_url, "reports")}>Collect reports</Link></p>}
+    {item.answer_targets.length > 0 && <><h3>Buyer questions assigned to this page</h3>
+      {item.answer_targets.map(q => <p key={q.prompt_id}>
+        <Link href={lab(site_url,"coverage/" + q.prompt_id)}>{q.question}</Link> · {STATE_NAMES[q.state]}{q.active ? "" : " · Paused"}
+      </p>)}
+    </>}
     {item.bing_grounding.length > 0 && <><h3>Bing AI grounding queries</h3><DataTable rows={item.bing_grounding} /></>}
     {item.queries.length > 0 && <><h3>Queries reaching this page</h3><DataTable rows={item.queries} /></>}
     {item.examples.length > 0 && <div className="row small">Cited in

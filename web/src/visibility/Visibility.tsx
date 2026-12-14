@@ -1,5 +1,6 @@
-import { Link } from "../components/nav";
+import { SectionNav } from "../components/SectionNav";
 import type { Context } from "../sites/client";
+import { AnswerMap } from "../coverage/AnswerMap";
 import { BingAI } from "../bing-ai/BingAI";
 import { Studies } from "../studies/Studies";
 import { Questions } from "./Questions";
@@ -12,16 +13,16 @@ import { Influence } from "./Influence";
 import { Runs } from "./Runs";
 import { lab } from "./shared";
 
-const sections = { "": "Summary", questions: "Questions", studies: "Studies", answers: "Answers", positioning: "Positioning", evidence: "Evidence", influence: "Influence", bing: "Bing AI", runs: "API runs" };
+const sections = { "": "Summary", questions: "Questions", coverage: "Answer map", studies: "Studies", answers: "Answers", positioning: "Positioning", evidence: "Evidence", influence: "Influence", bing: "Bing AI", runs: "API runs" };
 
 export function Visibility({ site, section = "" }: { site: Context; section?: string }) {
   const [slug, id] = section.split("/");
   const page = slug && Object.hasOwn(sections, slug) ? slug : "";
   return <div className="lab">
-    <nav className="sub-nav" aria-label="AI visibility">{Object.entries(sections).map(([path, label]) =>
-      <Link key={path} href={lab(site.site_url, path)} aria-current={page === path ? "page" : undefined}>{label}</Link>)}</nav>
+    <SectionNav style="sub-nav" label="AI visibility" items={sections} active={page} path={key => lab(site.site_url,key)} />
     {page === "" && <Summary site={site} />}
     {page === "questions" && <Questions site={site} />}
+    {page === "coverage" && <AnswerMap site={site.site_url} id={id} />}
     {page === "studies" && <Studies site_url={site.site_url} id={id} />}
     {page === "answers" && (id ? <ReviewAnswer site={site} id={id} /> : <Answers site={site} />)}
     {page === "positioning" && <Positioning site={site} />}

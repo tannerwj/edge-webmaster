@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "../components/nav";
+import { SectionNav } from "../components/SectionNav";
 import { CopyButton } from "../components/CopyButton";
 import type { Connector } from "../api";
 import { Experiments, PagesView, Panel, Releases, Tasks, Visibility } from "../panels";
@@ -97,6 +98,22 @@ function SiteOverview({ site }: { site: Context }) {
   </div>;
 }
 
+function workflowFor(page: string, section?: string) {
+  if (page === "tasks") return "task_handoff";
+  if (page === "experiments") return "experiment_review";
+  if (["actions","changes","releases"].includes(page)) return "release_review";
+  if (page === "profile") return "site_onboarding";
+  if (page !== "visibility") return "site_check_in";
+  switch (section?.split("/")[0]) {
+    case "bing": return "bing_ai_review";
+    case "coverage": return "answer_map";
+    case "evidence": return "verify_claims";
+    case "questions":
+    case "studies": return "visibility_study";
+    default: return "recommendation_gaps";
+  }
+}
+
 function SiteDetail({ site_url, page, section, connectors }: { site_url: string; page: string; section?: string; connectors: Connector[] }) {
   const { data: site, error, reload } = useData<Context>("get_context", { site_url });
   if (!site) return <section><Link href="/sites">← All sites</Link><p role="status">{error ?? "Loading profile…"}</p>
@@ -104,16 +121,14 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
   const url = page === "pages" && section === "detail" ? URL.parse(new URLSearchParams(location.search).get("url") ?? "") : null;
   const task = url && url.origin + "/" === site.site_url && !url.username && !url.password && !url.hash
     ? handoff("url_investigation", site.site_url, url.href)
-    : handoff(page === "tasks" ? "task_handoff" : page === "visibility" ? (section === "bing" ? "bing_ai_review" : "recommendation_gaps") : page === "experiments" ? "experiment_review" :
-      page === "actions" || page === "changes" || page === "releases" ? "release_review" : page === "profile" ? "site_onboarding" : "site_check_in", site.site_url);
+    : handoff(workflowFor(page,section), site.site_url);
   return <>
-    <Link className="small" href="/sites">← All sites</Link>
     <header className="site-head">
+      <Link className="all-sites" href="/sites">← All sites</Link>
       <div><h1>{site.name}</h1><a href={site.site_url} rel="noreferrer" target="_blank">{new URL(site_url).hostname} ↗</a></div>
       <CopyButton value={task} label="Copy task for agent" />
     </header>
-    <nav className="site-tabs" aria-label="Site workspace">{Object.entries(tabs).map(([slug, label]) =>
-      <Link key={slug} href={rootPath(site_url, slug)} aria-current={page === slug ? "page" : undefined}>{label}</Link>)}</nav>
+    <SectionNav style="site-tabs" label="Site workspace" items={tabs} active={page} path={slug => rootPath(site_url,slug)} />
     <Panel>
       {page === "overview" && <><Pulse site_url={site_url} /><SiteOverview site={site} /></>}
       {page === "releases" && <Releases site={site_url} section={section} />}

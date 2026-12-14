@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 — 2026-12-13
+
+- Map buyer questions to pages and selected firsthand evidence. Inspect query fan-out, recommendation gaps, citation examples and matching search reports in the dashboard and MCP.
+- Draft a focused investigation without copying private provider metrics. Surface changed or aging evidence in site check-ins, page reports and visibility alerts.
+- Use compact mobile section navigation with jump menus. Apply migrations through `0020_answer_targets.sql` before deployment.
+
 ## 0.10.1 — 2026-12-13
 
 - Load a small setup form before starting the dashboard. Reuse content-addressed scripts on subsequent visits and defer administration, site tools and AI visibility until needed.

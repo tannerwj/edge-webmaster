@@ -6,12 +6,18 @@
 .sites input, .sites select, .sites textarea { background: var(--surface); font: 14px/1.45 system-ui, sans-serif; margin-top: 4px; }
 .sites .card-head { flex-wrap: wrap; }
 .sites input[readonly] { color: var(--muted); background: var(--surface-muted); }
-.site-head, .site-cta, .suggestion, .site-id { display: flex; gap: 12px; align-items: center; }
-.site-head, .site-cta, .suggestion { justify-content: space-between; flex-wrap: wrap; }
-.site-head { margin: 12px 0 18px; }
+.site-cta, .suggestion, .site-id { display: flex; gap: 12px; align-items: center; }
+.site-cta, .suggestion { justify-content: space-between; flex-wrap: wrap; }
+.site-head {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "back back" "name copy";
+  gap: 12px; align-items: center; margin-bottom: 18px;
+}
+.site-head > div { grid-area: name; }
+.site-head .all-sites { grid-area: back; width: fit-content; color: var(--accent-text); text-decoration: underline; }
+.section-jump { display: none; }
 .site-cta h2 { font-size: 17px; }
 .site-cta p { font-size: 14px; color: var(--muted); }
-.site-head button { margin: 0; }
+.site-head button { margin: 0; grid-area: copy; justify-self: end; }
 .site-head a, .sites small { color: var(--muted); display: block; text-decoration: none; font-size: 13px; }
 .site-head a:hover { text-decoration: underline; }
 .sites .avatar {
@@ -151,3 +157,21 @@
 
 .sites .release-fields { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
 .sites .release-fields textarea { font-family: ui-monospace, monospace; font-size: 13px; }
+
+@media (max-width: 930px) {
+  .site-head { grid-template-areas: "back copy" "name name"; margin-bottom: 8px; gap: 6px; }
+  .site-head .all-sites { display: flex; align-items: center; min-height: 42px; }
+  .section-nav { display: grid; grid-template-columns: minmax(0,1fr) 42px; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .section-nav > :first-child {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; position: relative; margin: 0;
+    overscroll-behavior-x: contain;
+  }
+  .section-nav a { display: flex; align-items: center; flex-shrink: 0; min-height: 42px; }
+  .section-jump {
+    display: grid; position: relative; place-items: center; height: 42px; color: var(--accent-text);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  }
+  .section-jump:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  .section-jump > select { position: absolute; inset: 0; height: 100%; width: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .sites .section-jump > select { margin: 0; }
+}

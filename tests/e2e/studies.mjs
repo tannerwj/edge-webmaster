@@ -126,3 +126,12 @@ assert.equal(full.paired.current.groups, 0);
 assert.equal(full.paired.current.brands.length, 0);
 assert.equal(full.current.brands[1].metrics.recommendation_rate, 1);
 console.log("PASS 100 questions, two models, 2,000 observations and 200 complete groups in " + Math.round(performance.now() - start) + " ms for both local reports");
+
+const mapStart = performance.now();
+const mapped = await reader.value("sites_answer_coverage",{ ...args, since: october, until: october + 7*86400, limit: 25 });
+assert.equal(mapped.total,100);
+assert.equal(mapped.questions.length,25);
+assert.equal(mapped.next,25);
+assert.equal(mapped.limited.length,0);
+assert.ok(mapped.questions.every(q => q.stats.answers === 20 && q.stats.reviewed === 20));
+console.log("PASS answer coverage across 100 questions and 2,000 observations in " + Math.round(performance.now()-mapStart) + " ms locally");
