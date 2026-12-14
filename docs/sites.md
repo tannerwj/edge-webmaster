@@ -268,6 +268,22 @@ return await sites.create_study({
 - Read `sites.study_results({site_url, study_id, days: 28})`. The default end is today UTC, which is incomplete. Use inclusive `end_date` and optionally `previous_end_date` in YYYY-MM-DD format to freeze two non-overlapping windows of equal length. By default they are adjacent.
 - Study summaries aggregate all answers for the chosen groups and dates, including answers collected before the design was saved. The Summary tab separately shows up to 500 matching observations. Only groups meeting the sample, day and review requirements count. The comparison uses the intersection of complete groups and weights them equally. Rank, sentiment and share each require their own evidence on both sides. Exact-host citations are distinct from recommendations. Always report how many groups qualified.
 
+### Inspect recommendation gaps
+
+Open an existing study and choose **Recommendation gaps**. Use the same dates as the brand comparison. The four segments count answers with both a site citation and a brand recommendation, a citation alone, a recommendation alone, or neither. A citation alone can also mean nobody was recommended. Select **Cited, others chosen** to see groups where at least one such answer recommended a different brand. Inspect the linked original before drawing conclusions. **Current page evidence** opens the broader, current answer map.
+
+```js
+const scope = {site_url: "https://example.com/", study_id: "saved-study-id", days: 28, end_date: "2026-11-30"}
+const result = await sites.study_gaps({...scope, view: "lost", limit: 3})
+return {items: result.items, coverage: [result.included, result.expected], next: result.next}
+```
+
+Each question, engine, model and channel must satisfy the original sample and distinct day targets. Every answer must have a matching brand classification and review. The report sorts groups by the fraction of all answers that cite your host while exclusively recommending others, multiplied by commercial intent. It shows the top three first choices in those answers with example IDs. Follow `next` as `offset`. Views overlap. `lost` is a subset of `cited`. `mixed` means the brand was recommended in some answers and absent from the recommendations in others.
+
+For complete pairs, the change is the current recommendation rate minus the previous rate. For each observed UTC day, recompute that change after dropping all observations on that day from just its own window. Keep the opposite window fixed. Report the smallest and largest changes. This sensitivity check requires at least two days on both sides. It intentionally tests subsets even if they fall below the original minimum. `sensitive` means a single day can reverse the direction, produce a tie or break a tie. For example, 10 recommendations in 11 answers versus 10 in 10 looks like a 9.1 percentage point decline. If omitting one day removes the only loss, the reported range includes zero. Look for more evidence before acting.
+
+These are descriptive observations. They cannot establish causality or how often real buyers saw a response. API and manual samples stay separate. A very large study that exceeds 12,000 daily result rows per window requires a shorter window or fewer questions.
+
 ## Check why buyers see a competitor
 
 On an answer review, add up to ten `additional_brands` by their actual names in the response text. This preserves the rank and share of choices when a previously unknown competitor is first. A name appearing only in a URL does not qualify. These reviews do not edit the site profile.

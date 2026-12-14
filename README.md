@@ -34,6 +34,8 @@ const { sites: work, next } = await sites.portfolio({ limit: 10 })
 return { work: work.map(({ name, site_url, focus, due }) => ({ name, site_url, focus, due })), next }
 ```
 
+Open **AI visibility → Studies → Recommendation gaps** to [inspect citations that went to competitors](docs/sites.md#inspect-recommendation-gaps) and check whether a change depends on a single day.
+
 Open **AI visibility → Answer map** to connect buyer questions to pages and firsthand evidence, trace observed searches, and assign a follow-up when a competitor gets recommended. [Map a question to a verified example](docs/sites.md#map-questions-to-pages-and-firsthand-evidence).
 
 Use **AI visibility → Influence** to [plan which cited sources to verify](docs/sites.md#plan-which-cited-sources-to-verify). Compare research plans under effort and cost limits, with each answer counted once.

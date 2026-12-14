@@ -45,3 +45,32 @@ export async function studyUI(page, inspect) {
   await link("Overview").click();
   console.log("PASS Chrome saved study, complete-only results, comparison, targeted collection, mobile layout");
 }
+
+export async function studyGapUI(page,inspect) {
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.goto(process.env.BASE+"/sites/brands.example.com/visibility/studies");
+  await page.getByRole("link",{name:"Buyer choices →",exact:true}).click();
+  await page.getByText(/Edit dates/).click();
+  await page.getByLabel("Last day",{exact:true}).fill("2026-09-14");
+  await page.getByLabel("Days per window").fill("7");
+  await button("Apply dates").click();
+  await button("Recommendation gaps").click();
+  await page.getByRole("heading",{name:"Where buyers see another choice"}).waitFor();
+  const filter=page.getByRole("combobox",{name:"Show groups"});
+  await filter.selectOption("sensitive");
+  await page.getByText("Sensitive to one day",{exact:true}).waitFor();
+  await page.getByText(/ranked first in 1 answer on 1 day/).waitFor();
+  await page.locator(".study-breakdown").scrollIntoViewIfNeeded();
+  assert.equal(await page.locator(".study-breakdown").count(),1);
+  await inspect("gaps");
+  await page.setViewportSize({width:360,height:800});
+  await filter.selectOption("lost");
+  await page.getByText(/ranked first in 1 answer on 1 day/).waitFor();
+  await page.locator(".study-breakdown").scrollIntoViewIfNeeded();
+  await inspect("gaps-phone");
+  await page.getByRole("link",{name:"Inspect example →",exact:true}).click();
+  await page.getByRole("heading",{name:"Examples · X"}).waitFor();
+  assert.match(await page.locator(".answer-text").innerText(),/Sparrow/);
+  await page.setViewportSize({width:1440,height:960});
+  console.log("PASS Chrome matched recommendation change, one-day sensitivity, competing first choice, phone view and exact answer");
+}

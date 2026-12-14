@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 — 2026-12-13
+
+- Find study groups where an engine cites your site and recommends someone else. Inspect first choices and the original answer from the new Recommendation gaps view or `sites.study_gaps`.
+- Check matched changes against single-day omissions. Exclude incomplete or stale groups and show whether dropping one observed day changes the direction.
+
 ## 0.19.0 — 2026-12-13
 
 - Import up to 20 reviewed website briefs with properties, public URLs and buyer questions in one atomic batch. Existing websites are skipped. No provider or paid calls.

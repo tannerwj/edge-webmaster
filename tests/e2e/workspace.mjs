@@ -16,7 +16,7 @@ import { actionsUI } from "./actions-ui.mjs";
 import path from "node:path";
 import { discoveryUI } from "./discovery-ui.mjs";
 import { experimentUI } from "./experiment-ui.mjs";
-import { studyUI } from "./study-ui.mjs";
+import { studyGapUI,studyUI } from "./study-ui.mjs";
 import { pagesUI } from "./pages-ui.mjs";
 import { visibilityUI } from "./visibility-ui.mjs";
 import { chromium } from "playwright-core";
@@ -234,6 +234,7 @@ try {
   await logsUI(page,inspect);
   await inboxUI(page,inspect);
   await setupUI(page,inspect);
+  await studyGapUI(page,inspect);
   await panelFailure(page);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and mobile Chrome navigation, Search Console and Cloudflare reports, and dark theme");

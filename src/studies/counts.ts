@@ -3,7 +3,7 @@ import { brandKey } from "../visibility/brands";
 import { bounds } from "./design";
 import type { CountRow, StudyPreview } from "./model";
 
-const matches = `FROM json_each(?2) p CROSS JOIN json_each(?3) t
+export const matches = `FROM json_each(?2) p CROSS JOIN json_each(?3) t
   JOIN visibility_answers a ON a.site_url=?1 AND a.prompt_id=p.value
    AND a.engine=t.value->>'engine' AND a.model=t.value->>'model' AND a.channel=t.value->>'channel'
    AND a.observed_at>=?4 AND a.observed_at<?5`;
@@ -43,7 +43,7 @@ export interface Tagged {
 
 export const groupKey = (row: Pick<CountRow, "prompt_id" | "target">) => row.prompt_id + "/" + row.target;
 
-function params(view: StudyPreview, period: "current" | "previous") {
+export function params(view: StudyPreview, period: "current" | "previous") {
   const { study, dates } = view;
   return [study.site_url, JSON.stringify(study.prompt_ids), JSON.stringify(study.targets), ...bounds(dates)[period]];
 }
