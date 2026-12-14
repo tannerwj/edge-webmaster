@@ -33,10 +33,24 @@ export function hasPhrase(text: string, phrase: string) {
   return new RegExp("(^|[^\\p{L}\\p{N}])" + escaped + "(?=$|[^\\p{L}\\p{N}])", "u").test(normalized(text));
 }
 
+const withoutLinks = (text: string) => text.replace(/https?:\/\/[^\s<>]+/gi, " ");
+
 export function mentions(site: Site, answer: string) {
-  const prose = answer.replace(/https?:\/\/[^\s<>]+/gi, " ");
+  const prose = withoutLinks(answer);
   const own = [site.name, ...site.profile.aliases].some(name => hasPhrase(prose, name));
   return [...new Set([...(own ? [site.name] : []), ...site.profile.competitors.filter(name => hasPhrase(prose, name))])];
+}
+
+export function additionalNames(site: Site, answer: string, input: unknown) {
+  const names = listField(input, "additional brands", 10, 80);
+  const used = new Set([site.name, ...site.profile.aliases, ...site.profile.competitors].map(normalized));
+  const text = withoutLinks(answer);
+  for (const name of names) {
+    if (used.has(normalized(name))) throw new OpError("This brand or alias is already included.");
+    if (/[\n\r]/.test(name) || !hasPhrase(text, name)) throw new OpError("Add a brand name that appears in the answer text outside links.");
+    used.add(normalized(name));
+  }
+  return names;
 }
 
 export function isOwned(url: string, root: string) {
@@ -66,8 +80,8 @@ export function reviewFor(raw: unknown, answer: string, brands: string[], facts:
     if (!found) throw new OpError("Use the name of a brand mentioned in the answer. Check the profile and its aliases.");
     return found;
   }
-  const recommendations = [...new Set(listField(raw.recommendations, "recommended brands", 21, 100).map(brand))];
-  const associations = objects(raw.associations, 21).map(item => ({
+  const recommendations = [...new Set(listField(raw.recommendations, "recommended brands", 31, 100).map(brand))];
+  const associations = objects(raw.associations, 31).map(item => ({
     brand: brand(item.brand), sentiment: choice(item.sentiment, SENTIMENTS),
     attributes: listField(item.attributes, "attributes", 12, 80),
     evidence: evidence(item.evidence, answer),

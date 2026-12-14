@@ -21,6 +21,7 @@ export interface Association {
 }
 
 export interface Review {
+  additional_brands?: string[];
   recommendations: string[];
   associations: Association[];
   fact_issues: { fact: string; claim: string }[];

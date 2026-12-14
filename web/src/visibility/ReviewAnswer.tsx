@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { SENTIMENTS, type Answer, type Association, type Review } from "../../../src/visibility/model";
-import { mentions } from "../../../src/visibility/extract";
+import { additionalNames, mentions } from "../../../src/visibility/extract";
 import { Link, navigate } from "../components/nav";
 import { CopyButton } from "../components/CopyButton";
 import { External } from "../sites/FindingView";
@@ -55,15 +55,50 @@ function CheckFacts({ site, review }: { site: Context; review: Review | null }) 
   </details>;
 }
 
+function savedExtras(site: Context, item: Answer) {
+  return (item.review?.additional_brands ?? []).filter(name => {
+    try { return additionalNames(site, item.answer, [name]).length === 1; }
+    catch { return false; }
+  });
+}
+
+function OtherBrands({ site, item, extras, change }: {
+  site: Context; item: Answer; extras: string[]; change: (names: string[]) => void;
+}) {
+  const [text, set] = useState("");
+  const [error, report] = useState("");
+  function add() {
+    try {
+      change(additionalNames(site, item.answer, [...extras, text]));
+      set(""); report("");
+    } catch (e) { report(e instanceof Error ? e.message : "Choose a name in the answer."); }
+  }
+  return <details>
+    <summary>Other brands in this answer ({extras.length})</summary>
+    <small>Include additional competitors so the rank order reflects the answer. This leaves your site profile unchanged.</small>
+    {extras.map(b => <div className="suggestion" key={b}>{b}
+      <button type="button" className="ghost btn-small" onClick={() => change(extras.filter(v => v !== b))}>Remove {b}</button>
+    </div>)}
+    <label>Additional brand name<input type="text" value={text} maxLength={80}
+      onChange={e => set(e.target.value)} onKeyDown={e => {
+        if (e.key === "Enter") { e.preventDefault(); if (text.trim()) add(); }
+      }} /></label>
+    <button className="ghost btn-small" type="button" disabled={!text.trim() || extras.length >= 10} onClick={add}>Include brand</button>
+    {error && <p className="result-bad" role="alert">{error}</p>}
+  </details>;
+}
+
 function Editor({ item, site, reload }: { item: Answer; site: Context; reload: () => void }) {
-  const brands = mentions(site, item.answer);
+  const tracked = mentions(site, item.answer);
+  const [extras, edit] = useState(() => savedExtras(site, item));
+  const brands = [...tracked, ...extras];
   const review = item.review;
   const [chosen, setChosen] = useState(review?.recommendations.filter(b => brands.includes(b)) ?? []);
   const [none, setNone] = useState(review?.recommendations.length === 0);
   const { busy, submit, status } = useAction();
   const { data } = useData<{ answers: { id: string }[] }>("list_answers", { site_url: site.site_url, unreviewed: true, limit: 2 });
   const next = data?.answers.find(a => a.id !== item.id);
-  const changed = item.mentions.join("\n") !== brands.join("\n") || review?.fact_issues.some(issue => !site.profile.facts.includes(issue.fact));
+  const changed = item.mentions.join("\n") !== [...tracked, ...savedExtras(site, item)].join("\n") || review?.fact_issues.some(issue => !site.profile.facts.includes(issue.fact));
   return <form className="card" onSubmit={submit(async form => {
     const fact_issues = site.profile.facts.flatMap((fact, i) => {
       const claim = field(form, "fact-" + i);
@@ -72,7 +107,7 @@ function Editor({ item, site, reload }: { item: Answer; site: Context; reload: (
     if (!chosen.length && !none) throw new Error("Rank the recommendations or select none.");
     await workspace("review_answer", {
       site_url: site.site_url, id: item.id, revision: item.revision,
-      review: { recommendations: chosen, associations: parseTags(form, brands), fact_issues, note: field(form, "note") },
+      review: { recommendations: chosen, additional_brands: extras, associations: parseTags(form, brands), fact_issues, note: field(form, "note") },
     });
     if (next && form.has("next")) {
       navigate(evidence(site.site_url, next.id));
@@ -83,6 +118,9 @@ function Editor({ item, site, reload }: { item: Answer; site: Context; reload: (
     {changed && <p role="alert">The site profile changed. Saving will update brand matches and replace tags for removed brands or facts.</p>}
     <h3>Who did it recommend?</h3>
     <p className="muted small">Select brands in order of preference. Only include explicit endorsements.</p>
+    <OtherBrands site={site} item={item} extras={extras} change={names => {
+      edit(names); setChosen(chosen.filter(name => tracked.includes(name) || names.includes(name)));
+    }} />
     <div className="row">{brands.map(brand => {
       const position = chosen.indexOf(brand);
       return <button key={brand} type="button" className={position < 0 ? "ghost" : ""} aria-pressed={position >= 0}
@@ -92,7 +130,7 @@ function Editor({ item, site, reload }: { item: Answer; site: Context; reload: (
     {!brands.length && <small>No tracked brand was mentioned. Check the site name, aliases and competitors in Profile.</small>}
     <label className="inline-check"><input type="checkbox" checked={none} onChange={e => {
       setNone(e.target.checked); if (e.target.checked) setChosen([]);
-    }} />No tracked brand recommended</label>
+    }} />No brand recommended</label>
     {!!brands.length && <h3>What was each brand known for?</h3>}
     {brands.map((brand, i) => <AssociationFields key={brand} brand={brand} index={i} saved={review?.associations.find(a => a.brand === brand)} />)}
     <CheckFacts site={site} review={review} />

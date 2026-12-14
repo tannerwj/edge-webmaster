@@ -76,4 +76,12 @@ assert.equal(comparison.current.answers, 1);
 const baseline = await writer.value("sites_refresh", { ...args, sources: ["visibility"] });
 assert.equal(baseline.results[0].report.metrics.recommendation_rate, 0);
 assert.ok((await reader.value("sites_get_brief", args)).opportunities.some(i => i.kind === "fact_review"));
+const newlyFound = { ...answer, answer: "First choose Pine. Peak is second.", external_id: "found",
+  review: { additional_brands: ["Pine"], recommendations: ["Pine", "Peak"] } };
+await writer.value("sites_record_answers", { ...args, answers: [newlyFound] });
+const competition = await reader.execute("return sites.positioning_report(" + JSON.stringify(args) + ");");
+assert.equal(competition.emerging[0].brand, "Pine");
+assert.equal(competition.emerging[0].first, 1);
+const fabricated = { ...newlyFound, external_id: "fabricated", answer: "Peak only. https://pine.example" };
+assert.ok((await writer.call("sites_record_answers", { ...args, answers: [fabricated] })).isError);
 console.log("PASS visibility prompts, import, answer provenance, recommendations, accuracy, comparison, influence, source scoring and cross-site isolation");

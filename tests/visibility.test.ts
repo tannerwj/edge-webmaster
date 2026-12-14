@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canonicalSource, extractCitations, hasPhrase, isOwned, mentions, reviewFor } from "../src/visibility/extract";
+import { additionalNames, canonicalSource, extractCitations, hasPhrase, isOwned, mentions, reviewFor } from "../src/visibility/extract";
 import type { Site } from "../src/sites/model";
 import { profileFor } from "../src/sites/validate";
 import { analyze, matchedCohorts, stats } from "../src/visibility/metrics";
 import { parseResponse } from "../src/visibility/engines";
+import { positioning } from "../src/visibility/positioning";
 import { focusGraph } from "../src/visibility/graph";
 import type { Observation } from "../src/visibility/model";
 import { visibilityFindings } from "../src/visibility/reports";
@@ -32,6 +33,12 @@ describe("answer extraction", () => {
     expect(mentions(site, "HARBOUR, Peak and C++ all work.")).toEqual(["Harbor", "Peak", "C++"]);
     expect(hasPhrase("élan", "lan")).toBe(false);
     expect(hasPhrase("Use (A+B)? today", "(a+b)?")).toBe(true);
+  });
+  it("accepts newly found competitors only from the actual prose", () => {
+    const answer = "Visit Peak or Pine Desk. https://rose.example/";
+    expect(additionalNames(site, answer, ["Pine Desk"])).toEqual(["Pine Desk"]);
+    for (const values of [["Pine Desk", "pine desk"], ["rose"], ["Peak"], ["Harbour"], ["Other"]])
+      expect(() => additionalNames(site, answer, values)).toThrow();
   });
   it("demands evidence present in the answer and an explicit recommendation list", () => {
     const answer = "Peak is affordable. Harbor costs extra.";
@@ -94,5 +101,20 @@ describe("visibility engine responses", () => {
     expect(() => parseResponse({ output: [message], status: "incomplete" }, "OpenAI")).toThrow();
     expect(() => parseResponse({ output: [search] }, "Perplexity")).toThrow();
     expect(() => parseResponse({ error: { message: "no" }, output: [message] }, "OpenAI")).toThrow();
+  });
+});
+
+describe("competitive positioning", () => {
+  it("requires two questions on different dates for patterns and counts one tag per answer", () => {
+    const review = { ...endorse("Pine", "Peak"), additional_brands: ["Pine"], associations: [{
+      brand: "Peak", attributes: ["Friendly", "friendly"], evidence: "Great", sentiment: "positive" as const,
+    }] };
+    const first = row({ review, mentions: ["Peak", "Pine"] });
+    const duplicate = row({ ...first, id: "b" });
+    const report = positioning(site, [first, duplicate]);
+    expect(report.attributes[0]).toMatchObject({ pattern: false, answers: 2, commercial: 2, missed: 2 });
+    expect(report.emerging[0]).toMatchObject({ brand: "Pine", first: 2, questions: 1 });
+    const next = row({ ...first, id: "c", prompt_id: "c", observed_at: 86401 });
+    expect(positioning(site, [first, next]).attributes[0]).toMatchObject({ pattern: true, days: 2, questions: 2 });
   });
 });

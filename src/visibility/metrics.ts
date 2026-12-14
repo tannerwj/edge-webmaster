@@ -46,7 +46,8 @@ function brandMetrics(rows: Observation[], brand: string) {
 }
 
 function brands(site: Site, rows: Observation[]) {
-  const known = new Set([site.name, ...site.profile.competitors, ...rows.flatMap(r => r.mentions)]);
+  const extra = frequencies(rows.flatMap(r => r.mentions), 50).map(row => row.label);
+  const known = new Set([site.name, ...site.profile.competitors, ...extra]);
   return Array.from(known, brand => {
     const associations = rows.flatMap(row => row.review?.associations.filter(a => a.brand === brand) ?? []);
     const positive = associations.filter(a => a.sentiment === "positive").length;

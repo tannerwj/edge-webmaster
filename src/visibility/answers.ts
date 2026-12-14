@@ -4,8 +4,8 @@ import { getSite, type Args } from "../sites/store";
 import { integer, listField, textField } from "../sites/validate";
 import { isRecord, nowSec, OpError, sha256Hex } from "../util";
 import { brandList, brandKey } from "./brands";
-import { extractCitations, mentions, reviewFor } from "./extract";
-import type { Answer, Observation, Review } from "./model";
+import { additionalNames, extractCitations, mentions, reviewFor } from "./extract";
+import type { Answer, Observation } from "./model";
 
 interface Entry extends Omit<Answer, "citations" | "searches" | "followups" | "mentions" | "review"> {
   citations: string;
@@ -22,10 +22,18 @@ function parse(row: Entry): Answer {
   };
 }
 
+function classificationFor(site: Site, answer: string, input: unknown) {
+  const others = additionalNames(site, answer, isRecord(input) ? input.additional_brands : undefined);
+  const brands = [...mentions(site, answer), ...others];
+  const review = reviewFor(input, answer, brands, site.profile.facts);
+  if (others.length) review.additional_brands = others;
+  return { brands, review };
+}
+
 function answerData(site: Site, fields: Args) {
   const answer = textField(fields.answer, "Answer", 20000, true);
-  const brands = mentions(site, answer);
-  const review = fields.review == null ? null : reviewFor(fields.review, answer, brands, site.profile.facts);
+  const { brands, review } = fields.review == null ? { brands: mentions(site, answer), review: null }
+    : classificationFor(site, answer, fields.review);
   const data = {
     citations: extractCitations(answer, fields.citations),
     searches: listField(fields.searches, "searches", 30, 400),
@@ -118,8 +126,7 @@ export async function reviewAnswer(ctx: ToolCtx, args: Args) {
   const site = await getSite(ctx, args);
   const saved = await loadAnswer(ctx, site, args.id);
   const revision = integer(args.revision, 0, Number.MAX_SAFE_INTEGER, "Revision");
-  const brands = mentions(site, saved.answer);
-  const review: Review = reviewFor(args.review, saved.answer, brands, site.profile.facts);
+  const { brands, review } = classificationFor(site, saved.answer, args.review);
   if (JSON.stringify(review).length > 18000) throw new OpError("Shorten this review to 18,000 characters.");
   const result = await ctx.env.DB.prepare(
     "UPDATE visibility_answers SET review=?3, mentions=?4,classification=?6,revision=revision+1 WHERE site_url=?1 AND id=?2 AND revision=?5 RETURNING id,revision",

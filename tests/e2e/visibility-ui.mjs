@@ -24,10 +24,14 @@ export async function visibilityUI(page, inspect) {
   await page.locator(".question-preview").waitFor();
   await page.getByLabel("Answer engine").fill("Example index");
   await page.getByLabel("Model or version").fill("Local model");
-  await page.getByLabel("Full answer").fill("Northwind charges for calendar sync. I recommend Harbor Calendar for its low price. <script>throw 'malicious'</script>");
+  await page.getByLabel("Full answer").fill("Northwind charges for calendar sync. I recommend Harbor Calendar for its low price. Second choice is Plum Clock. <script>throw 'malicious'</script>");
   await page.getByLabel(/Additional citation URLs/).fill("https://reviews.example.org/best-studio-booking\nhttps://studio.example.com/pricing");
   await button("Save and review").click();
+  await page.getByText(/Other brands in this answer/).click();
+  await page.getByLabel("Additional brand name").fill("Plum Clock");
+  await button("Include brand").click();
   await button("Harbor Calendar").click();
+  await button("Plum Clock").click();
   await page.getByLabel("Tag Harbor Calendar").check();
   await combo("Sentiment about Harbor Calendar").selectOption("positive");
   await page.getByLabel("Attributes, comma separated").fill("affordable, booking");
@@ -37,6 +41,7 @@ export async function visibilityUI(page, inspect) {
   await top("visibility-review");
   await button("Save review").click();
   await page.getByText("Reviewed · v1", { exact: true }).waitFor();
+  await button("2. Plum Clock").waitFor();
   await link("Summary").click();
   await heading("Brand comparisons").waitFor();
   await page.getByText("Verify a disputed claim", { exact: true }).waitFor();
@@ -44,6 +49,14 @@ export async function visibilityUI(page, inspect) {
   await top("visibility-summary");
   await button("Save visibility snapshot").click();
   await page.getByText("Today’s AI visibility report is saved.").waitFor();
+  await link("Positioning").click();
+  await page.getByText("Harbor Calendar · affordable", { exact: true }).waitFor();
+  await heading("New competing brands").waitFor();
+  await page.getByRole("article").getByText("Plum Clock", { exact: true }).waitFor();
+  const pricing = page.getByRole("article").filter({ hasText: "Harbor Calendar · affordable" });
+  await pricing.getByText("Inspect answer evidence", { exact: true }).click();
+  await pricing.getByText("“I recommend Harbor Calendar for its low price.”", { exact: true }).waitFor();
+  await top("positioning");
   await link("Influence").click();
   await page.locator(".node").filter({ hasText: "Harbor Calendar" }).click();
   await page.locator(".hub").filter({ hasText: "Harbor Calendar" }).waitFor();
