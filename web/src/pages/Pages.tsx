@@ -1,3 +1,4 @@
+import { Logs } from "../logs/Logs";
 import { Updates } from "../inventory/Updates";
 import { Sitemaps } from "../sitemaps/Sitemaps";
 import { Navigation } from "./LinkMap";
@@ -132,6 +133,7 @@ function Inventory({ site_url }: { site_url: string }) {
 
 export function PagesView({ site, section }: { site: Context; section?: string }) {
   const url = new URLSearchParams(location.search).get("url");
+  if (section === "logs") return <Logs key={site.site_url} site={site.site_url}/>;
   if (section === "updates") return <Updates key={site.site_url} site={site.site_url}/>;
   if (section === "sitemaps") return <Sitemaps key={site.site_url} site={site} />;
   if (section === "links") return <Navigation key={site.site_url} site={site.site_url} url={url} />;

@@ -16,6 +16,7 @@ In **Sites**, open a website and find **Delegate a task**. Select a playbook and
 | `inventory_update` | A partial inventory comparison, affected evidence and the receipt for any authorized updates |
 | `sitemap_review` | A comparison of sitemap entries, inventory coverage and provider processing with a proposed correction |
 | `navigation_review` | A before-and-after comparison of internal routes with a safer alternative for review |
+| `log_investigation` | Failed requests and crawler or referral signals from locally summarized server logs |
 | `traffic_investigation` | Affected paths, error timing and a follow-up window for HTTP traffic changes |
 | `release_review` | Confirmed release details, changed URLs and any owner review links |
 | `visibility_study` | Buyer questions and a balanced sampling plan |

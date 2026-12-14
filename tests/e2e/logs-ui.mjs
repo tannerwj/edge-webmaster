@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+
+export async function logsUI(page,inspect) {
+  const link=name=>page.getByRole("link",{name,exact:true});
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const heading=name=>page.getByRole("heading",{name,exact:true});
+  const stamp="02/Jan/2026:23:45:06 -0700";
+  const base='192.0.2.48 - secret-person ['+stamp+'] ';
+  const one=base+'"GET /plans?private-token=abc HTTP/1.1" 403 10 "-" "Mozilla/5.0 Claude-SearchBot/1.0 private-name"';
+  const two=base+'"HEAD /untracked-person HTTP/1.1" 200 22 "https://chatgpt.com/old-conversation" "Mozilla/5.0 Browser"';
+  const choose=async rows=>{
+    await page.getByLabel("Log format").selectOption("combined");
+    await page.getByLabel("UTC day",{exact:true}).fill("2026-01-03");
+    await page.getByLabel("Only counts.example.com appears in this file").check();
+    await page.getByLabel("Local access log").setInputFiles({
+      name:"customer-private.log",mimeType:"text/plain",buffer:Buffer.from(rows.join("\r\n")),
+    });
+    await button("Count locally").click();
+    await heading("Local counts").waitFor();
+  };
+  await page.goto(process.env.BASE+"/sites/counts.example.com/reports");
+  await link("Read server logs →").click();
+  await heading("Read server logs").waitFor();
+  await button("Open 2026-01-02").waitFor();
+  const sent=[];
+  const observe=req=>sent.push({url:req.url(),body:req.postData()});
+  page.on("request",observe);
+  await choose([one,two]);
+  assert.equal(sent.length,0);
+  await page.getByText("Claude-SearchBot",{exact:true}).waitFor();
+  await page.getByText("Inspect the outgoing data").click();
+  const outgoing=JSON.parse(await page.locator("#local-log-counts pre").innerText());
+  assert.equal(outgoing.totals.requests,2);
+  assert.equal(outgoing.totals.ai_errors,1);
+  assert.equal(outgoing.totals.ai_referrals,1);
+  assert.equal(outgoing.pages.length,1);
+  assert.deepEqual(Object.keys(outgoing.pages[0]).sort(),["index",...Object.keys(outgoing.totals)].sort());
+  await page.getByText("Inspect the outgoing data").click();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator("#local-log-counts").evaluate(e=>e.scrollIntoView({block:"start"}));
+  await inspect("logs-local");
+  await page.getByLabel("This file covers the whole UTC day").check();
+  assert.equal(sent.length,0);
+  await button("Validate counts").click();
+  await button("Save log summary").waitFor();
+  assert.equal(sent.length,1);
+  assert.ok(sent[0].url.endsWith("/api/workspace/preview_logs"));
+  await button("Save log summary").click();
+  await heading("Access logs · 2026-01-03 UTC").waitFor();
+  await link("/plans").waitFor();
+  await page.getByText(/No comparable previous day/).waitFor();
+  await inspect("logs-mobile");
+  await page.setViewportSize({width:1440,height:960});
+  await choose([one]);
+  await button("Validate counts").click();
+  await heading("Replacing revision 1").waitFor();
+  await button("Save corrected day").click();
+  assert.equal(sent.filter(r=>r.url.endsWith("/import_logs")).length,1);
+  await page.getByLabel(/Replace the entire saved day/).check();
+  await button("Save corrected day").click();
+  await page.getByText(/combined · Revision 2/).waitFor();
+  await button("View revision 1").click();
+  await page.getByText(/combined · Revision 1/).waitFor();
+  await page.locator("#saved-log-counts").evaluate(e=>e.scrollIntoView({block:"start"}));
+  await inspect("logs-history");
+  page.off("request",observe);
+  const submitted=sent.filter(r=>/\/(preview|import)_logs$/.test(r.url));
+  assert.equal(submitted.length,4);
+  assert.doesNotMatch(JSON.stringify(submitted),/192\.0\.2|secret-person|private|plans|old-conversation|Mozilla|untracked|customer-/);
+  await link("Refresh the latest day in Reports →").click();
+  await button("Refresh selected (1)").click();
+  await page.getByText("Saved 1 of 1 reports").waitFor();
+  await link("Inspect log history →").waitFor();
+  console.log("PASS Chrome local-only log processing, network payload privacy, mobile preview, full-day corrections, earlier revisions and report refresh");
+}

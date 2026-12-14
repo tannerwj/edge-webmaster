@@ -1,5 +1,6 @@
 import { dashboardAssets, panelFailure } from "./assets.mjs";
 import assert from "node:assert/strict";
+import { logsUI } from "./logs-ui.mjs";
 import { inventoryUI } from "./inventory-ui.mjs";
 import { sitemapsUI } from "./sitemaps-ui.mjs";
 import { navigationUI } from "./navigation-ui.mjs";
@@ -228,6 +229,7 @@ try {
   await navigationUI(page, inspect);
   await sitemapsUI(page,inspect);
   await inventoryUI(page,inspect);
+  await logsUI(page,inspect);
   await panelFailure(page);
   assert.deepEqual(errors, []);
   console.log("PASS desktop and mobile Chrome navigation, Search Console and Cloudflare reports, and dark theme");

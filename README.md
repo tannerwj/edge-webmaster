@@ -34,6 +34,8 @@ Open **AI visibility → Answer map** to connect buyer questions to pages and fi
 
 Use **AI visibility → Influence** to [plan which cited sources to verify](docs/sites.md#plan-which-cited-sources-to-verify). Compare research plans under effort and cost limits, with each answer counted once.
 
+Use **Reports → Read server logs** to [count access logs locally](docs/logs.md) and trace failed requests, reported AI clients and referring hosts without uploading raw logs.
+
 Use **Pages → Refresh from a build** to [review a partial inventory update](docs/builds.md). A local HTML reader can prepare page and release observations. Check link removals and keep the goals and evidence your agents already recorded.
 
 Use **Pages → Review sitemaps** to [check a sitemap](docs/sites.md#check-a-sitemap) against the inventory, download a draft and see when Google and Bing last read each file.

@@ -74,6 +74,19 @@ function clarity(tables: Tables, use: UsePage) {
   }
 }
 
+function reportedRequests(tables: Tables, use: UsePage) {
+  for (const row of tables.Pages ?? []) {
+    const page=use(str(row.page));
+    if (!page) continue;
+    page.metrics.log_requests=num(row.requests);
+    page.metrics.log_server_errors=num(row.server_errors);
+    page.metrics.log_missing=num(row.missing);
+    page.metrics.log_ai_requests=num(row.ai_requests);
+    page.metrics.log_ai_errors=num(row.ai_errors);
+    page.metrics.log_ai_referrals=num(row.ai_referrals);
+  }
+}
+
 function edgeRequests(tables: Tables, use: UsePage) {
   for (const row of tables.Pages ?? []) {
     const page = use(str(row.page));
@@ -123,6 +136,7 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
     case "analytics": return landings(tables, use);
     case "bing_ai": return bingAI(tables, use, exact, pairs);
     case "bing": return bing(tables, use);
+    case "logs": return reportedRequests(tables,use);
     case "http": return edgeRequests(tables, use);
     case "crawl": return bots(tables, use, host);
   }
@@ -130,7 +144,7 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
 
 async function savedSources(ctx: ToolCtx, site: Site) {
   const allowed = permitted(ctx, site);
-  const sources = ["search", "google_ai", "analytics", "bing", "bing_ai", "http", "crawl", "friction"];
+  const sources = ["search", "google_ai", "analytics", "bing", "bing_ai", "http", "logs", "crawl", "friction"];
   const targets = Object.fromEntries(Object.entries(allowed).filter(([key]) => sources.includes(key)));
   const { results } = await ctx.env.DB.prepare(
     `SELECT source,captured_at,summary->>'period' AS period,detail->'tables' AS data FROM site_reports WHERE id IN (

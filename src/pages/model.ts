@@ -70,6 +70,12 @@ export interface PageSignals {
   scroll_depth_rate?: number;
   sessions?: number;
   key_events?: number;
+  log_requests?: number;
+  log_server_errors?: number;
+  log_missing?: number;
+  log_ai_requests?: number;
+  log_ai_errors?: number;
+  log_ai_referrals?: number;
   http_requests?: number;
   http_server_errors?: number;
   http_missing?: number;

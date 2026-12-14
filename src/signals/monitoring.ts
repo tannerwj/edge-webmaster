@@ -6,6 +6,7 @@ import type { Finding } from "./search";
 export const TARGETS: Record<Source, string[]> = {
   evidence: ["conflicting_claims", "stale_checks", "missing_primary"],
   release: ["blockers", "review", "incomplete", "retest"],
+  logs: ["requests","server_errors","client_errors","denied","throttled","missing","ai_requests","ai_errors","ai_referrals","age_days"],
   sitemaps: ["files","issues","conflicts","missing","date_issues","child_issues","untracked","duplicates"],
   links: ["unreached","deep","high_intent_unreached","required","unchecked","max_depth","reachable"],
   inventory: ["pages", "flagged", "broken_links", "duplicate_pages"],
@@ -42,6 +43,7 @@ export function isRate(metric: string) {
 }
 
 function hasPrevious(source: Source, key: string) {
+  if (source === "logs") return key!=="age_days";
   if (source === "bing_ai") return ["citations", "average_cited_pages"].includes(key);
   if (source === "http" || source === "search" || source === "google_ai" || source === "vitals") return true;
   return source === "analytics" && ["sessions", "key_events"].includes(key);

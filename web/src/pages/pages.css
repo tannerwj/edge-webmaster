@@ -55,3 +55,7 @@
 #sitemap-review {scroll-margin-top:85px;}
 
 #inventory-review { scroll-margin-top:85px; }
+
+.log-inputs { padding:0; margin:0; border:none; min-width:0; }
+#local-log-counts, #saved-log-counts { scroll-margin-top:85px; }
+#local-log-counts pre { max-height:300px; overflow:auto; }

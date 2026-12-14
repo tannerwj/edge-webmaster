@@ -353,6 +353,10 @@ Check status codes and error timing against `sites.list_releases`, `sites.list_c
 
 Cloudflare's [HTTP dataset](https://developers.cloudflare.com/analytics/graphql-api/tutorials/end-customer-analytics/) can use adaptive sampling. Status codes include the reported average sample interval. The host filter includes both HTTP and HTTPS, every method, bots and static assets, and path totals combine all query variants. Verify intentional redirects, throttling and removals before proposing changes. A missing hour means unknown. Do not add counts across the independently grouped tables or treat a request as a session, unique person or origin visit. Compare key events separately.
 
+## Review server logs
+
+Use [local server log summaries](logs.md) to keep visitor details on the operator's device. Check reported client errors and referrals for public inventory paths and compare adjacent complete days before diagnosing a change.
+
 ## Refresh from a build
 
 Use [incremental build updates](builds.md) for repeated observations from a deployment or crawl. Preview changed pages and removed links, apply the reviewed digest and verify the saved receipt in Pages.

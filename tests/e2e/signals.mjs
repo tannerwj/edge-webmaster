@@ -24,7 +24,7 @@ assert.equal(report("indexnow").metrics.verified, 1);
 assert.ok(brief.opportunities.some(item => item.kind === "overlap"));
 const restricted = await token("write", { sites: [site_url], gsc: [properties.gsc], ga4: ["55"] });
 const own = await restricted.execute(`return sites.get_brief(${JSON.stringify(args)});`);
-assert.deepEqual(own.available, ["release", "sitemaps", "links", "inventory", "visibility", "evidence", "search", "google_ai"]);
+assert.deepEqual(own.available, ["release", "logs", "sitemaps", "links", "inventory", "visibility", "evidence", "search", "google_ai"]);
 assert.deepEqual(own.reports.map(row => row.source), ["google_ai", "search"]);
 assert.ok(own.opportunities.every(item => item.source === "search"));
 assert.ok((await restricted.call("sites_report_history", { ...args, source: "analytics" })).isError);

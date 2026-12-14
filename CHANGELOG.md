@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 — 2026-12-13
+
+- Count server access logs locally in the browser or from standard input. Keep visitor details and unknown paths out of the transmitted aggregates.
+- Compare finished UTC days, inspect reported AI client errors, save versioned corrections and join tracked page counts to reports, alerts and page evidence.
+
 ## 0.16.0 — 2026-12-13
 
 - Preview and atomically apply partial build observations to the page inventory. Preserve goals, omitted fields and evidence. Review removed links, recheck affected answer assignments and reopen saved receipts.

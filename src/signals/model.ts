@@ -3,6 +3,7 @@ import type { Finding } from "./search";
 
 export const SOURCES = {
   release: { name: "Release checks", provider: "sites" },
+  logs: { name: "Server logs", provider: "sites" },
   sitemaps: { name: "Sitemap checks", provider: "sites" },
   links: { name: "Internal navigation", provider: "sites" },
   inventory: { name: "Page inventory", provider: "sites" },

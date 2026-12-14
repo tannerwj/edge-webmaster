@@ -31,6 +31,10 @@ export const WORKFLOWS = {
     title: "Test an internal link change",
     description: "Trace recorded routes and simulate removing a page or adding a new route before a release.",
   },
+  log_investigation: {
+    title: "Investigate server logs",
+    description: "Review local access log counts, compare complete days and trace failed requests to known pages.",
+  },
   traffic_investigation: {
     title: "Investigate HTTP traffic",
     description: "Trace changes in requests, server errors and missing pages to a host, release or reporting gap.",
