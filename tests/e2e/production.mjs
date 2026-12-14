@@ -53,7 +53,7 @@ async function consent(scope) {
   assert.ok(handle);
   const cookies = page.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
   const approved = await admin(new URL(server.authorization_endpoint).pathname, {
-    ...form({ handle, decision: "approve", scope }),
+    ...form({ handle, decision: "approve", scope, access: "direct" }),
     headers: { cookie: adminHeaders.cookie + "; " + cookies, origin: base },
   });
   assert.equal(approved.status, 303);

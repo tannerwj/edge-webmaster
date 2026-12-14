@@ -54,6 +54,8 @@ In **Site reports**, choose a report and property, then click **Copy task for ag
 
 ## Use a playbook
 
+Use **Delegate a task** on any site overview. Agents can start with `sites.check_in({site_url})` for a current handoff and use its `next_since` on their next visit. `portfolio_review` covers all granted websites.
+
 Ask an MCP-connected agent to retrieve `content_opportunities` and run it for your Search Console property. Use the MCP prompt picker or call `get_playbook` with the playbook name. Call the tool without a name to browse the catalog. [How playbooks improve](docs/playbooks.md)
 
 ## Local development

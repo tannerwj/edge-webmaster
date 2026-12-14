@@ -1,5 +1,6 @@
 import type { Portfolio, PortfolioItem } from "../../../src/signals/model";
 import type { Provider } from "../../../src/sites/model";
+import { handoff } from "./AgentHandoff";
 import { CopyButton } from "../components/CopyButton";
 import { Link } from "../components/nav";
 import { labels, rootPath } from "./client";
@@ -15,7 +16,7 @@ export function matches(site: PortfolioItem, queue: Queue) {
 }
 
 export function Queues({ data, queue, select }: { data: Portfolio; queue: Queue; select: (q: Queue) => void }) {
-  const task = "Call sites.portfolio({}) and follow the next cursor with after until complete. Rank the most urgent work across all permitted sites. Verify evidence with sites.get_brief and sites.get_context for the top candidates. Distinguish stale or missing data from measured declines. Suggest an owner, supporting evidence and a success metric for the top three actions. Read only.";
+  const task = handoff("portfolio_review");
   return <>
     <div className="card-head">
       <p className="muted">Priorities on this page reflect the latest accessible reports.</p>

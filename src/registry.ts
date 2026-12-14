@@ -158,69 +158,61 @@ export async function packStatuses(
   packs: ConnectorPack[],
   opts: PackStatusOptions = {},
 ): Promise<PackStatus[]> {
-  const out: PackStatus[] = [];
-  for (const pack of packs) out.push(await packStatus(env, pack, opts));
-  return out;
+  return Promise.all(packs.map(pack => packStatus(env, pack, opts)));
 }
 
 export function liveTools(statuses: PackStatus[]): ToolDef[] {
   return statuses.flatMap(s => s.pack.tools.filter(t => t.setup || (s.advertise && (!t.requiresCredential || s.credentialsPresent))));
 }
 
+function relevance(tool: ToolDef, query: string, terms: string[]) {
+  const method = tool.name.slice(tool.namespace.length + 1);
+  if (tool.name === query) return 10000;
+  if (method === query) return 8000;
+  if (tool.namespace === query) return 5000;
+  const description = tool.description.toLowerCase();
+  const inName = terms.filter(t => tool.name.includes(t)).length;
+  const hits = terms.filter(t => tool.name.includes(t) || description.includes(t)).length;
+  if (!hits) return 0;
+  return (hits === terms.length ? 2000 : 0) + hits * 10 + inName * 5 + (tool.name.includes(query) ? 50 : 0);
+}
+
 export function searchTools(tools: ToolDef[], query: string, limit = 20): ToolDef[] {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const key = query.toLowerCase().trim().replace(/\(\s*\)$/, "").replaceAll(".", "_");
+  const terms = [...new Set(key.split(/\s+/).filter(Boolean))];
   if (!terms.length) return tools.slice(0, limit);
-  const scored = tools.map((tool) => {
-    const hay = `${tool.name} ${tool.namespace} ${tool.description}`.toLowerCase();
-    const score = terms.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
-    return { tool, score };
-  });
-  return scored
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((s) => s.tool);
+  return tools.map(tool => ({ tool, score: relevance(tool, key, terms) }))
+    .filter(s => s.score > 0).sort((a, b) => b.score - a.score)
+    .slice(0, limit).map(s => s.tool);
 }
 
 export function toolForProxy(tools: ToolDef[], namespace: string, method: string): ToolDef | undefined {
   return tools.find((t) => t.name === `${namespace}_${method}`);
 }
 
-function schemaToTs(schema: Record<string, unknown>, indent = ""): string {
-  const t = schema.type;
-  if (t === "string") {
-    return Array.isArray(schema.enum)
-      ? schema.enum.map((e) => JSON.stringify(e)).join(" | ")
-      : "string";
-  }
-  if (t === "number" || t === "integer") return "number";
-  if (t === "boolean") return "boolean";
-  if (t === "array") return `(${isRecord(schema.items) ? schemaToTs(schema.items, indent) : "unknown"})[]`;
-  if (t === "object" || isRecord(schema.properties)) {
-    const props = isRecord(schema.properties) ? schema.properties : {};
-    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
-    const lines = Object.entries(props).map(([k, v]) => {
-      const prop = isRecord(v) ? v : {};
-      const opt = required.has(k) ? "" : "?";
-      return `${indent}  ${k}${opt}: ${schemaToTs(prop, indent + " ")};`;
-    });
-    return `{\n${lines.join("\n")}\n${indent}}`;
-  }
-  return "unknown";
+function typeOf(schema: unknown): string {
+  if (!isRecord(schema)) return "unknown";
+  if (schema.type === "array") return typeOf(schema.items) + "[]";
+  if (schema.type === "integer") return "number";
+  if (schema.type === "object") return "Record<string,unknown>";
+  return typeof schema.type === "string" ? schema.type : "unknown";
+}
+
+function signature(tool: ToolDef) {
+  const method = tool.name.slice(tool.namespace.length + 1);
+  const props = isRecord(tool.inputSchema.properties) ? tool.inputSchema.properties : {};
+  const required = Array.isArray(tool.inputSchema.required) ? tool.inputSchema.required : [];
+  const fields = required.map(k => k + ":" + typeOf(props[k])).join(",");
+  const effect = tool.destructive ? "Destructive" : tool.name === "sites_run_approved" ? "Paid" : tool.write ? "Write" : "Read";
+  return `${method}(args:{${fields}}):${effect};`;
 }
 
 export function toolDeclarations(tools: ToolDef[]): string {
   const byNs = new Map<string, string[]>();
   for (const tool of tools) {
-    const method = tool.name.slice(tool.namespace.length + 1);
     const list = byNs.get(tool.namespace) ?? [];
-    list.push(
-      `/** ${tool.description}${tool.destructive ? " (write with destructive effects)" : tool.write ? " (write)" : " (read-only)"} */\n${method}(args: ${schemaToTs(tool.inputSchema)}): Promise<any>;`,
-    );
+    list.push(signature(tool));
     byNs.set(tool.namespace, list);
   }
-  return [...byNs.entries()]
-    .map(([ns, decls]) => `declare const ${ns}: {\n${decls.join("\n\n")}\n};`)
-    .join("\n\n");
+  return [...byNs.entries()].map(([ns, decls]) => `declare const ${ns}: {\n${decls.join("\n")}\n};`).join("\n");
 }
-

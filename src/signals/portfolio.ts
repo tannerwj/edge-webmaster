@@ -7,7 +7,7 @@ import { SOURCES, type Brief, type Focus, type Portfolio, type PortfolioItem, ty
 
 type Recent = Pick<PortfolioItem, "approvals" | "unreviewed" | "last_change" | "site_url">;
 
-async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
+export async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
   const roots = Object.fromEntries(sites.map(s => [s.site_url, s.properties]));
   const { results } = await ctx.env.DB.prepare(
     `SELECT s.key AS site_url,
@@ -57,7 +57,7 @@ function nextStep(brief: Brief, due: Source[], failed: Source[], { unreviewed, a
   };
 }
 
-function summarize(brief: Brief, recent: Recent, experiments: number) {
+export function summarize(brief: Brief, recent: Recent, experiments: number) {
   const due = brief.watches.filter(w => w.due).map(w => w.source);
   const failed = brief.watches.filter(w => w.last_failure).map(w => w.source);
   return {

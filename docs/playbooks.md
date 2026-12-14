@@ -2,6 +2,24 @@
 
 Playbooks are starting points for agents working on a site. An agent can pick a playbook, adapt it to the evidence and available tools, and explain why it took a different approach. Edge Webmaster supplies provider data and operations. The agent can use the site’s repo, CMS, or research tools as its task requires.
 
+## Delegate from a website
+
+In **Sites**, open a website and find **Delegate a task**. Select a playbook and choose a scope. The preview shows the exact brief to paste into an MCP client. The default reviews saved evidence. The other option allows collection and relevant workspace updates within existing grants. Neither brief permits provider writes or spending. A prompt describes a task. Actual authority comes from the agent's connection and the owner's instructions.
+
+| Playbook | What the agent should bring back |
+| --- | --- |
+| `portfolio_review` | Priorities combined across all pages of permitted sites |
+| `site_check_in` | Changes since the last visit, evidence freshness and the next decision |
+| `site_onboarding` | Missing context, unconfirmed property links and the smallest useful baseline |
+| `url_investigation` | A page diagnosis and a way to test it |
+| `release_review` | Confirmed release details, changed URLs and any owner review links |
+| `visibility_study` | Buyer questions and a balanced sampling plan |
+| `recommendation_gaps` | Attributes and sources behind competing recommendations |
+| `verify_claims` | Primary evidence, independent support and contradictions |
+| `experiment_review` | A measurement plan or result with caveats and a proposed decision |
+
+Call `get_playbook` with a name from the table. The portfolio accepts no arguments. Other rows take `site_url` as a saved HTTPS root. The page investigation also takes an exact `url` on that host. A read-only agent should report the missing information or remaining operator steps when the workflow mentions a write.
+
 ## Try one
 
 > Use the Edge Webmaster content opportunities playbook for `sc-domain:example.com`. I care about qualified signups. Show me which existing pages to improve and where there is a credible case for something new.

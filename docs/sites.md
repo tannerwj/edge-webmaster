@@ -53,6 +53,12 @@ Use `indexnow_submit_urls` or `bing_submit_urls` for up to 50 changed HTTPS URLs
 - From **Submissions**, review the destination, URLs and reason. The website host must be typed to send. Only a signed-in dashboard administrator can act, and OAuth proposals require the administrator who connected the agent. Reconnect older OAuth clients to prepare approvable requests. A site edit cancels pending requests, token revocation withdraws them and a changed provider key blocks sending. Unapproved requests expire after 24 hours.
 - Each approval reserves one send. Revocation cannot recall a request already in flight. Check uncertain delivery directly with the provider before resolving it. A send without a receipt becomes reviewable after ten minutes. Recording an outcome sends nothing. Provider acceptance does not prove indexing. Check a later inspection for updated evidence.
 
+## Resume a session
+
+Call `sites.check_in({site_url})` for a compact summary of the current goal, linked reports, freshness, latest activity, monitor failures, open work and pending decisions. This reads local state only. Store `next_since` per site and pass it as `since` next time. The default is the past day. The boundary is inclusive so changes recorded in the same second can repeat. Deduplicate by ID. The five newest recorded changes are shown. Open `sites.list_changes` for the full recent history by occurrence time. Change recording time can differ from release time.
+
+The startup catalog shows required arguments and the effect of each method. Use `search_tools` with `{"query":"sites.check_in"}` for a full schema, including optional fields and accepted values. Use `{"namespace":"sites","access":"read","detail":"summary","limit":20}` to browse. Pass `structuredContent.next` as `offset` until null. The text result remains a JSON array. The structured response also includes the result count. In `execute`, return small projections under 32,768 serialized characters. If a result was omitted, check state and receipts before repeating any writes.
+
 ## Plan the day
 
 Read `sites.portfolio({})`. Use each response’s `next` as `after` until it is null. Rank the combined results by `focus.priority`. Each page has its own totals. The suggested priority is a triage aid. It cannot predict revenue or establish causality.

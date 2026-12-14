@@ -1,0 +1,39 @@
+export const WORKFLOWS = {
+  portfolio_review: {
+    title: "Prioritize all my websites",
+    description: "Rank issues, decisions and upcoming measurements across the authorized portfolio.",
+  },
+  site_check_in: {
+    title: "Resume work on a website",
+    description: "Check the latest changes against the site goal, evidence freshness and outstanding work.",
+  },
+  site_onboarding: {
+    title: "Check a site's setup",
+    description: "Find missing connections, verify property scope and plan the first useful baseline.",
+  },
+  url_investigation: {
+    title: "Investigate a page",
+    description: "Trace an exact URL across indexing, search visibility, internal links, conversions and releases.",
+  },
+  release_review: {
+    title: "Review a deployment",
+    description: "Check changed URLs, record evidence and prepare any justified submission for owner review.",
+  },
+  visibility_study: {
+    title: "Design a buyer question study",
+    description: "Choose commercial questions, fix a repeatable sampling plan and check what evidence is missing.",
+  },
+  recommendation_gaps: {
+    title: "Find recommendation gaps",
+    description: "Identify where another brand is preferred, inspect cited publishers and plan a measurable test.",
+  },
+  verify_claims: {
+    title: "Verify brand claims",
+    description: "Check sources for incorrect, outdated or disputed product claims and record supporting evidence.",
+  },
+  experiment_review: {
+    title: "Measure a change",
+    description: "Register a hypothesis, check measurement windows and weigh the result against the goal.",
+  },
+} as const;
+export type Workflow = keyof typeof WORKFLOWS;

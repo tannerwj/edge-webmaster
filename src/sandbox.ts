@@ -98,13 +98,13 @@ export class Agent extends WorkerEntrypoint {
     let outcome;
     try {
       const value = await run(api, capture);
-      let out = null;
+      let out = null; let omitted = false;
       try {
         const serialized = JSON.stringify(value);
         if (serialized && serialized.length > 32768) throw new Error("result too large");
         out = serialized === undefined ? null : JSON.parse(serialized);
-      } catch (e) { out = "[result omitted: not serializable or too large]"; }
-      outcome = { ok: true, value: out, logs, toolCalls };
+      } catch (e) { omitted = true; }
+      outcome = { ok: true, value: out, logs, toolCalls, omitted };
     } catch (e) {
       outcome = { ok: false, error: String((e && e.message) || e).slice(0, 2000), logs, toolCalls };
     }
@@ -115,6 +115,7 @@ export class Agent extends WorkerEntrypoint {
 
 interface Outcome {
   ok: boolean;
+  omitted?: boolean;
   value?: unknown;
   error?: string;
   logs: unknown[];
@@ -126,6 +127,7 @@ function parseOutcome(v: unknown): Outcome {
   const calls = Array.isArray(v.toolCalls) ? v.toolCalls : [];
   return {
     ok: v.ok === true,
+    omitted: v.omitted === true,
     value: v.value,
     ...(typeof v.error === "string" ? { error: v.error } : {}),
     logs: Array.isArray(v.logs) ? v.logs : [],
@@ -144,7 +146,7 @@ export async function runExecute(
   ctx: WaitCtx,
   code: string,
   auth: SandboxProps,
-): Promise<{ content: { type: string; text: string }[]; isError?: boolean }> {
+): Promise<{ content: { type: string; text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> }> {
   const started = Date.now();
   const fail = (text: string) => {
     trackCall(ctx, env, "execute", started, text.slice(0, 200), auth.tokenId);
@@ -194,9 +196,12 @@ export async function runExecute(
   }
   if (!r.ok) return fail(`Error: ${r.error ?? "unknown error"}`);
   trackCall(ctx, env, "execute", started, null, auth.tokenId);
-  return {
-    content: [
-      { type: "text", text: JSON.stringify({ value: r.value, logs: r.logs, toolCalls: r.toolCalls }, null, 2) },
-    ],
-  };
+  return executeResult(r);
+}
+
+function executeResult(r: Outcome) {
+  const warning = "Result omitted. Return serializable data up to 32768 characters. Completed writes may have taken effect. Check receipts before retrying.";
+  const structuredContent = { value: r.value, logs: r.logs, toolCalls: r.toolCalls,
+    ...(r.omitted ? { omitted: true, warning } : {}) };
+  return { content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }], structuredContent };
 }

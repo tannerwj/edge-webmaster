@@ -60,7 +60,10 @@ function tasks(view: Omit<Readiness, "next">) {
 }
 
 async function readiness(ctx: ToolCtx, args: Args): Promise<Readiness> {
-  const site = await getSite(ctx, args);
+  return setupFor(ctx, await getSite(ctx, args));
+}
+
+export async function setupFor(ctx: ToolCtx, site: Site): Promise<Readiness> {
   const providers = (["gsc", "ga4", "bing", "indexnow", "cloudflare", "pagespeed"] as const)
     .filter(ns => !ctx.grants || ctx.grants[ns]);
   const [results, counts] = await Promise.all([recent(ctx, site), coverage(ctx, site.site_url)]);

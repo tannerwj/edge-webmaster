@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 2026-12-13
+
+- Resume a website session with one read of goals, recent changes, allowed properties, findings and owner decisions. Copy task briefs for nine agent workflows from the dashboard.
+- Reduce startup context by loading full tool schemas on demand. Browse by namespace and scope, search exact proxy names and page through structured tool results. Show an explicit warning if sandbox output is omitted.
+
 ## 0.6.0 — 2026-12-13
 
 - Pin OAuth connections and tokens to a saved hostname. Grant workspace writes without direct provider writes or paid calls. Choose individual linked reports on tokens.

@@ -1,3 +1,4 @@
+import { agentWorkflows } from "./agent-workflows";
 import { obj, type ToolDef } from "./registry";
 import { OpError, str } from "./util";
 
@@ -13,6 +14,7 @@ interface Playbook {
 }
 
 const playbooks: Playbook[] = [
+  ...agentWorkflows,
   {
     name: "performance_review",
     title: "Review search performance",
@@ -66,10 +68,11 @@ export function getPlaybook(name: string, args: Record<string, unknown>) {
 export const playbookTool: ToolDef = {
   name: "get_playbook",
   namespace: "playbook",
-  description: "List living SEO playbooks or retrieve one by name. Use content_opportunities for a Search Console content gap workflow.",
+  description: "List available workflows or retrieve one by name. Start with portfolio_review, site_check_in, release_review, visibility_study or recommendation_gaps.",
   inputSchema: obj({
     name: { type: "string", description: "Playbook name. Leave blank to list available playbooks." },
-    site_url: { type: "string", description: siteArgument.description },
+    site_url: { type: "string", description: "Saved HTTPS website. The performance_review and content_opportunities workflows take a Search Console property." },
+    url: { type: "string", description: "Page on the saved website for url_investigation." },
     days: { type: "string", description: "Optional period length for performance_review." },
   }),
   write: false,

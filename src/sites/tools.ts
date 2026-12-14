@@ -1,3 +1,4 @@
+import { checkInTool } from "./check-in";
 import { actionTools } from "../actions/tools";
 import { evidenceTools } from "../evidence/tools";
 import { studyTools } from "../studies/tools";
@@ -29,6 +30,7 @@ const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 export const siteTools: ToolDef[] = [
   ...visibilityTools,
   portfolioTool,
+  checkInTool,
   discoveryTool,
   readinessTool,
   ...pageTools,

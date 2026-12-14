@@ -138,6 +138,13 @@ check("read-only agent can retrieve the same instructions through the prompt and
   playbook.instructions.includes(playbookArgs.site_url) && playbook.instructions.includes("gsc_query_search_analytics"));
 check("playbook asks for approval and revision-specific feedback",
   playbook?.instructions.includes("If the user authorizes sharing") && playbook.instructions.includes("content_opportunities v1"));
+const fresh = { name: "site_check_in", arguments: { site_url: "https://example.com/" } };
+const checkPrompt = await rpc({ jsonrpc: "2.0", id: 721, method: "prompts/get", params: fresh });
+const checkPlaybook = await rpc({ jsonrpc: "2.0", id: 722, method: "tools/call", params: {
+  name: "get_playbook", arguments: { name: fresh.name, ...fresh.arguments },
+} });
+check("site prompt and get_playbook agree", checkPrompt.data.result?.messages[0]?.content.text === checkPlaybook.data.result?.structuredContent.instructions &&
+  checkPlaybook.data.result?.structuredContent.instructions.includes("sites.check_in"));
 const unknownPrompt = await rpc({ jsonrpc: "2.0", id: 73, method: "prompts/get", params: { name: "invented" } });
 check("unknown prompt returns an invalid parameters error", unknownPrompt.data.error?.code === -32602);
 

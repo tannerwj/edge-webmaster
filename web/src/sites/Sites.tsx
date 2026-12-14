@@ -10,6 +10,7 @@ import { Readiness } from "./Readiness";
 import { Opportunities } from "./Opportunities";
 import { Pulse } from "./Pulse";
 import { Signals } from "./Signals";
+import { AgentHandoff, handoff } from "./AgentHandoff";
 import { Submissions } from "./Submissions";
 import { Changes, History } from "./Changes";
 import { ProfileForm } from "./Profile";
@@ -94,6 +95,7 @@ function SiteOverview({ site }: { site: Context }) {
       <div className="card-head"><h2>Latest changes</h2><Link href={rootPath(site.site_url, "changes")}>View history →</Link></div>
       <History changes={site.changes} />
     </section>
+    <AgentHandoff site_url={site.site_url} />
     <Readiness site_url={site.site_url} />
   </div>;
 }
@@ -102,7 +104,11 @@ function SiteDetail({ site_url, page, section, connectors }: { site_url: string;
   const { data: site, error, reload } = useData<Context>("get_context", { site_url });
   if (!site) return <section><Link href="/sites">← All sites</Link><p role="status">{error ?? "Loading profile…"}</p>
     {error && <button onClick={reload}>Retry</button>}</section>;
-  const task = `Read sites.get_context({site_url:"${site.site_url}"}) in Edge Webmaster. Review the available evidence against the site's goals. Recommend the three most useful next actions and explain your evidence and any gaps. Make no changes.`;
+  const url = page === "pages" && section === "detail" ? URL.parse(new URLSearchParams(location.search).get("url") ?? "") : null;
+  const task = url && url.origin + "/" === site.site_url && !url.username && !url.password && !url.hash
+    ? handoff("url_investigation", site.site_url, url.href)
+    : handoff(page === "visibility" ? "recommendation_gaps" : page === "experiments" ? "experiment_review" :
+      page === "actions" || page === "changes" ? "release_review" : page === "profile" ? "site_onboarding" : "site_check_in", site.site_url);
   return <>
     <Link className="small" href="/sites">← All sites</Link>
     <header className="site-head">
