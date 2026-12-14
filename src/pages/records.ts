@@ -17,7 +17,7 @@ function pageBatch(args: Args, site: string, observed: number) {
   return pages;
 }
 
-function savePages(ctx: ToolCtx, site: string, pages: Page[], batch: string, observed: number) {
+export function savePages(ctx: ToolCtx, site: string, pages: Page[], batch: string, observed: number) {
   return ctx.env.DB.prepare(
     `INSERT INTO site_pages
      (site_url,url,title,topic,intent,expectation,canonical,evidence,content_hash,modified_at,observed_at,links_known,batch)

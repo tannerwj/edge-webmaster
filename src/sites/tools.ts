@@ -1,3 +1,4 @@
+import { applySetup,planSetup } from "../onboarding/setup";
 import { inboxTool } from "../inbox/read";
 import { logTools } from "../logs/tools";
 import { sitemapTools } from "../sitemaps/tools";
@@ -36,7 +37,22 @@ const profile = obj({
 });
 const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));
 
+const setupSites={type:"array",minItems:1,maxItems:20,items:obj({
+  name:text,site_url:text,profile,properties:obj({gsc:text,ga4:text,bing:text,indexnow:text,cloudflare:text}),pages:strings,
+  questions:{type:"array",items:{oneOf:[text,obj({question:text,topic:text,language:text,market:text,intent:number},["question"])]}},
+},["name","site_url"])};
+
 export const siteTools: ToolDef[] = [
+  {
+    name:"sites_plan_setup",namespace:"sites",unrestricted:true,write:false,handler:planSetup,
+    description:"Preview adding 1–20 websites, briefs, optional property IDs, public pages and buyer questions. Unrestricted connections only. No keys or passwords. No provider calls. Already saved hosts are skipped.",
+    inputSchema:obj({sites:setupSites},["sites"]),
+  },
+  {
+    name:"sites_apply_setup",namespace:"sites",unrestricted:true,write:true,handler:applySetup,
+    description:"Add new sites atomically with plan_setup's original sites, version and confirm=true after explicit owner review. No changes to existing sites, no external calls. Existing grants may apply.",
+    inputSchema:obj({sites:setupSites,version:text,confirm:{type:"boolean"}},["sites","version","confirm"]),
+  },
   ...visibilityTools,
   inboxTool,
   portfolioTool,

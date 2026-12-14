@@ -21,6 +21,8 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 ## Give an agent a site to manage
 
+[Start with your first site and agent](docs/start.md). Use **Sites → Import sites** to give your website agents a draft template and review up to 20 briefs, property mappings, page lists and sets of buyer questions together. Existing websites are skipped.
+
 Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Choose **Grant an agent access** from the overview and select **One website** to keep an agent on that host. A website writer can collect reports and prepare submissions. Use **Submissions** to review the exact provider, property and URLs before sending.
 
 Open [Sites → Priority inbox](docs/sites.md#start-with-the-priority-inbox) or ask an agent to run `return sites.inbox({})` in code mode. It can pick up its current claims and follow the top item's read-only call. Owner decisions have a separate view.

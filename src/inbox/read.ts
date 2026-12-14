@@ -35,7 +35,7 @@ function setup(ctx:ToolCtx) {
   const scoped=!!ctx.grants?.sites?.length;
   const steps=[scoped ? "No saved website matches this grant. Ask the owner to check the website and permissions." :
     "No websites saved in this scope. Review the site's exact HTTPS host, customer brief and verified properties."];
-  if (!scoped) steps.push("Use Find sites or sites.discover when provider reads are authorized. Confirm mappings before saving.");
+  if (!scoped) steps.push("Use Import sites for a prepared brief or Find sites when provider reads are authorized. Confirm mappings before saving.");
   return {steps,path:scoped ? "/sites" : "/sites/discover"};
 }
 

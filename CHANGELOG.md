@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0 — 2026-12-13
+
+- Import up to 20 reviewed website briefs with properties, public URLs and buyer questions in one atomic batch. Existing websites are skipped. No provider or paid calls.
+- Give site agents a draft template and let unrestricted connections preview setup with `sites.plan_setup`. The owner or an unrestricted direct writer can confirm an unchanged plan with `sites.apply_setup`.
+
 ## 0.18.0 — 2026-12-13
 
 - Open a priority inbox across up to 50 authorized sites at once. Separate owner decisions from agent investigations and resume active claims for the current connection.

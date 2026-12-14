@@ -33,6 +33,7 @@ export interface ToolDef {
   setup?: boolean;
   write: boolean;
   destructive?: boolean;
+  unrestricted?: boolean;
   handler: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<unknown>;
 }
 

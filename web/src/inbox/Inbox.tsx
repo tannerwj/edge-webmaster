@@ -89,7 +89,7 @@ export function Inbox() {
       {data.setup ? <section className="card">
         <h2>Set up your first site</h2>
         {data.setup.steps.map(t=><p key={t}>{t}</p>)}
-        <Link href={data.setup.path}>Get started →</Link>
+        <div className="row"><Link href="/sites/import">Import sites</Link><Link href={data.setup.path}>Find sites →</Link></div>
       </section> : !data.items.length && <p className="card">No matching work here. Check your filters or another group of websites.</p>}
       {data.items.map(entry=><Card key={entry.id} entry={entry}/>)}
       <Pages offset={page.offset} next={data.next} step={8} change={offset=>{

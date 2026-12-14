@@ -1,18 +1,16 @@
 import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
 import { integer, textField } from "../sites/validate";
-import { isRecord, nowSec, OpError } from "../util";
+import { nowSec, OpError } from "../util";
+import { promptFields } from "./prompt-fields";
 import type { Prompt } from "./model";
 
-function promptFields(value: unknown) {
-  const fields = typeof value === "string" ? { question: value } : value;
-  if (!isRecord(fields)) throw new OpError("Each prompt needs a question.");
-  return {
-    id: crypto.randomUUID(), question: textField(fields.question, "Question", 1000, true),
-    topic: textField(fields.topic, "Topic", 150), language: textField(fields.language, "Language", 50),
-    market: textField(fields.market, "Market", 120),
-    intent: integer(fields.intent ?? 3, 1, 5, "Commercial intent"),
-  };
+export function insertPrompts(ctx:ToolCtx, site:string, prompts:ReturnType<typeof promptFields>[], now:number) {
+  return ctx.env.DB.prepare(
+    `INSERT INTO visibility_prompts (site_url,id,question,topic,language,market,intent,created_at)
+     SELECT ?1,value->>'id',value->>'question',value->>'topic',value->>'language',value->>'market',value->>'intent',?3 FROM json_each(?2) WHERE 1
+     ON CONFLICT(site_url,question,market,language) DO NOTHING RETURNING id,question`,
+  ).bind(site, JSON.stringify(prompts.map(p=>({ ...p, id:crypto.randomUUID() }))), now);
 }
 
 export async function addPrompts(ctx: ToolCtx, args: Args) {
@@ -20,11 +18,7 @@ export async function addPrompts(ctx: ToolCtx, args: Args) {
   if (!Array.isArray(args.prompts) || !args.prompts.length || args.prompts.length > 100)
     throw new OpError("Provide between 1 and 100 prompts.");
   const prompts = args.prompts.map(promptFields);
-  const { results } = await ctx.env.DB.prepare(
-    `INSERT INTO visibility_prompts (site_url,id,question,topic,language,market,intent,created_at)
-     SELECT ?1,value->>'id',value->>'question',value->>'topic',value->>'language',value->>'market',value->>'intent',?3 FROM json_each(?2) WHERE 1
-     ON CONFLICT(site_url,question,market,language) DO NOTHING RETURNING id,question`,
-  ).bind(site.site_url, JSON.stringify(prompts), nowSec()).all<{ id: string; question: string }>();
+  const { results } = await insertPrompts(ctx,site.site_url,prompts,nowSec()).all<{ id: string; question: string }>();
   return { added: results.length, duplicates: prompts.length - results.length, prompts: results };
 }
 

@@ -4,6 +4,8 @@ Edge Webmaster keeps context and evidence for each HTTPS hostname. Start with on
 
 ## Set up access
 
+For several websites, use the [portfolio import guide](start.md#start-with-a-brief) to preview briefs from your site agents. It covers the JSON format and the permissions for `sites.plan_setup` and `sites.apply_setup`.
+
 1. Connect providers under **Connections** and test them.
 2. Open **Sites** and add a site. Confirm the actual hostname and brand name, including whether the live site uses `www`. Save known aliases, competitor names, customer needs, topics and supported facts. Enter a measurable goal.
 3. Link the exact Search Console property, GA4 ID, Bing property, IndexNow root and Cloudflare zone you have verified. Leave unknown properties blank. A domain property or parent zone may span several hosts. Site reports use the selected hostname where the provider supports it. Direct provider grants cover the full granted property.

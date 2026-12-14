@@ -1,4 +1,3 @@
-import type { Args } from "../sites/store";
 import { choice, sitePage, textField } from "../sites/validate";
 import { isRecord, OpError } from "../util";
 import { KINDS, type Entry, type FileSpec } from "./model";
@@ -32,7 +31,7 @@ function parseEntry(raw:unknown, site:string, directory:string, index:number): E
   }
 }
 
-export function fileFor(site:string, args:Args): FileSpec {
+export function fileFor(site:string, args:Record<string,unknown>): FileSpec {
   const sitemap_url = publicUrl(args.sitemap_url,site);
   const kind = choice(args.kind ?? "urlset",KINDS);
   const directory = directoryFor(args.directory,site);

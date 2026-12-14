@@ -61,6 +61,7 @@ export const ConnectionsOverview = panel(async () => (await admin()).Connections
 export const ConnectorPage = panel(async () => (await admin()).ConnectorPage);
 
 export const PagesView = panel(async () => (await tools()).PagesView);
+export const ImportSites = panel(async () => (await tools()).ImportSites);
 export const Inbox = panel(async () => (await tools()).Inbox);
 export const Tasks = panel(async () => (await tools()).Tasks);
 export const Experiments = panel(async () => (await tools()).Experiments);
