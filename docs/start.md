@@ -61,7 +61,7 @@ return {items: queue.items, next: queue.next, version: queue.version,
   next_after: queue.next_after, setup: queue.setup}
 ```
 
-Use [inbox pagination](sites.md#start-with-the-priority-inbox) before comparing a large portfolio. In raw mode the equivalent method is `sites_inbox`. **Copy daily review** gives the coordinator a reusable prompt. Collection and review are initiated on demand.
+[Run the coordinator example](daily-review.md) to return the three leading items across several groups of websites. Use [inbox pagination](sites.md#start-with-the-priority-inbox) before comparing a large portfolio. In raw mode the equivalent method is `sites_inbox`. **Copy daily review** gives the coordinator a reusable prompt. Collection and review are initiated on demand.
 
 ## Finish a piece of work
 
