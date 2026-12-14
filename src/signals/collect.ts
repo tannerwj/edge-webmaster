@@ -1,3 +1,4 @@
+import { httpSnapshot } from "../traffic/tools";
 import { bingSnapshot } from "../bing-ai/report";
 import { exportFor } from "../clarity/export";
 import { fieldReport } from "./vitals";
@@ -141,6 +142,7 @@ export async function collect(ctx: ToolCtx, site: string, source: Exclude<Source
     case "analytics": return read<ReportData>("get_acquisition", { hostname });
     case "bing_ai": return bingSnapshot(ctx, site, property);
     case "bing": return bing(read);
+    case "http": return httpSnapshot(ctx, site, property);
     case "crawl": return crawl(read, hostname, false);
     case "referrals": return crawl(read, hostname, true);
     case "friction": return exportFor(ctx.env, site);

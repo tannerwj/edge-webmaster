@@ -63,10 +63,23 @@ function googleIssues(check: Inspection, record: PageRecord, changed: number) {
   return [...issues, ...canonicalIssue(check, record.canonical || record.url)];
 }
 
+function httpIssues(page: PageDetails) {
+  if (page.inventory?.expectation !== "index") return [];
+  const metrics = page.metrics;
+  const errors = metrics.http_server_errors ?? 0;
+  const missing = metrics.http_missing ?? 0;
+  if (errors < 3 && missing < 3) return [];
+  return [{
+    kind: "http_responses", title: "Check live HTTP responses", priority: errors >= 3 ? 86 : 77,
+    evidence: "Cloudflare reported " + errors + " server errors and " + missing + " missing responses among " + metrics.http_requests + " requests for this path.",
+    action: "Look up the latest complete hours. Check the release timeline and verify the live URL. Counts include bots, both protocols and all query variants.",
+  }];
+}
+
 export function pageIssues(page: PageDetails, root: string, observedLinks: boolean) {
   const p = page.inventory;
   const issues = p ? localIssues(p, root, observedLinks) : [];
-  issues.push(...page.issues);
+  issues.push(...page.issues, ...httpIssues(page));
   const changed = Math.max(page.latest_change ?? 0, p?.modified_at ?? 0);
   if (page.checks.gsc && p) issues.push(...googleIssues(page.checks.gsc, p, changed));
   const bing = page.checks.bing;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Traffic } from "./HttpTraffic";
 import { Friction } from "./Friction";
 import { Vitals } from "./Vitals";
 import { Monitoring } from "./Monitoring";
@@ -41,6 +42,7 @@ function Sources({ site_url, sources, connectors, changed }: {
     </div>
     {checked.includes("bing_ai") && <small>Uses the latest <Link href={rootPath(site_url,"visibility/bing")}>Bing AI imports</Link> for this property.</small>}
     {checked.includes("friction") && <small>Clarity exports are shared across agents for the UTC day. Only public URLs in your page inventory are included.</small>}
+    {checked.includes("http") && <small>Cloudflare reports the last 24 complete UTC hours for this hostname. Path detail covers up to 50 public inventory pages by intent and recency.</small>}
     {sources.includes("referrals") && <small>AI referrals require an eligible Cloudflare plan.</small>}
     {error && <p className="result-bad" role="alert">{error}</p>}
   </section>;
@@ -63,7 +65,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
       <MetricsRow metrics={data.metrics} previous={data.previous} />
       <p className="muted small">{data.coverage}</p>
       {data.series && data.series.length > 0 && <Trend series={data.series} />}
-      {source === "friction" ? <Friction site={site_url} rows={data.tables?.Pages ?? []} /> : source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
+      {source === "http" ? <Traffic site={site_url} tables={data.tables ?? {}} /> : source === "friction" ? <Friction site={site_url} rows={data.tables?.Pages ?? []} /> : source === "vitals" ? <Vitals key={data.id} tables={data.tables ?? {}} /> : Object.entries(data.tables ?? {}).map(([name, rows]) => <section key={name + data.id}>
         <h3>{name}</h3><DataTable rows={rows} />
       </section>)}
       {source === "bing_ai" && <p><Link href={rootPath(site_url, "visibility/bing")}>Compare Bing AI exports →</Link></p>}

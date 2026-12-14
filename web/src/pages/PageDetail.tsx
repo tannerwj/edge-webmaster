@@ -10,6 +10,7 @@ import { STATE_NAMES } from "../../../src/coverage/model";
 import { evidence, lab } from "../visibility/shared";
 import { Coverage } from "./Coverage";
 import { Inspections } from "./Inspections";
+import { PathTraffic } from "../sites/HttpTraffic";
 import { PagePerformance } from "../sites/Vitals";
 import { InventoryEditor } from "./InventoryEditor";
 
@@ -81,6 +82,8 @@ export function PageDetail({ site, url }: { site: Context; url: string }) {
         {item.issues.map(issue => <FindingView key={issue.kind} item={issue} />)}
       </section>}
       <Inspections site={site} item={item} reload={reload} messages={messages} update={update} />
+      {site.properties.cloudflare && item.inventory?.expectation === "index" && url.length <= 700 && !/[?#@]|%40/i.test(url) &&
+        !new URL(url).pathname.startsWith("//") && <PathTraffic key={url} site_url={site_url} url={url} />}
       <PagePerformance site_url={site_url} url={url} />
       <InventoryEditor site_url={site_url} item={item} reload={reload} />
       <div className="site-overview">

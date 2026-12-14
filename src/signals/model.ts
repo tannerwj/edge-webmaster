@@ -11,6 +11,7 @@ export const SOURCES = {
   analytics: { name: "Acquisition", provider: "ga4" },
   bing_ai: { name: "Bing AI Performance", provider: "bing" },
   bing: { name: "Bing Webmaster", provider: "bing" },
+  http: { name: "HTTP traffic", provider: "cloudflare" },
   crawl: { name: "AI crawlers", provider: "cloudflare" },
   referrals: { name: "AI referrals", provider: "cloudflare" },
   friction: { name: "Visitor friction", provider: "clarity" },

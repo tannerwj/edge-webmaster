@@ -74,6 +74,18 @@ function clarity(tables: Tables, use: UsePage) {
   }
 }
 
+function edgeRequests(tables: Tables, use: UsePage) {
+  for (const row of tables.Pages ?? []) {
+    const page = use(str(row.page));
+    if (!page) continue;
+    page.metrics.http_requests = num(row.requests);
+    page.metrics.http_server_errors = num(row.server_errors);
+    page.metrics.http_missing = num(row.missing);
+    page.metrics.http_throttled = num(row.throttled);
+    page.metrics.http_redirects = num(row.redirects);
+  }
+}
+
 function bots(tables: Tables, use: UsePage, host: string) {
   for (const row of tables.Paths ?? []) {
     if (str(row.clientRequestHTTPHost).toLowerCase() !== host) continue;
@@ -111,13 +123,14 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
     case "analytics": return landings(tables, use);
     case "bing_ai": return bingAI(tables, use, exact, pairs);
     case "bing": return bing(tables, use);
+    case "http": return edgeRequests(tables, use);
     case "crawl": return bots(tables, use, host);
   }
 }
 
 async function savedSources(ctx: ToolCtx, site: Site) {
   const allowed = permitted(ctx, site);
-  const sources = ["search", "google_ai", "analytics", "bing", "bing_ai", "crawl", "friction"];
+  const sources = ["search", "google_ai", "analytics", "bing", "bing_ai", "http", "crawl", "friction"];
   const targets = Object.fromEntries(Object.entries(allowed).filter(([key]) => sources.includes(key)));
   const { results } = await ctx.env.DB.prepare(
     `SELECT source,captured_at,summary->>'period' AS period,detail->'tables' AS data FROM site_reports WHERE id IN (

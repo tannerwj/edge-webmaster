@@ -28,6 +28,11 @@ const steps: Record<Workflow, string[]> = {
     "Check sites.inspection_history and sites.list_changes for changes after the most recent crawl. If specifically authorized, collect fresh provider evidence with sites.inspect_pages. Use sites.page_performance for real user or lab data when latency is relevant and reads are authorized. Verify the live HTTP status, directives, canonical, rendered content and internal navigation using your site tools.",
     "Separate a discovery or indexing issue from lower search demand, poor engagement or a measurement gap. Return the most likely diagnosis, evidence dates, one falsification check and a proposed minimal fix. Do not submit a URL.",
   ],
+  traffic_investigation: [
+    "Read sites.check_in and sites.get_brief. Inspect sites.get_report with source http. With provider read permission, use sites.http_activity to check the same host over 1–24 complete hours ending at until (Unix UTC hour). Compare the adjacent window. State the actual windows, coverage and reported sample intervals.",
+    "Check Hourly, Status and Cache. Review the Pages sample for high-intent URLs, then call sites.get_page and sites.http_activity with an exact public inventory url. Compare error timing to sites.list_changes and sites.list_releases. Check live behavior with site tools before recommending any fix.",
+    "Account for bots, assets, HTTP and HTTPS, combined query variants, incomplete telemetry and time of day. Compare GA4 key events and Clarity friction separately. Do not infer visitors, cause, lost sales or origin load from request counts. Return an affected path, evidence, a counterexample and a precise follow-up window. Read only.",
+  ],
   release_review: [
     "Use sites.list_releases and sites.check_release with a build or crawler export before rollout. Supply each public URL, first HTTP status, robots_allowed, noindex, canonical, redirect, in_sitemap, has_title and schema_errors when known. Set complete true only for a complete directory inventory. Investigate holds and unresolved checks.",
     "Confirm the deployed revision and exact public URLs from the release or live site. Check sites.list_changes and sites.list_actions for earlier attempts. Never infer deployment from a commit alone. Verify status codes, crawl rules, redirects, canonical targets and the public sitemap.",

@@ -1,3 +1,5 @@
+import { trafficQuery, trafficFields, selectTraffic, siteInZone, type Selection } from "../traffic/request";
+import { httpReport } from "../traffic/summary";
 import { crawlerRuleTools } from "./cloudflare-rules";
 import { getCredential } from "../creds";
 import { obj, type ConnectorPack, type Env, type ToolDef } from "../registry";
@@ -144,6 +146,15 @@ async function crawlReport(env: Env, args: Record<string, unknown>) {
   };
 }
 
+export async function requestTraffic(env: Env, zoneSite: string, selection: Selection) {
+  const zone = await cloudflareZoneId(env, zoneSite);
+  const data = await cloudflareCall(env, "/graphql", "POST", trafficQuery(zone, selection));
+  const viewer = isRecord(data.data) ? data.data.viewer : null;
+  if (!isRecord(viewer) || !Array.isArray(viewer.zones) || viewer.zones.length !== 1)
+    throw new OpError("Cloudflare did not return HTTP analytics for this zone. Check zone analytics permissions and plan limits.");
+  return httpReport(viewer.zones[0], selection);
+}
+
 export const cloudflareZoneTool = (method: string, description: string, handler: ToolDef["handler"], fields = {}, write = false, required = ["site_url"]): ToolDef => ({
   name: `cloudflare_${method}`, namespace: "cloudflare", description, write, destructive: write,
   inputSchema: obj({ site_url: SITE, ...fields }, required), handler,
@@ -154,7 +165,7 @@ export const cloudflarePack: ConnectorPack = {
   name: "Cloudflare AI Crawl Control",
   namespace: "cloudflare",
   authType: "api-key",
-  blurb: "See AI crawler requests at Cloudflare’s edge and manage AI crawler policies and per-crawler blocks.",
+  blurb: "Investigate HTTP errors, compare traffic and see AI crawler requests. Manage crawler policies and per-crawler blocks.",
   provider: "Cloudflare",
   connectionId: "cloudflare",
   setupKind: "api-key",
@@ -184,6 +195,13 @@ export const cloudflarePack: ConnectorPack = {
         return zones(env, page);
       },
     },
+    cloudflareZoneTool("get_http_report", "Read Cloudflare HTTP analytics for one exact hostname in the zone. Compare complete adjacent windows, status codes, cache outcomes and hourly errors. Includes bots and both HTTP and HTTPS.",
+      async ({ env }, args) => {
+        const zone = str(args.site_url);
+        const site = siteInZone(zone, args.hostname);
+        const selection = selectTraffic(site, args);
+        return { site_url: site, path: selection.page || null, ...await requestTraffic(env, zone, selection) };
+      }, { hostname: text, ...trafficFields }, false, ["site_url", "hostname"]),
     cloudflareZoneTool("get_ai_crawl_report", "Report AI crawler activity, multiple crawlers, paths, data transfer or ChatGPT and Perplexity referrals. Defaults to the last day and GPTBot. User-agent strings are self-reported; detection IDs and referrer analytics require eligible plans.",
       ({ env }, args) => crawlReport(env, args), {
         report: values(...Object.keys(reports)), days: { type: "integer", minimum: 1, maximum: 30 },

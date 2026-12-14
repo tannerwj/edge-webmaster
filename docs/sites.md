@@ -334,3 +334,21 @@ return { item: result.item, pages: result.pages, branches: result.branches, sour
 - Review the `limited` field. The map uses up to 1,000 recently observed inventory pages, existing target records, and the latest 2,000 observations within an 8 MB metadata budget. Each question keeps up to 5,000 distinct terms. Filtering a large sample or opening one question can recover additional observations. Search and follow-up counts each deduplicate within an answer. Combined counts deduplicate across both. Recurring means at least two UTC days. Reviews made under a different brand list need a fresh assessment before they can contribute to recommendations.
 - Use `sites.get_page` to review the latest inventory. After checking the actual page, send `sites.set_answer_target` with `site_url`, `prompt_id`, `revision` from `item.target_revision`, `url`, `page_revision` from `inventory.revision`, a `note` and optional exact `proof`. To clear, send only the site, question ID, current target revision and `clear: true`. A conflicting revision requires a new review.
 - `sites.check_in` returns `answer_map` counts for all active questions. Unassigned includes both suggested and unmatched pages. A visibility snapshot can monitor `recheck_targets` and `supported_questions`. Use a fixed study to measure recommendation changes.
+
+## Investigate HTTP traffic
+
+Link the site's Cloudflare zone in **Profile** and use **Reports → HTTP traffic**. The saved source `http` compares two adjacent 24-hour windows for this hostname. It joins up to 50 public inventory paths marked for indexing, ordered by intent, recency and URL with a 12,000-character path budget. Add paths in **Pages** or with `sites.record_pages`. Only include public URLs. Query strings, fragments, email-like paths and URLs longer than 700 characters are excluded from the path list. All requests to the hostname still count toward host totals.
+
+Use the **Investigate HTTP traffic** playbook or run a read-only investigation in code mode. Requesting live data uses Cloudflare quota without changing the saved snapshot. Set `until` to the exclusive end in Unix seconds on a complete UTC hour up to 28 days ago, subject to the zone plan. Omit it for the latest complete hour.
+
+```js
+const site_url = "https://studio.example.com/"
+const host = await sites.http_activity({site_url, hours: 6})
+const page = await sites.http_activity({site_url, url: site_url + "pricing", hours: 6})
+return { period: host.period, coverage: host.coverage, current: host.metrics,
+  previous: host.previous, statuses: page.tables.Status, hours: page.tables.Hourly }
+```
+
+Check status codes and error timing against `sites.list_releases`, `sites.list_changes` and a fresh test of the URL. Per-path 404 and 410 findings require at least three reported responses. The monitor can test `server_error_rate` above `0.01` (one percent) or `requests` dropping by a chosen percentage from the adjacent window. Use `sites.refresh_due` during an authorized visit to update due monitors.
+
+Cloudflare's [HTTP dataset](https://developers.cloudflare.com/analytics/graphql-api/tutorials/end-customer-analytics/) can use adaptive sampling. Status codes include the reported average sample interval. The host filter includes both HTTP and HTTPS, every method, bots and static assets, and path totals combine all query variants. Verify intentional redirects, throttling and removals before proposing changes. A missing hour means unknown. Do not add counts across the independently grouped tables or treat a request as a session, unique person or origin visit. Compare key events separately.

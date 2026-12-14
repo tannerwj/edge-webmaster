@@ -25,6 +25,37 @@ async function clarityResponse(init) {
     { metricName: "Secret", information: rows({ referrer: "never-store" }) },
   ]);
 }
+function httpResponse({ variables: { current, previous, pages } }) {
+  const host = current.clientRequestHTTPHost;
+  const path = current.clientRequestPath;
+  const paths = pages?.clientRequestPath_in;
+  const filter = [current, previous, pages].filter(Boolean);
+  const valid = ["traffic.example.com", "studio.example.com"].includes(host) &&
+    filter.every(f => f.clientRequestHTTPHost === host && f.requestSource === "eyeball" && f.clientRequestPath === path) &&
+    (!path || path === "/pricing") && (!pages || (paths.includes("/pricing") && !paths.some(p => /private|old|[?#@]|%40/.test(p)))) &&
+    current.datetime_geq === previous.datetime_lt && (!pages || current.datetime_geq === pages.datetime_geq);
+  if (!valid) return Response.json({ errors:[{message:"never-store"}] });
+  const row = (count, edgeResponseStatus, keys = {}) => ({
+    count, dimensions: { clientRequestHTTPHost:host, edgeResponseStatus, ...keys },
+    sum: { edgeResponseBytes: count * 1500 }, avg: { sampleInterval: 1 }, never:"never-store",
+  });
+  const a = Date.parse(current.datetime_geq);
+  const n = (Date.parse(current.datetime_lt)-a)/3600000;
+  const hourly = Array.from({ length:n },(_,i) => {
+    const datetimeHour = new Date(a+i*3600000).toISOString();
+    const number = path ? 8 : 160 + (i*31)%89;
+    return i === 4 ? [] : [row(number,200,{datetimeHour}),...(i ? [] : [row(8,502,{datetimeHour}),row(4,404,{datetimeHour})])];
+  }).flat();
+  const success = hourly.reduce((sum,r)=>sum+r.count,-12);
+  const result = {
+    current:[row(success,200),row(8,502),row(4,404)],previous:[row(Math.floor(success*1.2),200)],
+    hourly,cache:[row(success,200,{cacheStatus:"hit"}),row(12,500,{cacheStatus:"dynamic"})],
+    pages: paths ? [row(8,502,{clientRequestPath:"/pricing"}),row(4,404,{clientRequestPath:"/pricing"}),
+      ...paths.map(p=>row(8*(n-1),200,{clientRequestPath:p}))] : undefined,
+  };
+  return Response.json({ data:{ viewer:{ zones:[result] } },errors:null });
+}
+
 let policy = { ai_bots_protection: "disabled", ai_training: "disabled", is_robots_txt_managed: true };
 let feeds = [];
 let crawlRates = Array(24).fill(5);
@@ -188,9 +219,13 @@ globalThis.fetch = async (input, init) => {
     const base = "/client/v4/zones";
     const zonePath = base + "/" + zone;
     if (url.pathname === base) {
+      if (url.searchParams.get("name") === "example.com")
+        return Response.json({ success:true, result:[{ id:zone, name:"example.com", status:"active" }] });
       const matches = [null, "new.example.com"].includes(url.searchParams.get("name"));
       return Response.json({ success: true, result: matches ? [{ id: zone, name: "new.example.com", status: "active" }] : [] });
     }
+    if (url.pathname === "/client/v4/graphql" && method === "POST" && body.query.includes("WebmasterTraffic") &&
+        body.query.includes('zoneTag: "' + zone + '"')) return httpResponse(body);
     if (url.pathname === zonePath + "/bot_management") {
       if (method === "PUT" && Object.keys(body).join(",") === "ai_training") policy = { ...policy, ...body };
       if (method === "GET" || method === "PUT") return Response.json({ success: true, result: policy });

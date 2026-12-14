@@ -44,7 +44,7 @@ Use **Releases** to compare build or crawler observations with your page invento
 | Bing Webmaster Tools | Check indexing and crawl status, manage verification, sitemaps and submissions, and compare AI citations and grounding queries | Verified property and API key for live operations. AI Performance uses saved dashboard exports |
 | Microsoft Clarity | Check dead clicks, repeated clicks, quick returns and browser errors alongside search, performance and conversion evidence | A project export token per site and a public URL inventory |
 | PageSpeed Insights and CrUX | Run mobile or desktop lab tests and look up real-user performance and history | Public URL for a lab test. A Google API key and sufficient traffic for CrUX |
-| Cloudflare AI Crawl Control | See crawler requests, paths, bandwidth and referrals. Manage crawler policies and individual blocks | A Cloudflare API token scoped to your zones. Some analytics depend on the zone plan |
+| Cloudflare AI Crawl Control | [Investigate HTTP traffic and errors](docs/sites.md#investigate-http-traffic). See crawler requests, paths, bandwidth and referrals. Manage crawler policies and individual blocks | A Cloudflare API token scoped to your zones. Some analytics depend on the zone plan |
 | IndexNow | Notify participating search engines when URLs change | A verification key file hosted on each site you submit |
 
 ## Connect an agent

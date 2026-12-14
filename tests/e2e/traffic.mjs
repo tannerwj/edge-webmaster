@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { token, workspace } from "./site-client.mjs";
+
+const site_url = "https://traffic.example.com/";
+const args = { site_url };
+const zone = "https://example.com/";
+const properties = { cloudflare:zone };
+const page = site_url+"pricing";
+const target = { ...args, url:page };
+await workspace("save_site",{ site_url,name:"Traffic test",profile:{},properties });
+const pinned = await token("write",undefined,{ mode:"site",site_url,revision:1,providers:["cloudflare"] });
+const hidden = await token("read",{ sites:[site_url] });
+const zoned = await token("read",{ cloudflare:[zone] });
+const input = { site_url:zone,hostname:"traffic.example.com",hours:1 };
+const raw = "cloudflare_get_http_report";
+const read = "sites_http_activity";
+const report = { ...args, source:"http" };
+assert.ok((await pinned.call(raw,input)).isError);
+assert.ok((await zoned.call(raw,{ ...input,hostname:"notexample.com" })).isError);
+assert.ok((await zoned.call(raw,{ ...input,site_url })).isError);
+assert.ok((await hidden.call(read,args)).isError);
+assert.ok((await pinned.call(read,target)).isError);
+const one = await zoned.value(raw,{ ...input,url:page });
+assert.equal(one.path,"/pricing");
+assert.equal(one.metrics.requests,20);
+assert.equal(one.site_url,site_url);
+assert.equal(one.tables.Hourly.length,1);
+assert.deepEqual((await pinned.value(read,args)).tables.Pages,[]);
+await pinned.value("sites_record_pages",{ ...args,pages:[
+  {url:page,intent:5},{url:site_url+"old",expectation:"gone"},{url:site_url+"private",expectation:"noindex"},
+  {url:site_url+"pricing?query=never-store"},{url:site_url+"name%40domain"},{url:site_url},
+] });
+for (const url of [zone+"pricing",site_url+"old",site_url+"private",site_url+"other",page+"?query=never-store"])
+  assert.ok((await pinned.call(read,{ ...args,url })).isError);
+const exact = await pinned.value(read,{ ...target,hours:6 });
+assert.equal(exact.tables.Hourly.length,6);
+assert.equal(exact.tables.Hourly[4].requests,null);
+assert.equal(exact.metrics.requests,52);
+assert.equal(exact.path,"/pricing");
+assert.deepEqual(exact.tables.Pages,[]);
+assert.equal((await pinned.value("sites_report_history",report)).history.length,0);
+await pinned.value("sites_set_monitor",{ ...report,every_days:1,rule:{metric:"requests",condition:"drop_percent",threshold:8} });
+const refresh = await pinned.value("sites_refresh_due",args);
+assert.equal(refresh.results[0].report.metrics.server_errors,8);
+const saved = await pinned.value("sites_get_report",report);
+assert.equal(saved.tables.Pages.length,2);
+assert.equal(saved.tables.Hourly.length,24);
+assert.equal(saved.tables.Status[0].average_sample_interval,1);
+assert.equal(saved.tables.Cache.at(-1).cache,"dynamic");
+assert.doesNotMatch(JSON.stringify(saved),/never-store|private|name%40/);
+const brief = await pinned.value("sites_get_brief",args);
+assert.equal(brief.watches[0].state,"triggered");
+assert.ok(brief.opportunities.some(item=>item.kind==="http_missing" && item.url===page));
+const detail = await pinned.value("sites_get_page",target);
+assert.equal(detail.metrics.http_missing,4);
+assert.equal(detail.metrics.http_server_errors,8);
+assert.ok(detail.issues.some(item=>item.kind==="http_responses"));
+assert.equal((await hidden.value("sites_get_page",target)).metrics.http_missing,undefined);
+assert.ok((await hidden.call("sites_get_report",report)).isError);
+assert.doesNotMatch(JSON.stringify(await hidden.value("sites_get_brief",args)),/http_missing|http_server/);
+assert.deepEqual((await hidden.value("sites_get_brief",args)).reports,[]);
+console.log("PASS HTTP adjacent windows, public path allowlist, single-site isolation, alerts and page evidence");

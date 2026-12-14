@@ -12,6 +12,7 @@ export const TARGETS: Record<Source, string[]> = {
   bing_ai: ["citations", "average_cited_pages", "page_rows", "query_rows"],
   bing: ["issue_records", "page_records"],
   analytics: ["sessions", "key_events", "ai_sessions", "ai_key_events"],
+  http: ["requests", "server_errors", "server_error_rate", "client_errors", "missing", "throttled", "redirects", "bytes"],
   referrals: ["referral_requests"], crawl: ["error_requests", "requests"],
   visibility: ["recommendation_rate", "mention_rate", "citation_rate", "first_rate", "fact_issues", "reviewed", "recheck_targets", "supported_questions"],
   friction: ["flagged_pages", "dead_click_pages", "rage_click_pages", "script_error_pages"],
@@ -40,7 +41,7 @@ export function isRate(metric: string) {
 
 function hasPrevious(source: Source, key: string) {
   if (source === "bing_ai") return ["citations", "average_cited_pages"].includes(key);
-  if (source === "search" || source === "google_ai" || source === "vitals") return true;
+  if (source === "http" || source === "search" || source === "google_ai" || source === "vitals") return true;
   return source === "analytics" && ["sessions", "key_events"].includes(key);
 }
 

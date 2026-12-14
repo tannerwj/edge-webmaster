@@ -6,11 +6,15 @@ export const rate = (n?: number | null) => n == null ? "—" : count(n * 100) + 
 
 export function pretty(key: string) {
   const name = key.replace(/_ms$/, "").replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2");
-  return (name.slice(0, 1).toUpperCase() + name.slice(1)).replace(/\b(ai|ctr|lcp|cls|inp|ttfb|url|tbt)\b/gi, s => s.toUpperCase());
+  return (name.slice(0, 1).toUpperCase() + name.slice(1)).replace(/\b(ai|http|utc|ctr|lcp|cls|inp|ttfb|url|tbt)\b/gi, s => s.toUpperCase());
 }
 
 export function formatNumber(key: string, value?: number | null) {
   if (value == null) return "—";
+  if (key === "bytes" && value >= 1000) {
+    const unit = Math.min(4, Math.floor(Math.log10(value) / 3));
+    return count(value / 1000 ** unit) + " " + ["B","kB","MB","GB","TB"][unit];
+  }
   if (key.endsWith("_cls") || key === "cls") return String(Number(value.toFixed(3)));
   if (key.endsWith("_ms")) return count(value) + " ms";
   if (key === "verified") return value ? "Yes" : "No";
@@ -60,7 +64,7 @@ export function DataTable({ rows }: { rows: DetailRow[] }) {
       <thead><tr>{columns.map(key => <th scope="col" key={key}>{pretty(key)}</th>)}</tr></thead>
       <tbody>{rows.slice(0, limit).map((row, i) => <tr key={i}>{columns.map(key => {
         const value = row[key];
-        return <td key={key}>{typeof value === "number" ? formatNumber(key, value) : value ?? "—"}</td>;
+        return <td key={key} title={key === "bytes" && value != null ? value + " bytes" : undefined}>{typeof value === "number" ? formatNumber(key, value) : value ?? "—"}</td>;
       })}</tr>)}</tbody>
     </table></div>
     {rows.length > limit && <button className="ghost btn-small" onClick={() => setLimit(limit + 20)}>Show more ({rows.length - limit} remaining)</button>}

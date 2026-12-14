@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0 — 2026-12-13
+
+- Compare adjacent windows of Cloudflare HTTP traffic for one hostname or a public inventory path. Inspect hourly gaps, status codes, cache outcomes and sampling information.
+- Review saved errors in the page explorer, track thresholds and use the traffic investigation playbook with a website agent.
+
 ## 0.11.0 — 2026-12-13
 
 - Map buyer questions to pages and selected firsthand evidence. Inspect query fan-out, recommendation gaps, citation examples and matching search reports in the dashboard and MCP.

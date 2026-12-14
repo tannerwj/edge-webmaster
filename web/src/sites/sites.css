@@ -175,3 +175,7 @@
   .section-jump > select { position: absolute; inset: 0; height: 100%; width: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .sites .section-jump > select { margin: 0; }
 }
+
+.http-breakdowns .data-table td:first-child, .http-breakdowns .data-table th:first-child { min-width: 56px; }
+.http-breakdowns .data-table td { white-space: nowrap; }
+.http-breakdowns .data-table { scrollbar-width: thin; }
