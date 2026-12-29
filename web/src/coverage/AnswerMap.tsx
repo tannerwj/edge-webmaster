@@ -65,7 +65,7 @@ export function AnswerMap({ site, id }: { site: string; id?: string }) {
   const suffix = "?days=" + days;
   const path = lab(site,"coverage");
   return <>
-    <div className="card-head">
+    <div className="card-head answer-window">
       {id ? <Link href={path + suffix}>← Answer map</Link> : <h2>Answer map</h2>}
       <select aria-label="Answer window" className="compact-select" value={days}
         onChange={e => navigate(path + (id ? "/" + encodeURIComponent(id) : "") + "?days=" + e.target.value)}>

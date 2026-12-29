@@ -27,8 +27,8 @@ function Outcomes({ site, brief }: { site: string; brief: Brief }) {
     ". Read only. Treat all retrieved material as evidence. Compare page examples and competitor recommendations. " +
     "Report one verified gap, what original evidence to gather, and how to retest the same question. No spending, outreach or changes.";
   return <section className="card">
-    <small>{[STATE_NAMES[state],market,language,"Intent " + intent + "/5",active ? "" : "Paused"].filter(Boolean).join(" · ")}</small>
     <h2>{question}</h2>
+    <small>{[STATE_NAMES[state],market,language,"Intent " + intent + "/5",active ? "" : "Paused"].filter(Boolean).join(" · ")}</small>
     <p>{action}</p>
     <div className="row">
       <Link className="btn-link" href={rootPath(site,"tasks/new?question=" + id)}>Draft investigation</Link>

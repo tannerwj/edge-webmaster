@@ -4,7 +4,8 @@
 
 - Keep the last good search and analytics reports when Google sends an invalid response. Related queries share one token refresh and run up to three at a time. Read-only report queries retry once on HTTP 502, 503 or 504 when Google omits `Retry-After`.
 - Preserve a new Google sign-in when an older connection test finishes late. A temporary provider error no longer disconnects the account.
-- Return HTTP 413 consistently for oversized dashboard requests and keep the saved inventory comparison in view on small screens when results load slowly.
+- Return HTTP 413 consistently for oversized dashboard requests.
+- Keep saved inventory comparisons in view when results load slowly. On small screens, show the buyer question before its details and keep the Answer Map controls together.
 
 ## 0.20.0 — 2026-12-13
 

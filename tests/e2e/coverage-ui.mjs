@@ -31,7 +31,16 @@ export async function coverageUI(page, inspect) {
   await button("Save page choice").click();
   await page.locator("blockquote").filter({ hasText:"Example invoice" }).waitFor();
   await view("answer-brief-phone");
-  assert.ok((await title(question).boundingBox()).y < 410);
+  const checkBrief = async () => {
+    const heading = await title(question).boundingBox();
+    assert.ok(heading.y > 65 && heading.y < 410, "Question heading starts at " + heading.y);
+    const back = await link("← Answer map").boundingBox();
+    const range = await page.getByLabel("Answer window").boundingBox();
+    assert.ok(back.x + back.width <= range.x && Math.abs(back.y - range.y) < 24, "Keep the answer window beside the back link");
+  };
+  await checkBrief();
+  const widerText = await page.addStyleTag({ content: ".lab { letter-spacing: 0.1em } .lab select { letter-spacing: 0.06em }" });
+  try { await checkBrief(); } finally { await widerText.evaluate(node => node.remove()); }
   for (const nav of ["Site workspace","AI visibility"]) {
     const node = page.getByRole("navigation",{ name:nav,exact:true });
     const rect = await node.locator("[aria-current]").boundingBox();

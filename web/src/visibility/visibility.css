@@ -48,6 +48,7 @@
   .branches { display: none; }
   .lab .node { padding: 7px; }
   .lab .card { padding: 14px; }
+  .lab .answer-window { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 }
 
 .lab .answer-frequency { width: 100%; height: 14px; margin-top: 8px; }
