@@ -1,3 +1,6 @@
+import * as Effect from "effect/Effect";
+import { runRequest } from "./effects/worker";
+import { operation, platform, type Steps } from "./effects/program";
 import { handleApi, handleGoogleCallback, handleSetupAgentDoc } from "./api";
 import { setupSessionCookie } from "./prefs";
 import { handleMcp, VERSION } from "./mcp";
@@ -28,28 +31,30 @@ function isSpaPath(path: string): boolean {
 }
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    if (env.OAUTH_KV) {
-      const { routeAgentOAuth } = await import("./agent-oauth");
-      const oauth = routeAgentOAuth(req, env, ctx);
-      if (oauth) return oauth;
-    }
-    return routeRequest(req, env, ctx);
+  fetch(req: Request, env: Env, ctx: ExecutionContext) {
+    const response = Effect.catchCause(routeRequest(req, env, ctx), () =>
+      Effect.succeed(withHeaders(new Response("The request could not be completed.", { status: 500 }))));
+    return runRequest(response, req.signal);
   },
 };
 
-async function routeRequest(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+const routeRequest = operation(function* (req: Request, env: Env, ctx: ExecutionContext): Steps<Response> {
+  if (env.OAUTH_KV) {
+    const { routeAgentOAuth } = yield* platform(() => import("./agent-oauth"));
+    const oauth = routeAgentOAuth(req, env, ctx);
+    if (oauth) return yield* oauth;
+  }
   const url = new URL(req.url);
   const path = url.pathname;
   let res: Response;
   if (path === "/favicon.ico" || path === "/apple-touch-icon.png" || path === "/about" || path.startsWith("/about/")) {
     res = publicInfo(path, req.method);
   } else if (path === "/mcp" || path === "/mcp/" || path === "/mcp/token") {
-    res = await handleMcp(req, env, ctx);
+    res = yield* handleMcp(req, env, ctx);
   } else if (path === "/auth/google/callback") {
-    res = await handleGoogleCallback(req, env);
+    res = yield* handleGoogleCallback(req, env);
   } else if (path.startsWith("/api/")) {
-    res = await handleApi(req, env, ctx, path);
+    res = yield* handleApi(req, env, ctx, path);
   } else if (path === "/health") {
     res = new Response(JSON.stringify({ ok: true, name: "edge-webmaster", version: VERSION }), {
       headers: { "content-type": "application/json" },
@@ -64,16 +69,16 @@ async function routeRequest(req: Request, env: Env, ctx: ExecutionContext): Prom
       { headers: { "content-type": "application/json" } },
     );
   } else if (path === "/setup-agent.md") {
-    res = await handleSetupAgentDoc(req, env);
+    res = yield* handleSetupAgentDoc(req, env);
   } else {
-    res = await dashboard(path, req, env);
+    res = yield* dashboard(path, req, env);
   }
   return withHeaders(res);
-}
+});
 
-async function script(path: string, req: Request, env: Env) {
+const script = operation(function* (path: string, req: Request, env: Env) {
   const file = new URL(UI_ASSET_FILES[path]!, req.url);
-  const asset = await env.ASSETS?.fetch(file.href, { method: req.method, redirect: "manual" });
+  const asset = yield* platform(() => env.ASSETS?.fetch(file.href, { method: req.method, redirect: "manual", signal: req.signal }));
   if (asset?.status !== 200) return new Response("Dashboard script unavailable", {
     status: 503, headers: { "cache-control": "no-store" },
   });
@@ -84,18 +89,18 @@ async function script(path: string, req: Request, env: Env) {
       "cross-origin-resource-policy": "same-origin",
     },
   });
-}
+});
 
-async function dashboard(path: string, req: Request, env: Env): Promise<Response> {
+const dashboard = operation(function* (path: string, req: Request, env: Env): Steps<Response> {
   const method = req.method;
   if (method === "GET" || method === "HEAD") {
-    if (Object.hasOwn(UI_ASSET_FILES, path)) return script(path, req, env);
+    if (Object.hasOwn(UI_ASSET_FILES, path)) return yield* script(path, req, env);
     if (isSpaPath(path)) return new Response(method === "HEAD" ? null : shell(req), {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
   }
   return new Response("Not found", { status: 404 });
-}
+});
 
 // A cookie or Access header can start static downloads early. Only the API verifies identity.
 function shell(req: Request) {

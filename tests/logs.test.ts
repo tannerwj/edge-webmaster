@@ -1,12 +1,13 @@
+import { sha256Hex } from "../src/effects/program";
+import * as Effect from "effect/Effect";
 import { expect,it } from "vitest";
 import { summarize, type Format } from "../src/logs/aggregate";
 import { parseAggregate } from "../src/logs/input";
-import { sha256Hex } from "../src/util";
 
 const site_url="https://sample.example.org/";
 const host=new URL(site_url).hostname;
 const paths=["/","/news"];
-const version=await sha256Hex(JSON.stringify([site_url,paths]));
+const version=await Effect.runPromise(sha256Hex(JSON.stringify([site_url,paths])));
 const scope={site_url,paths,version};
 const day="2026-01-17";
 async function *parts(value:string) {

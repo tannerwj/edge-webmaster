@@ -1,8 +1,9 @@
+import { operation, database, fail, type Steps } from "../effects/program";
 import type { PageDetails } from "../pages/model";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
 import type { Finding } from "../signals/search";
-import { nowSec, OpError } from "../util";
+import { nowSec } from "../util";
 import type { Checked } from "./model";
 import { priority, RULES } from "./rules";
 
@@ -29,8 +30,8 @@ function interpret({ check_id, observed_at, detail, stale }: Latest) {
   return { url: p.url, info, issues };
 }
 
-async function latest(ctx: ToolCtx, site: string, exact = "") {
-  const { results } = await ctx.env.DB.prepare(
+const latest = operation(function* (ctx: ToolCtx, site: string, exact: string = "") {
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     `WITH edits AS (
        SELECT j.value AS url,MAX(c.occurred_at) AS occurred_at FROM site_changes c JOIN json_each(c.urls) j
        WHERE c.site_url=?1 AND c.occurred_at>=?3 AND (?2='' OR j.value=?2) GROUP BY j.value
@@ -43,12 +44,12 @@ async function latest(ctx: ToolCtx, site: string, exact = "") {
          AND p.rowid=(SELECT x.rowid FROM release_pages x WHERE x.site_url=p.site_url AND x.stage='live' AND x.url=p.url
            ORDER BY x.observed_at DESC,x.rowid DESC LIMIT 1)
        ORDER BY p.observed_at DESC,p.url LIMIT 1001`,
-  ).bind(site, exact, nowSec() - 30 * 86400).all<Latest>();
+  ).bind(site, exact, nowSec() - 30 * 86400).all<Latest>());
   return { rows: results.slice(0,1000).map(interpret), limited: results.length > 1000 };
-}
+});
 
-export async function applyLive(ctx: ToolCtx, site: string, exact: string, use: (url: string) => PageDetails | undefined) {
-  const { rows, limited } = await latest(ctx, site, exact);
+export const applyLive = operation(function* (ctx: ToolCtx, site: string, exact: string, use: (url: string) => PageDetails | undefined) {
+  const { rows, limited } = yield* latest(ctx, site, exact);
   for (const { url, info, issues } of rows) {
     const page = use(url);
     if (!page) continue;
@@ -56,11 +57,11 @@ export async function applyLive(ctx: ToolCtx, site: string, exact: string, use: 
     page.issues.push(...issues);
   }
   return limited;
-}
+});
 
-export async function releaseSnapshot(ctx: ToolCtx, site: string): Promise<ReportData> {
-  const { rows, limited } = await latest(ctx, site);
-  if (!rows.length) throw new OpError("Record a live release check first. Preview checks stay separate.");
+export const releaseSnapshot = operation(function* (ctx: ToolCtx, site: string): Steps<ReportData> {
+  const { rows, limited } = yield* latest(ctx, site);
+  if (!rows.length) return yield* fail("Record a live release check first. Preview checks stay separate.");
   const active = rows.filter(r => !r.info.stale);
   const count = (key: string) => active.length ? active.filter(r => r.info.outcome === key).length : null;
   const findings = rows.flatMap(row => row.issues).sort((a,b) => b.priority - a.priority).slice(0,30);
@@ -73,4 +74,4 @@ export async function releaseSnapshot(ctx: ToolCtx, site: string): Promise<Repor
       observed: new Date(info.observed_at * 1000).toISOString(), check: info.check_id,
     })) },
   };
-}
+});

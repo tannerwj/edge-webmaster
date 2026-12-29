@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, database, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Args } from "../sites/store";
 import { choice,integer } from "../sites/validate";
@@ -36,14 +38,14 @@ function grouped(rows:Sample[]) {
   return map;
 }
 
-async function evidence(ctx:ToolCtx,view:StudyPreview) {
+const evidence = operation(function* (ctx:ToolCtx, view:StudyPreview) {
   const {study}=view;
-  const key=await brandKey(study);
+  const key=yield* brandKey(study);
   const sql=(period:"current"|"previous")=>ctx.env.DB.prepare(daily).bind(...params(view,period),key,
     study.site_url,study.site_url.replace(/^https:/,"http:"),study.brand);
-  const result=await ctx.env.DB.batch<Sample>([sql("current"),sql("previous")]);
+  const result=yield* database(() => ctx.env.DB.batch<Sample>([sql("current"),sql("previous")]));
   return {current:grouped(result[0]!.results),previous:grouped(result[1]!.results)};
-}
+});
 
 function flags(g:Gap) {
   const c=g.current;
@@ -55,7 +57,7 @@ function score(row:Gap) {
   return row.question.intent*row.current.cited_but_lost/row.current.samples;
 }
 
-function build({study}:StudyPreview,items:Question[],data:Awaited<ReturnType<typeof evidence>>) {
+function build({study}:StudyPreview,items:Question[],data:Effect.Success<ReturnType<typeof evidence>>) {
   const rows:Gap[]=[];
   for (const question of items) {
     for (const [i,target] of study.targets.entries()) {
@@ -70,13 +72,13 @@ function build({study}:StudyPreview,items:Question[],data:Awaited<ReturnType<typ
     b.question.intent-a.question.intent);
 }
 
-export async function studyGaps(ctx:ToolCtx,args:Args):Promise<GapReport> {
+export const studyGaps = operation(function* (ctx:ToolCtx, args:Args): Steps<GapReport> {
   const filter=choice(args.view ?? "all",GAP_VIEWS);
   const offset=integer(args.offset ?? 0,0,1000000,"Offset");
   const end=offset+integer(args.limit ?? 5,1,20,"Limit");
-  const view=await loadStudy(ctx,args);
+  const view=yield* loadStudy(ctx,args);
   const {study,dates,profile_changed}=view;
-  const [prompts,data]=await Promise.all([questions(ctx,study),evidence(ctx,view)]);
+  const [prompts,data]=yield* Effect.all([questions(ctx,study),evidence(ctx,view)], { concurrency: 4 });
   const rows=build(view,prompts,data);
   const counts={all:0,lost:0,cited:0,mixed:0,sensitive:0,decline:0,gain:0} satisfies Record<GapView,number>;
   const selected=rows.filter(row=>{
@@ -94,4 +96,4 @@ export async function studyGaps(ctx:ToolCtx,args:Args):Promise<GapReport> {
   return {site_url:study.site_url,study_id:study.id,brand:study.brand,dates,profile_changed,
     expected:study.prompt_ids.length*study.targets.length,included:rows.length,paired:rows.filter(r=>r.previous).length,
     counts,total:selected.length,next:end<selected.length ? end : null,items:selected.slice(offset,end),notes};
-}
+});

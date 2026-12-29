@@ -1,8 +1,9 @@
+import { operation, database, sha256Hex, fail } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import type { Args } from "../sites/store";
 import { choice, listField, sitePage, textField } from "../sites/validate";
-import { OpError, sha256Hex } from "../util";
+import { OpError } from "../util";
 import { OPERATIONS, type Operation, type Proposal, type Target } from "./model";
 
 function insideProperty(url: string, property: string) {
@@ -43,22 +44,22 @@ export function proposal(site: Site, args: Args): Proposal {
   return { ...target(site, args), reason, change_id, external_id };
 }
 
-export async function checkChange(ctx: ToolCtx, p: Proposal) {
+export const checkChange = operation(function* (ctx: ToolCtx, p: Proposal) {
   if (!p.change_id) return;
-  const row = await ctx.env.DB.prepare("SELECT urls FROM site_changes WHERE id=?1 AND site_url=?2")
-    .bind(p.change_id, p.site_url).first<{ urls: string }>();
-  if (!row) throw new OpError("Choose a change recorded for this website.");
+  const row = yield* database(() => ctx.env.DB.prepare("SELECT urls FROM site_changes WHERE id=?1 AND site_url=?2")
+    .bind(p.change_id, p.site_url).first<{ urls: string }>());
+  if (!row) return yield* fail("Choose a change recorded for this website.");
   const urls = new Set<string>(JSON.parse(row.urls));
-  if (p.urls.some(url => !urls.has(url))) throw new OpError("Every proposed URL must be listed on that change.");
-}
+  if (p.urls.some(url => !urls.has(url))) return yield* fail("Every proposed URL must be listed on that change.");
+});
 
 export function targetHash(p: Target) {
   return sha256Hex(JSON.stringify([p.site_url, p.operation, p.property, p.urls]));
 }
 
-export async function digest(p: Proposal, actor: string, credential: string) {
-  return sha256Hex(JSON.stringify([await targetHash(p), p.site_revision, p.change_id, p.external_id, p.reason, actor, credential]));
-}
+export const digest = operation(function* (p: Proposal, actor: string, credential: string) {
+  return yield* sha256Hex(JSON.stringify([yield* targetHash(p), p.site_revision, p.change_id, p.external_id, p.reason, actor, credential]));
+});
 
 export function providerInputs({ operation, property, urls }: Target) {
   return OPERATIONS[operation].sitemap ? { site_url: property, sitemap_url: urls[0]! } : { site_url: property, urls };

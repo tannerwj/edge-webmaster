@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, database } from "../effects/program";
 import { frictionIssue } from "../clarity/normalize";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
@@ -142,33 +144,33 @@ function applyReport(row: Snapshot, use: UsePage, host: string, exact: string, q
   }
 }
 
-async function savedSources(ctx: ToolCtx, site: Site) {
+const savedSources = operation(function* (ctx: ToolCtx, site: Site) {
   const allowed = permitted(ctx, site);
   const sources = ["search", "google_ai", "analytics", "bing", "bing_ai", "http", "logs", "crawl", "friction"];
   const targets = Object.fromEntries(Object.entries(allowed).filter(([key]) => sources.includes(key)));
-  const { results } = await ctx.env.DB.prepare(
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     `SELECT source,captured_at,summary->>'period' AS period,detail->'tables' AS data FROM site_reports WHERE id IN (
       SELECT (SELECT id FROM site_reports WHERE site_url=?1 AND source=a.key AND property=a.value ORDER BY day DESC LIMIT 1)
       FROM json_each(?2) a)`,
-  ).bind(site.site_url, JSON.stringify(targets)).all<Snapshot>();
+  ).bind(site.site_url, JSON.stringify(targets)).all<Snapshot>());
   return results;
-}
+});
 
-async function localHistory(ctx: ToolCtx, root: string, exact: string) {
-  const [answers, edits] = await Promise.all([
-    ctx.env.DB.prepare(
+const localHistory = operation(function* (ctx: ToolCtx, root: string, exact: string) {
+  const [answers, edits] = yield* Effect.all([
+    database(() => ctx.env.DB.prepare(
       "SELECT id,citations FROM visibility_answers WHERE site_url=?1 ORDER BY observed_at DESC,id LIMIT 501",
-    ).bind(root).all<Mention>(),
-    ctx.env.DB.prepare(
+    ).bind(root).all<Mention>()),
+    database(() => ctx.env.DB.prepare(
       `SELECT id,urls,title,occurred_at FROM site_changes WHERE site_url=?1
        AND (?2='' OR EXISTS(SELECT 1 FROM json_each(urls) WHERE value=?2))
        ORDER BY occurred_at DESC,id LIMIT 101`,
-    ).bind(root, exact).all<Change>(),
-  ]);
+    ).bind(root, exact).all<Change>()),
+  ], { concurrency: 4 });
   return { mentions: answers.results, changes: edits.results };
-}
+});
 
-function applyHistory(rows: Awaited<ReturnType<typeof localHistory>>, use: UsePage, exact: string, limited: string[]) {
+function applyHistory(rows: Effect.Success<ReturnType<typeof localHistory>>, use: UsePage, exact: string, limited: string[]) {
   const examples: string[] = [];
   const changes: PageView["changes"] = [];
   if (rows.mentions.length > 500) limited.push("Latest 500 answers");
@@ -193,8 +195,8 @@ function applyHistory(rows: Awaited<ReturnType<typeof localHistory>>, use: UsePa
   return { examples, changes };
 }
 
-export async function pageSources(ctx: ToolCtx, site: Site, use: UsePage, scope: PageScope, exact: string) {
-  const [reports, history] = await Promise.all([savedSources(ctx, site), localHistory(ctx, site.site_url, exact)]);
+export const pageSources = operation(function* (ctx: ToolCtx, site: Site, use: UsePage, scope: PageScope, exact: string) {
+  const [reports, history] = yield* Effect.all([savedSources(ctx, site), localHistory(ctx, site.site_url, exact)], { concurrency: 4 });
   const queries: PageView["queries"] = [];
   const bing_grounding: PageView["bing_grounding"] = [];
   const own = (raw: string) => {
@@ -206,4 +208,4 @@ export async function pageSources(ctx: ToolCtx, site: Site, use: UsePage, scope:
     applyReport(row, own, new URL(site.site_url).hostname, exact, queries, bing_grounding);
   }
   return { queries, bing_grounding, ...applyHistory(history, own, exact, scope.limited) };
-}
+});

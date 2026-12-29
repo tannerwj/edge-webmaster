@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { digest, proposal, providerInputs, target, targetHash } from "../src/actions/validate";
 import type { Site } from "../src/sites/model";
@@ -12,13 +13,13 @@ describe("submission validation", () => {
     const p = proposal(site, data);
     const reordered = proposal(site, { ...data, urls: [data.urls[1], ...data.urls] });
     expect(providerInputs(p)).toEqual({ site_url, urls: [site_url + "a", site_url + "b"] });
-    expect(await targetHash(p)).toEqual(await targetHash(reordered));
-    const first = await digest(p, "agent", "version");
-    expect(await digest(reordered, "agent", "version")).toBe(first);
+    expect(await Effect.runPromise(targetHash(p))).toEqual(await Effect.runPromise(targetHash(reordered)));
+    const first = await Effect.runPromise(digest(p, "agent", "version"));
+    expect(await Effect.runPromise(digest(reordered, "agent", "version"))).toBe(first);
     for (const patch of [{ change_id: "c" }, { site_revision: 4 }, { urls: [site_url] }, { reason: "different" }, { property: "other" }])
-      expect(await digest({ ...p, ...patch }, "agent", "version")).not.toBe(first);
-    expect(await digest(p, "other", "version")).not.toBe(first);
-    expect(await digest(p, "agent", "rotated")).not.toBe(first);
+      expect(await Effect.runPromise(digest({ ...p, ...patch }, "agent", "version"))).not.toBe(first);
+    expect(await Effect.runPromise(digest(p, "other", "version"))).not.toBe(first);
+    expect(await Effect.runPromise(digest(p, "agent", "rotated"))).not.toBe(first);
   });
   it("builds only allowed provider fields and enforces path and host boundaries", () => {
     const input = { ...data, operation: "bing_submit_urls", urls: [site_url + "news/update?lang=fr"] };

@@ -1,5 +1,6 @@
+import { sha256Hex } from "../effects/program";
 import type { Site } from "../sites/model";
-import { sha256Hex } from "../util";
+
 
 interface Catalog { brand: string; competitors: string[]; aliases: string[] }
 

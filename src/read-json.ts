@@ -1,22 +1,17 @@
-import { OpError } from "./util";
+import * as Effect from "effect/Effect";
+import { BodyTooLarge, parseJson, readText } from "./effects/http";
+import { fail, operation } from "./effects/program";
+import { isRecord, OpError } from "./util";
 
-export async function readJson(req: Request | Response, limit = 256 * 1024): Promise<unknown> {
-  const reader = req.body?.getReader();
-  if (!reader) throw new OpError("Provide a request body.");
-  const decoder = new TextDecoder();
-  let body = "";
-  let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) throw new OpError("Request too large. Send a smaller batch.");
-      body += decoder.decode(value, { stream: true });
-    }
-    return JSON.parse(body + decoder.decode());
-  } catch (error) {
-    if (error instanceof OpError) throw error;
-    throw new OpError("Use a valid JSON request.");
-  } finally { await reader.cancel().catch(() => undefined); }
-}
+export const readJson = operation(function* (req: Request, limit: number = 256 * 1024) {
+  if (!req.body) return yield* fail("Provide a request body.");
+  const error = "Use a valid JSON request.";
+  const text = yield* Effect.mapError(readText(req, limit), e => e instanceof BodyTooLarge ? e : new OpError(error));
+  return yield* parseJson(text, error);
+});
+
+export const readObject = operation(function* (req: Request, limit?: number) {
+  const body = yield* readJson(req, limit);
+  if (!isRecord(body)) return yield* fail("Expected a JSON object.");
+  return body;
+});

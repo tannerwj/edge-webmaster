@@ -1,6 +1,7 @@
 import { siteRoot } from "./sites/validate";
 import { PACKS } from "./packs";
-import { isRecord, OpError, str } from "./util";
+import { fail } from "./effects/program";
+import { isRecord, str } from "./util";
 import type { ToolDef } from "./registry";
 
 // A missing namespace grants no access. An empty list grants every property in that namespace.
@@ -40,7 +41,7 @@ export function grantTools(tools: ToolDef[], grants?: Grants | null): ToolDef[] 
       handler: (ctx, args) => {
         const value = str(args[field]);
         const site = field === "property_id" ? value.replace(/^properties\//, "") : value;
-        if (!sites.includes(site)) throw new OpError("This agent does not have access to that property.");
+        if (!sites.includes(site)) return fail("This agent does not have access to that property.");
         return tool.handler(ctx, args);
       },
     } satisfies ToolDef];

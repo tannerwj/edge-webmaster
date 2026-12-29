@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { studyRange, studySpec } from "../src/studies/design";
 import { planCell } from "../src/studies/plan";
@@ -38,7 +39,7 @@ describe("visibility studies", () => {
     expect(() => studySpec(site, { ...args, targets: [{ engine: "OpenAI", channel: "api" }] })).toThrow();
     expect(() => studySpec(site, { ...args, targets: [{ engine: "X" }, { engine: "X", channel: "import" }] })).toThrow();
     const alternate = { ...site, profile: { ...site.profile, competitors: ["Y", "X"], aliases: ["ABD", "ABC"] } };
-    expect(await brandKey(brandList(alternate))).toBe(await brandKey(study));
-    expect(await brandKey(brandList({ ...site, name: "Alpine 2" }))).not.toBe(await brandKey(study));
+    expect(await Effect.runPromise(brandKey(brandList(alternate)))).toBe(await Effect.runPromise(brandKey(study)));
+    expect(await Effect.runPromise(brandKey(brandList({ ...site, name: "Alpine 2" })))).not.toBe(await Effect.runPromise(brandKey(study)));
   });
 });

@@ -26,7 +26,7 @@ export function bytesToB64(bytes: Uint8Array): string {
   return out;
 }
 
-export function b64ToBytes(b64: string): Uint8Array {
+export function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const clean = b64.replace(/[^A-Za-z0-9+/=]/g, "");
   const out: number[] = [];
   for (let i = 0; i < clean.length; i += 4) {
@@ -44,21 +44,16 @@ export function b64ToBytes(b64: string): Uint8Array {
 export const b64url = (bytes: Uint8Array): string =>
   bytesToB64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export function b64urlToBytes(s: string): Uint8Array {
+export function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
   return b64ToBytes(s.replace(/-/g, "+").replace(/_/g, "/"));
 }
 
-export function pemToBytes(pem: string): Uint8Array {
+export function pemToBytes(pem: string): Uint8Array<ArrayBuffer> {
   const body = pem
     .replace(/-----BEGIN [^-]+-----/, "")
     .replace(/-----END [^-]+-----/, "")
     .replace(/\s+/g, "");
   return b64ToBytes(body);
-}
-
-export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function randomToken(prefix: string): string {
@@ -79,9 +74,4 @@ export class OpError extends Error {}
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return Response.json(body, { status, headers });
-}
-
-export async function readObject(req: Request): Promise<Record<string, unknown> | Response> {
-  const body: unknown = await req.json().catch(() => null);
-  return isRecord(body) ? body : json({ error: "Expected a JSON object." }, 400);
 }

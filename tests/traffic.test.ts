@@ -54,10 +54,10 @@ it("keeps rates, response classes, cache and status independent while preserving
   expect(report.metrics).toMatchObject({requests:63,server_errors:4,server_error_rate:4/63,client_errors:15,missing:4,throttled:11,redirects:1,bytes:630});
   expect(report.previous?.requests).toBe(70);
   expect(report.tables?.Hourly).toHaveLength(3);
-  expect(report.tables?.Hourly[0]).toMatchObject({requests:40,server_errors:4,hour_utc:"2026-12-30T00:00"});
-  expect(report.tables?.Hourly[1].requests).toBeNull();
-  expect(report.tables?.Status[0]).toMatchObject({average_sample_interval:2});
-  expect(report.tables?.Cache[0]).toMatchObject({cache:"hit",requests:44});
+  expect(report.tables?.Hourly?.[0]).toMatchObject({requests:40,server_errors:4,hour_utc:"2026-12-30T00:00"});
+  expect(report.tables?.Hourly?.[1]?.requests).toBeNull();
+  expect(report.tables?.Status?.[0]).toMatchObject({average_sample_interval:2});
+  expect(report.tables?.Cache?.[0]).toMatchObject({cache:"hit",requests:44});
   expect(report.tables?.Pages).toMatchObject([{page:site+"plans",requests:7,missing:3}]);
   expect(report.findings?.map(f=>f.kind)).toEqual(["http_server","http_server","http_missing","http_rate"]);
   expect(report.findings?.find(f=>f.kind==="http_missing")?.url).toBe(site+"plans");

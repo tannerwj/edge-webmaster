@@ -1,3 +1,6 @@
+import * as Effect from "effect/Effect";
+import { runRequest } from "./effects/worker";
+import { operation, database, platform, bodyIO, BindingError } from "./effects/program";
 import { AuthorizationError, type OAuthAuthorizationServer, OAuthResourceServer, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { agentServer, locateGrant } from "./oauth-server";
 import { handleMcp } from "./mcp";
@@ -30,9 +33,9 @@ function consentPage(body: string, headers?: Headers, status = 200) {
   </style><main>${body}</main></html>`, { headers: output, status });
 }
 
-async function consentChoices(env: Env) {
-  const { results } = await env.DB.prepare("SELECT site_url,revision FROM sites ORDER BY site_url LIMIT 1001")
-    .all<{ site_url: string; revision: number }>();
+const consentChoices = operation(function* (env: Env) {
+  const { results } = yield* database(() => env.DB.prepare("SELECT site_url,revision FROM sites ORDER BY site_url LIMIT 1001")
+    .all<{ site_url: string; revision: number }>());
   const sites = results.slice(0, 1000).map(site =>
     `<option value="${site.revision}|${escape(site.site_url)}">${escape(new URL(site.site_url).hostname)}</option>`);
   return `<fieldset><legend>Access</legend><select required name="access" aria-label="Choose access">
@@ -43,7 +46,7 @@ async function consentChoices(env: Env) {
     <small>One site includes its current links and PageSpeed through site reports. All sites includes future sites and direct provider reads.</small>
     ${results.length > 1000 ? "<small>For sites beyond this list, create a website token in the dashboard.</small>" : ""}
     </fieldset>`;
-}
+});
 
 function consentSettings(form: FormData) {
   const access = form.get("access");
@@ -53,80 +56,80 @@ function consentSettings(form: FormData) {
   return { mode: "site", site_url: parts[1], revision: Number(parts[0]) };
 }
 
-async function authorizeAgent(req: Request, api: OAuthHelpers, userId: string, env: Env) {
+const authorizeAgent = operation(function* (req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method === "GET") {
-    const request = await api.parseAuthRequest(req);
-    const client = await api.describeConsent(request);
-    const transaction = await api.beginConsent(request);
+    const request = yield* platform(() => api.parseAuthRequest(req));
+    const client = yield* platform(() => api.describeConsent(request));
+    const transaction = yield* platform(() => api.beginConsent(request));
     return consentPage(`<h1>Connect ${escape(client.clientName)}</h1>
       <p>Authorize this agent to use your connected webmaster tools. It will return to <strong>${escape(client.redirectHost)}</strong>.</p>
       <form method="post" action="${authorize}"><input type="hidden" name="handle" value="${escape(transaction.handle)}">
-      ${await consentChoices(env)}
+      ${yield* consentChoices(env)}
       <fieldset><legend>Permissions</legend><label><input type="radio" name="scope" value="read" checked> Read only</label>
       <label><input type="radio" name="scope" value="write"> Read and write</label></fieldset>
       <p>Write lets the agent update workspace data. With direct tools it can also change connected services, submit URLs and spend approved budgets. Revoke connections in Agent access.</p>
       <div class="actions"><button name="decision" value="approve">Allow access</button><button name="decision" value="deny" formnovalidate>Cancel</button></div></form>`, transaction.headers);
   }
-  return submitConsent(req, api, userId, env);
-}
+  return yield* submitConsent(req, api, userId, env);
+});
 
-async function submitConsent(req: Request, api: OAuthHelpers, userId: string, env: Env) {
+const submitConsent = operation(function* (req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method !== "POST") return new Response(null, { status: 405 });
-  const form = await req.formData();
+  const form = yield* bodyIO(() => req.formData());
   const handle = str(form.get("handle"));
   if (form.get("decision") === "deny") {
-    const denied = await api.denyConsent(req, handle);
+    const denied = yield* platform(() => api.denyConsent(req, handle));
     return new Response(null, { status: 303, headers: denied.headers });
   }
   const scope = form.get("scope");
   if (form.get("decision") !== "approve" || (scope !== "read" && scope !== "write")) {
     return consentPage("<h1>Choose a permission</h1><p>Go back and choose Read only or Read and write.</p>", undefined, 400);
   }
-  const permission = await permissionFor(env, { ...consentSettings(form), scope });
+  const permission = yield* permissionFor(env, { ...consentSettings(form), scope });
   const actor = randomToken("oauth:");
-  const { request, headers } = await api.approveConsent(req, handle, { scope: [scope] });
-  const client = await api.describeConsent(request);
+  const { request, headers } = yield* platform(() => api.approveConsent(req, handle, { scope: [scope] }));
+  const client = yield* platform(() => api.describeConsent(request));
   const name = client.clientName.slice(0, 100);
-  const { redirectTo } = await api.completeAuthorization({
+  const { redirectTo } = yield* platform(() => api.completeAuthorization({
     request, userId, scope: [scope],
     metadata: { name, actor, redirectHost: client.redirectHost, mode: permission.mode, grants: permission.grants ?? undefined },
     props: { id: actor, name, ...storedPermission(permission) },
-  });
+  }));
   headers.set("location", redirectTo);
   return new Response(null, { status: 303, headers });
-}
+});
 
-async function agentConnections(req: Request, api: OAuthHelpers, userId: string, env: Env) {
+const agentConnections = operation(function* (req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method === "GET") {
     const cursor = new URL(req.url).searchParams.get("cursor") ?? undefined;
-    return json(await api.listUserGrants(userId, { cursor }));
+    return json(yield* platform(() => api.listUserGrants(userId, { cursor })));
   }
   if (req.method === "DELETE") {
     const id = new URL(req.url).searchParams.get("id");
     if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) return json({ error: "Invalid connection." }, 400);
-    const grant = await locateGrant(api, userId, g => g.id === id);
-    await api.revokeGrant(id, userId);
+    const grant = yield* locateGrant(api, userId, g => g.id === id);
+    yield* platform(() => api.revokeGrant(id, userId));
     if (isRecord(grant?.metadata) && typeof grant.metadata.actor === "string") {
-      await env.DB.prepare(
+      yield* database(() => env.DB.prepare(
         "UPDATE site_actions SET status='withdrawn',updated_at=unixepoch(),decision='Connection revoked.' WHERE actor=?1 AND status='pending'",
-      ).bind(grant.metadata.actor).run();
+      ).bind(grant.metadata.actor).run());
     }
     return json({ ok: true });
   }
   return new Response(null, { status: 405 });
-}
+});
 
-async function manageOAuth(req: Request, env: Env, api: OAuthHelpers) {
+const manageOAuth = operation(function* (req: Request, env: Env, api: OAuthHelpers) {
   const isConsent = new URL(req.url).pathname === authorize;
-  const identity = await resolveIdentity(req, env);
+  const identity = yield* resolveIdentity(req, env);
   if (!identity) {
     if (!isConsent) return json({ error: "Sign in to Edge Webmaster." }, 401);
     return consentPage('<h1>Sign in to Edge Webmaster</h1><p><a href="/" target="_blank" rel="noopener noreferrer">Open the dashboard</a>, sign in, then refresh this page.</p>', undefined, 401);
   }
   const userId = encodeURIComponent(identity.key);
-  try {
-    return isConsent ? await authorizeAgent(req, api, userId, env) : await agentConnections(req, api, userId, env);
-  } catch (error) {
+  const work = isConsent ? authorizeAgent(req, api, userId, env) : agentConnections(req, api, userId, env);
+  return yield* Effect.match(work, { onSuccess: response => response, onFailure: failure => {
+    const error = failure instanceof BindingError ? failure.original : failure;
     if (isConsent && (error instanceof AuthorizationError || error instanceof OpError)) {
       return consentPage(`<h1>Could not connect this agent</h1><p>${escape(error.message)}</p>`, undefined, 400);
     }
@@ -134,8 +137,8 @@ async function manageOAuth(req: Request, env: Env, api: OAuthHelpers) {
     return isConsent
       ? consentPage("<h1>Could not connect this agent</h1><p>Start a new connection from your client.</p>", undefined, 400)
       : json({ error: "Could not manage agent connections." }, 500);
-  }
-}
+  } });
+});
 
 function resourcePath(pathname: string) {
   if (pathname === protectedResource) return endpoint;
@@ -146,15 +149,15 @@ function resourcePath(pathname: string) {
 function serveResource(req: Request, env: Env, ctx: ExecutionContext, server: OAuthAuthorizationServer<Env>, resource: string) {
   const { origin, pathname } = new URL(req.url);
   const metadata = { resource, authorization_servers: [origin], resource_name: "Edge Webmaster" };
-  if (pathname === protectedResource) return json(metadata);
+  if (pathname === protectedResource) return Effect.succeed(json(metadata));
   if (/^Bearer ew_\S+$/i.test(req.headers.get("authorization") ?? "") && !pathname.startsWith(protectedResource)) {
     return handleMcp(req, env, ctx);
   }
-  return new OAuthResourceServer<Env, NonNullable<Parameters<typeof handleMcp>[3]>>({
+  return platform(() => new OAuthResourceServer<Env, NonNullable<Parameters<typeof handleMcp>[3]>>({
     resourceMetadata: metadata,
     validateToken: bindings => (audience, token) => server.validateToken(audience, token, bindings),
-    handler: { fetch: (request, bindings, context) => handleMcp(request, bindings, context, context.props) },
-  }).fetch(req, env, ctx);
+    handler: { fetch: (request, bindings, context) => runRequest(handleMcp(request, bindings, context, context.props), request.signal) },
+  }).fetch(req, env, ctx));
 }
 
 export function routeAgentOAuth(req: Request, env: Env, ctx: ExecutionContext) {
@@ -166,5 +169,5 @@ export function routeAgentOAuth(req: Request, env: Env, ctx: ExecutionContext) {
   const server = agentServer(origin);
   if (manage) return manageOAuth(req, env, server.getOAuthApi(env));
   if (resource) return serveResource(req, env, ctx, server, origin + resource);
-  return server.fetch(req, env, ctx);
+  return platform(() => server.fetch(req, env, ctx));
 }

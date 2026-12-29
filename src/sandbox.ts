@@ -1,3 +1,8 @@
+import * as Effect from "effect/Effect";
+import * as Cause from "effect/Cause";
+import * as Result from "effect/Result";
+import { publicMessage, runRequest } from "./effects/worker";
+import { operation, platform, fail, type Steps } from "./effects/program";
 import type { Grants } from "./grants";
 import { PACKS } from "./packs";
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -5,7 +10,7 @@ import { toolForProxy } from "./registry";
 import type { AccessMode, Env } from "./registry";
 import { liveToolsFor } from "./runtime";
 import { tokenStillActive, trackCall } from "./store";
-import { isRecord, OpError } from "./util";
+import { isRecord } from "./util";
 
 interface SandboxProps {
   agentName?: string;
@@ -20,33 +25,28 @@ const NAMESPACES = ["sites", ...PACKS.map((pack) => pack.namespace)];
 const PROXY_PARAMETERS = NAMESPACES.join(", ");
 
 export class WebmasterCodeSandbox extends WorkerEntrypoint<Env> {
-  async callTool(namespace: string, method: string, args: Record<string, unknown>): Promise<unknown> {
-    const props = this.ctx.props as SandboxProps;
-    if (!props?.tokenId) throw new Error("credential rejected");
-    // Props are issued by the parent Worker for this authenticated execute request.
-    const active = props.tokenId.startsWith("access:")
-      ? { id: props.tokenId, scope: "read" as const, grants: null, mode: "direct" as const }
-      : props.tokenId.startsWith("oauth:")
-        ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode }
-        : await tokenStillActive(this.env, props.tokenId);
-    if (!active) throw new Error("credential rejected");
-    const tools = await liveToolsFor(this.env, active.grants, active.mode);
-    const tool = toolForProxy(tools, namespace, method);
-    if (!tool) {
-      throw new Error(
-        `Unknown or unconfigured tool: ${namespace}.${method}. The connector may not be connected in setup.`,
-      );
-    }
-    if (tool.write && active.scope !== "write") {
-      throw new Error(`${tool.name} requires write access. This connection is read-only.`);
-    }
-    try {
-      return await tool.handler({ env: this.env, tokenId: active.id, agentName: props.agentName, scope: active.scope }, args ?? {});
-    } catch (e) {
-      throw new Error(e instanceof OpError ? e.message : `Internal error: ${e instanceof Error ? e.message : String(e)}`);
-    }
+  callTool(namespace: string, method: string, args: Record<string, unknown>) {
+    const call = dispatch(this.env, this.ctx.props as SandboxProps, namespace, method, args);
+    return runRequest(Effect.catchCause(call, cause =>
+      Effect.fail(new Error(publicMessage(Cause.squash(cause), "The tool could not complete the request.")))));
   }
 }
+
+const dispatch = operation(function* (env: Env, props: SandboxProps, namespace: string, method: string, args: Record<string, unknown>) {
+  if (!props?.tokenId) return yield* fail("credential rejected");
+  // Props are issued by the parent Worker for this authenticated execute request.
+  const active = props.tokenId.startsWith("access:")
+    ? { id: props.tokenId, scope: "read" as const, grants: null, mode: "direct" as const }
+    : props.tokenId.startsWith("oauth:")
+      ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode }
+      : yield* tokenStillActive(env, props.tokenId);
+  if (!active) return yield* fail("credential rejected");
+  const tools = yield* liveToolsFor(env, active.grants, active.mode);
+  const tool = toolForProxy(tools, namespace, method);
+  if (!tool) return yield* fail("Unknown or unconfigured tool: " + namespace + "." + method + ". The connector may not be connected in setup.");
+  if (tool.write && active.scope !== "write") return yield* fail(tool.name + " requires write access. This connection is read-only.");
+  return yield* tool.handler({ env, tokenId: active.id, agentName: props.agentName, scope: active.scope }, args ?? {});
+});
 
 const BOOTSTRAP = `
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -139,24 +139,19 @@ function parseOutcome(v: unknown): Outcome {
   };
 }
 
-type WaitCtx = { waitUntil(p: Promise<unknown>): void; exports?: unknown };
+type WaitCtx = Pick<ExecutionContext, "waitUntil"> & { exports?: unknown };
 
-export async function runExecute(
-  env: Env,
-  ctx: WaitCtx,
-  code: string,
-  auth: SandboxProps,
-): Promise<{ content: { type: string; text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> }> {
+export const runExecute = operation(function* (env: Env, ctx: WaitCtx, code: string, auth: SandboxProps): Steps<{ content: { type: string; text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> }> {
   const started = Date.now();
-  const fail = (text: string) => {
-    trackCall(ctx, env, "execute", started, text.slice(0, 200), auth.tokenId);
+  const failed = operation(function* (text: string) {
+    yield* trackCall(ctx, env, "execute", started, text.slice(0, 200), auth.tokenId);
     return { content: [{ type: "text", text }], isError: true };
-  };
-  if (!code.trim()) return fail("Error: code is required.");
-  if (code.length > 200_000) return fail("Error: code exceeds 200KB.");
-  if (!env.LOADER) return fail("Error: the code-execution sandbox is not configured on this worker.");
+  });
+  if (!code.trim()) return yield* failed("Error: code is required.");
+  if (code.length > 200_000) return yield* failed("Error: code exceeds 200KB.");
+  if (!env.LOADER) return yield* failed("Error: the code-execution sandbox is not configured on this worker.");
   const sandboxExport = isRecord(ctx.exports) ? ctx.exports.WebmasterCodeSandbox : undefined;
-  if (typeof sandboxExport !== "function") return fail("Error: sandbox entrypoint unavailable.");
+  if (typeof sandboxExport !== "function") return yield* failed("Error: sandbox entrypoint unavailable.");
   let worker: WorkerStub;
   try {
     const props = auth;
@@ -172,32 +167,25 @@ export async function runExecute(
       globalOutbound: null,
     });
   } catch (e) {
-    return fail(`Error: failed to start sandbox: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+    return yield* failed(`Error: failed to start sandbox: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
   }
-  let result: unknown;
-  try {
+  const run = platform(() => {
     const entry = worker.getEntrypoint("Agent", { limits: { cpuMs: 1000, subRequests: 50 } });
-    const runPromise = Promise.resolve((entry as unknown as { run(): Promise<unknown> }).run());
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error(`execution timed out after ${EXECUTE_WALL_SECONDS}s`)), EXECUTE_WALL_SECONDS * 1000);
-    });
-    try {
-      result = await Promise.race([runPromise, timeout]);
-    } finally {
-      if (timeoutId !== undefined) clearTimeout(timeoutId);
-    }
-  } catch (e) {
-    return fail(`Error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500));
-  }
-  const r = parseOutcome(result);
+    return (entry as unknown as { run(): Promise<unknown> }).run();
+  });
+  const result = yield* Effect.result(Effect.timeoutOrElse(run, {
+    duration: EXECUTE_WALL_SECONDS * 1000,
+    orElse: () => fail("execution timed out after " + EXECUTE_WALL_SECONDS + "s"),
+  }));
+  if (Result.isFailure(result)) return yield* failed("Error: " + publicMessage(result.failure, "Sandbox execution failed."));
+  const r = parseOutcome(result.success);
   for (const tc of r.toolCalls) {
-    trackCall(ctx, env, tc.tool, Date.now() - tc.ms, tc.error ?? null, auth.tokenId);
+    yield* trackCall(ctx, env, tc.tool, Date.now() - tc.ms, tc.error ?? null, auth.tokenId);
   }
-  if (!r.ok) return fail(`Error: ${r.error ?? "unknown error"}`);
-  trackCall(ctx, env, "execute", started, null, auth.tokenId);
+  if (!r.ok) return yield* failed(`Error: ${r.error ?? "unknown error"}`);
+  yield* trackCall(ctx, env, "execute", started, null, auth.tokenId);
   return executeResult(r);
-}
+});
 
 function executeResult(r: Outcome) {
   const warning = "Result omitted. Return serializable data up to 32768 characters. Completed writes may have taken effect. Check receipts before retrying.";

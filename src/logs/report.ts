@@ -1,10 +1,10 @@
+import { operation, fail, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
 import { DAY_MS,dayOffset } from "../signals/period";
 import type { Finding } from "../signals/search";
 import { getSite,type Args } from "../sites/store";
 import { integer } from "../sites/validate";
-import { OpError } from "../util";
 import { logDay } from "./input";
 import type { Analysis, Header, Logged, Page } from "./model";
 import { saved } from "./store";
@@ -36,33 +36,33 @@ function comparable(current:Logged,prior:Logged|null):Header|null {
   return header;
 }
 
-async function check(ctx:ToolCtx,site_url:string,day="",revision?:number) {
-  const current=await saved(ctx,site_url,day,revision);
-  if (!current) throw new OpError("No matching access log import. Prepare a local summary first.");
+const check = operation(function* (ctx:ToolCtx, site_url:string, day: string = "", revision?:number) {
+  const current=yield* saved(ctx,site_url,day,revision);
+  if (!current) return yield* fail("No matching access log import. Prepare a local summary first.");
   current.pages.sort((a,b)=>score(b)-score(a) || b.requests-a.requests || a.page.localeCompare(b.page));
-  const previous=comparable(current,await saved(ctx,site_url,dayOffset(current.day,-1)));
+  const previous=comparable(current,yield* saved(ctx,site_url,dayOffset(current.day,-1)));
   const coverage=(current.complete ? "Marked complete. " : "Partial log sample. ")+
     (previous ? "Previous complete UTC day with the same format. Confirm the same traffic source and sampling. " : "No comparable previous day. ")+
     "GET and HEAD responses with status 200–599. Only inventory paths have page detail. User-agent and referrer values are self-reported. Requests may include retries and automated traffic. Provider analytics and these counts can overlap.";
   return {site_url,current,previous,coverage,findings:issues(current)};
-}
+});
 
-export async function report(ctx:ToolCtx,args:Args):Promise<Analysis> {
-  const {site_url}=await getSite(ctx,args);
+export const report = operation(function* (ctx:ToolCtx, args:Args): Steps<Analysis> {
+  const {site_url}=yield* getSite(ctx,args);
   const day=args.day===undefined ? "" : logDay(args.day);
   const revision=args.revision===undefined ? undefined : integer(args.revision,1,1e9,"Revision");
-  if (revision && !day) throw new OpError("Select a day when requesting a revision.");
-  const data=await check(ctx,site_url,day,revision);
+  if (revision && !day) return yield* fail("Select a day when requesting a revision.");
+  const data=yield* check(ctx,site_url,day,revision);
   const start=integer(args.offset ?? 0,0,200,"Offset");
   const end=start+integer(args.limit ?? 25,1,200,"Limit");
   const pages=data.current.pages;
   return {...data,current:{...data.current,pages:pages.slice(start,end)},total:pages.length,next:end<pages.length ? end : null};
-}
+});
 
-export async function logSnapshot(ctx:ToolCtx,site_url:string):Promise<ReportData> {
-  const {current,previous,coverage,findings}=await check(ctx,site_url);
+export const logSnapshot = operation(function* (ctx:ToolCtx, site_url:string): Steps<ReportData> {
+  const {current,previous,coverage,findings}=yield* check(ctx,site_url);
   const age=Math.floor(Date.now()/DAY_MS)-Math.floor(Date.parse(current.day)/DAY_MS);
   return {period:current.day+" UTC · "+current.format+" · revision "+current.revision,
     metrics:{...current.totals,age_days:age},previous:previous?.totals,coverage,findings,
     tables:{"Reported clients":current.agents,Pages:current.pages}};
-}
+});

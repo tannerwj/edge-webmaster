@@ -1,7 +1,9 @@
+import * as Effect from "effect/Effect";
+import { operation, fail } from "../effects/program";
 import { googleReports, searchScope } from "../signals/google";
 import { findOpportunities, searchRows } from "../signals/search";
 import { cacheGet, cachePut } from "../creds";
-import { googleAccessToken, googleConfigured, googleFetch } from "../google";
+import { googleAccessToken, googleConfigured, googleFetch, googleReport, withGoogleReads, withGoogleSession } from "../google";
 import { obj, SITE_URL, type ConnectorPack, type ToolCtx } from "../registry";
 import { clampInt, isRecord, OpError, str, strList } from "../util";
 
@@ -19,49 +21,85 @@ export function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 }
 
-async function queryAnalytics(ctx: ToolCtx, args: Record<string, unknown>, accessToken?: string) {
+function nonnegative(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function validRow(row: unknown, dimensions: string[]) {
+  if (!isRecord(row) || !nonnegative(row.clicks) || !nonnegative(row.impressions)) return false;
+  if (row.ctr !== undefined && (!nonnegative(row.ctr) || row.ctr > 1)) return false;
+  if (row.position !== undefined && !nonnegative(row.position)) return false;
+  if (!dimensions.length && row.keys === undefined) return true;
+  if (!Array.isArray(row.keys) || (dimensions.length && row.keys.length !== dimensions.length)) return false;
+  return row.keys.every((key, i) => typeof key === "string" &&
+    (!["date", "page", "query"].includes(dimensions[i] ?? "") || Boolean(key.trim())));
+}
+
+function validRows(rows: unknown, dimensions: string[], limit: number): rows is unknown[] {
+  return Array.isArray(rows) && rows.length <= limit && rows.every(row => validRow(row, dimensions));
+}
+
+function cachedRows(body: string | null, site: string, dimensions: string[], limit: number) {
+  if (!body) return null;
+  let data: unknown;
+  try { data = JSON.parse(body); } catch { return null; }
+  if (!isRecord(data) || data.site_url !== site || !validRows(data.rows, dimensions, limit)) return null;
+  return data.row_count === data.rows.length ? data.rows : null;
+}
+
+function searchPage(data: Record<string, unknown>, dimensions: string[], limit: number): unknown[] {
+  // Google can omit the repeated field for an empty, aggregated result.
+  if (data.rows === undefined && ["byPage", "byProperty", "byNewsShowcasePanel", "auto"].includes(str(data.responseAggregationType))) return [];
+  if (!validRows(data.rows, dimensions, limit))
+    throw new OpError("Search Console returned an invalid report. Try again later.");
+  return data.rows;
+}
+
+const queryAnalytics = operation(function* (ctx: ToolCtx, args: Record<string, unknown>) {
   const site = str(args.site_url);
-  if (!site) throw new OpError("site_url is required.");
+  if (!site) return yield* fail("site_url is required.");
   const scope = searchScope(args);
   const rowLimit = clampInt(args.row_limit, 1, MAX_ROWS, 1000);
-  const token = accessToken ?? await googleAccessToken(ctx.env);
+  const token = yield* googleAccessToken(ctx.env);
   const startDate = str(args.start_date) || isoDaysAgo(30);
   const endDate = str(args.end_date) || isoDaysAgo(2);
-  const cacheKey = JSON.stringify(["gsc", token, startDate, endDate, args]);
-  const cached = await cacheGet(ctx.env, cacheKey);
-  if (cached) return { ...JSON.parse(cached), cached: true };
+  const cacheKey = JSON.stringify(["gsc-v2", token, startDate, endDate, args]);
+  const dimensions = strList(args.dimensions);
+  const cached = cachedRows(yield* cacheGet(ctx.env, cacheKey), site, dimensions, rowLimit);
+  if (cached) return { site_url: site, rows: cached, row_count: cached.length, cached: true };
   const rows: unknown[] = [];
   for (const startRow of planPages(rowLimit)) {
+    const limit = Math.min(PAGE, rowLimit - startRow);
     const body: Record<string, unknown> = {
       startDate,
       endDate,
-      dimensions: strList(args.dimensions),
+      dimensions,
       scope,
       type: str(args.search_type) || "web",
-      rowLimit: Math.min(PAGE, rowLimit - startRow),
+      rowLimit: limit,
       startRow,
       dataState: str(args.data_state) || "final",
     };
     if (Array.isArray(args.filters) && args.filters.length) {
       body.dimensionFilterGroups = [{ filters: args.filters }];
     }
-    const data = await googleFetch(
+    const data = yield* googleReport(
       ctx.env,
       `${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`,
-      { method: "POST", body: JSON.stringify(body) },
+      body,
       token,
     );
-    const page = Array.isArray(data.rows) ? data.rows : [];
+    const page = searchPage(data, dimensions, limit);
     rows.push(...page);
-    if (page.length < Math.min(PAGE, rowLimit - startRow)) break;
+    if (page.length < limit) break;
   }
   const result = { site_url: site, rows, row_count: rows.length };
   if (rows.length <= 2500) {
     const body = JSON.stringify(result);
-    if (body.length < 480000) await cachePut(ctx.env, cacheKey, body, 300);
+    if (body.length < 480000) yield* cachePut(ctx.env, cacheKey, body, 300);
   }
   return result;
-}
+});
 
 function totals(rows: unknown[]): { clicks: number; impressions: number; ctr: number; position: number } {
   let clicks = 0;
@@ -81,33 +119,24 @@ function totals(rows: unknown[]): { clicks: number; impressions: number; ctr: nu
   };
 }
 
-async function performanceReview(ctx: ToolCtx, args: Record<string, unknown>) {
-  const token = await googleAccessToken(ctx.env);
+const performanceReview = operation(function* (ctx: ToolCtx, args: Record<string, unknown>) {
+  const site = str(args.site_url);
+  if (!site) return yield* fail("site_url is required.");
   const days = clampInt(args.days, 7, 90, 28);
-  const base = { site_url: args.site_url, row_limit: 25 };
-  const currentRange = { start_date: isoDaysAgo(days + 1), end_date: isoDaysAgo(2) };
-  const current = await queryAnalytics(ctx, {
-    ...base,
-    ...currentRange,
-    dimensions: [],
-  }, token);
-  const previous = await queryAnalytics(ctx, {
-    ...base,
-    start_date: isoDaysAgo(days * 2 + 1),
-    end_date: isoDaysAgo(days + 2),
-    dimensions: [],
-  }, token);
-  const topQueries = await queryAnalytics(ctx, { ...base, ...currentRange, dimensions: ["query"], row_limit: 2500 }, token);
-  const topPages = await queryAnalytics(ctx, { ...base, ...currentRange, dimensions: ["page"], row_limit: 10 }, token);
-  const sitemaps = await googleFetch(
-    ctx.env,
-    `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps`, {}, token,
-  );
-  const cur = totals((current as { rows: unknown[] }).rows);
-  const prev = totals((previous as { rows: unknown[] }).rows);
+  const base = { site_url: site, row_limit: 25, dimensions: [] };
+  const range = { start_date: isoDaysAgo(days + 1), end_date: isoDaysAgo(2) };
+  const [current, previous, topQueries, topPages, sitemaps] = yield* Effect.all([
+    queryAnalytics(ctx, { ...base, ...range }),
+    queryAnalytics(ctx, { ...base, start_date: isoDaysAgo(days * 2 + 1), end_date: isoDaysAgo(days + 2) }),
+    queryAnalytics(ctx, { ...base, ...range, dimensions: ["query"], row_limit: 2500 }),
+    queryAnalytics(ctx, { ...base, ...range, dimensions: ["page"], row_limit: 10 }),
+    googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(site)}/sitemaps`),
+  ], { concurrency: 3 });
+  const cur = totals(current.rows);
+  const prev = totals(previous.rows);
   const delta = (a: number, b: number) => (b ? (a - b) / b : 0);
   return {
-    site_url: str(args.site_url),
+    site_url: site,
     days,
     current: cur,
     previous: prev,
@@ -117,19 +146,32 @@ async function performanceReview(ctx: ToolCtx, args: Record<string, unknown>) {
       ctr: delta(cur.ctr, prev.ctr),
       position: cur.position - prev.position,
     },
-    top_queries: (topQueries.rows as unknown[]).slice(0, 10),
+    top_queries: topQueries.rows.slice(0, 10),
     query_candidates: findOpportunities(searchRows(topQueries.rows, "query"), [], [], 25, 10).findings,
     queries_reviewed: topQueries.rows.length,
-    top_pages: (topPages as { rows: unknown[] }).rows,
+    top_pages: topPages.rows,
     sitemaps: sitemaps.sitemap ?? [],
   };
-}
+});
 
-async function inspectUrl(ctx: ToolCtx, site: string, url: string) {
+function inspectUrl(ctx: ToolCtx, site: string, url: string) {
   return googleFetch(ctx.env, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", {
     method: "POST",
     body: JSON.stringify({ inspectionUrl: url, siteUrl: site }),
   });
+}
+
+function inspectBatch(ctx: ToolCtx, args: Record<string, unknown>) {
+  const urls = strList(args.urls).slice(0, 10);
+  const inspections = Effect.forEach(urls, url => Effect.match(inspectUrl(ctx, str(args.site_url), url), {
+    onFailure: error => ({ url, error: error.message }),
+    onSuccess: data => {
+      const result = isRecord(data.inspectionResult) ? data.inspectionResult : {};
+      const index = isRecord(result.indexStatusResult) ? result.indexStatusResult : {};
+      return { url, verdict: index.verdict ?? "UNKNOWN", coverage: index.coverageState ?? null, canonical: index.googleCanonical ?? null };
+    },
+  }));
+  return withGoogleSession(ctx.env, Effect.map(inspections, results => ({ results })));
 }
 
 const VERIFICATION = "https://www.googleapis.com/siteVerification/v1";
@@ -151,28 +193,28 @@ function ownershipTool(action: "proof" | "verify"): ConnectorPack["tools"][numbe
     description: action === "proof" ? "Get the DNS TXT record or public file needed to prove Search Console ownership." : "Ask Google to check the published ownership proof and add the property to Search Console.",
     inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
     write: true,
-    async handler({ env }, args) {
+    handler: operation(function* ({ env }, args) {
       const site = verificationSite(args.site_url);
       const domain = site.type === "INET_DOMAIN";
       const verificationMethod = domain ? "DNS_TXT" : "FILE";
       if (action === "proof") {
-        const result = await googleFetch(env, VERIFICATION + "/token", {
+        const result = yield* googleFetch(env, VERIFICATION + "/token", {
           method: "POST", body: JSON.stringify({ site, verificationMethod }),
         });
         const token = str(result.token);
         if (!token || (!domain && !/^google[a-z0-9]+\.html$/i.test(token))) {
-          throw new OpError("Google did not return a usable verification proof.");
+          return yield* fail("Google did not return a usable verification proof.");
         }
         return domain ? { type: "TXT", name: site.identifier, value: token }
           : { url: new URL(token, site.identifier).href, file_name: token, contents: `google-site-verification: ${token}` };
       }
-      await googleFetch(env, VERIFICATION + "/webResource?verificationMethod=" + verificationMethod, {
+      yield* googleFetch(env, VERIFICATION + "/webResource?verificationMethod=" + verificationMethod, {
         method: "POST", body: JSON.stringify({ site }),
       });
       const property = domain ? "sc-domain:" + site.identifier : site.identifier;
-      await googleFetch(env, `${API}/sites/${encodeURIComponent(property)}`, { method: "PUT" });
+      yield* googleFetch(env, `${API}/sites/${encodeURIComponent(property)}`, { method: "PUT" });
       return { site_url: property, verified: true };
-    },
+    }),
   };
 }
 
@@ -195,15 +237,15 @@ export const gscPack: ConnectorPack = {
   recommendation: "Start here — this is the core one",
   setupFields: [],
   credentialsPresent: googleConfigured,
-  health: async (env) => {
-    const data = await googleFetch(env, `${API}/sites`);
+  health: operation(function* (env) {
+    const data = yield* googleFetch(env, `${API}/sites`);
     const entries = Array.isArray(data.siteEntry) ? data.siteEntry : [];
     const items = entries
       .map((e) => (isRecord(e) ? str(e.siteUrl) : ""))
       .filter(Boolean)
       .slice(0, 100);
     return { ok: true, detail: `${entries.length} properties visible`, count: entries.length, items };
-  },
+  }),
   tools: [
     ...googleReports(queryAnalytics),
     ownershipTool("proof"),
@@ -211,12 +253,12 @@ export const gscPack: ConnectorPack = {
     {
       name: "gsc_add_site", namespace: "gsc", description: "Add a property to Search Console. Use the verification tools to prove ownership.",
       inputSchema: obj({ site_url: SITE_URL }, ["site_url"]), write: true,
-      async handler({ env }, args) {
+      handler: operation(function* ({ env }, args) {
         verificationSite(args.site_url);
         const site = str(args.site_url);
-        await googleFetch(env, `${API}/sites/${encodeURIComponent(site)}`, { method: "PUT" });
+        yield* googleFetch(env, `${API}/sites/${encodeURIComponent(site)}`, { method: "PUT" });
         return { site_url: site, added: true };
-      },
+      }),
     },
     {
       name: "gsc_list_sites",
@@ -224,7 +266,7 @@ export const gscPack: ConnectorPack = {
       description: "List every Search Console property the Google connection can access, with permission levels.",
       inputSchema: obj(),
       write: false,
-      handler: async (ctx) => googleFetch(ctx.env, `${API}/sites`),
+      handler: (ctx) => googleFetch(ctx.env, `${API}/sites`),
     },
     {
       name: "gsc_get_site",
@@ -232,8 +274,7 @@ export const gscPack: ConnectorPack = {
       description: "Get one Search Console property and your permission level on it.",
       inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
       write: false,
-      handler: async (ctx, args) =>
-        googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(str(args.site_url))}`),
+      handler: (ctx, args) => googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(str(args.site_url))}`),
     },
     {
       name: "gsc_query_search_analytics",
@@ -263,8 +304,7 @@ export const gscPack: ConnectorPack = {
       description: "List submitted sitemaps for a property.",
       inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
       write: false,
-      handler: async (ctx, args) =>
-        googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps`),
+      handler: (ctx, args) => googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps`),
     },
     {
       name: "gsc_get_sitemap",
@@ -275,8 +315,7 @@ export const gscPack: ConnectorPack = {
         ["site_url", "sitemap_url"],
       ),
       write: false,
-      handler: async (ctx, args) =>
-        googleFetch(
+      handler: (ctx, args) => googleFetch(
           ctx.env,
           `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps/${encodeURIComponent(str(args.sitemap_url))}`,
         ),
@@ -290,14 +329,14 @@ export const gscPack: ConnectorPack = {
         ["site_url", "sitemap_url"],
       ),
       write: true,
-      handler: async (ctx, args) => {
-        await googleFetch(
+      handler: operation(function* (ctx, args) {
+        yield* googleFetch(
           ctx.env,
           `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps/${encodeURIComponent(str(args.sitemap_url))}`,
           { method: "PUT" },
         );
         return { submitted: str(args.sitemap_url), site_url: str(args.site_url) };
-      },
+      }),
     },
     {
       name: "gsc_inspect_url",
@@ -308,7 +347,7 @@ export const gscPack: ConnectorPack = {
         ["site_url", "url"],
       ),
       write: false,
-      handler: async (ctx, args) => inspectUrl(ctx, str(args.site_url), str(args.url)),
+      handler: (ctx, args) => inspectUrl(ctx, str(args.site_url), str(args.url)),
     },
     {
       name: "gsc_batch_inspect",
@@ -319,26 +358,7 @@ export const gscPack: ConnectorPack = {
         ["site_url", "urls"],
       ),
       write: false,
-      handler: async (ctx, args) => {
-        const urls = strList(args.urls).slice(0, 10);
-        const out: unknown[] = [];
-        for (const url of urls) {
-          try {
-            const data = await inspectUrl(ctx, str(args.site_url), url);
-            const result = isRecord(data.inspectionResult) ? data.inspectionResult : {};
-            const index = isRecord(result.indexStatusResult) ? result.indexStatusResult : {};
-            out.push({
-              url,
-              verdict: index.verdict ?? "UNKNOWN",
-              coverage: index.coverageState ?? null,
-              canonical: index.googleCanonical ?? null,
-            });
-          } catch (e) {
-            out.push({ url, error: e instanceof Error ? e.message : String(e) });
-          }
-        }
-        return { results: out };
-      },
+      handler: inspectBatch,
     },
     {
       name: "gsc_performance_review",
@@ -350,7 +370,7 @@ export const gscPack: ConnectorPack = {
         ["site_url"],
       ),
       write: false,
-      handler: performanceReview,
+      handler: (ctx, args) => withGoogleReads(ctx.env, performanceReview(ctx, args)),
     },
   ],
 };

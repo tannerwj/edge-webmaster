@@ -1,3 +1,4 @@
+import { operation, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Args } from "../sites/store";
 import { groupKey, studyRows, type Tagged } from "./counts";
@@ -62,9 +63,9 @@ export function compareStudies(study: Study, currentData: Data, previousData: Da
     paired: { current: pair(current, previous), previous: pair(previous, current) } };
 }
 
-export async function studyResults(ctx: ToolCtx, args: Args): Promise<Comparison> {
-  const view = await loadStudy(ctx, args);
-  const { current, previous } = await studyRows(ctx, view);
+export const studyResults = operation(function* (ctx: ToolCtx, args: Args): Steps<Comparison> {
+  const view = yield* loadStudy(ctx, args);
+  const { current, previous } = yield* studyRows(ctx, view);
   const result = compareStudies(view.study, current, previous);
   const expected = view.study.prompt_ids.length * view.study.targets.length;
   const notes = ["One vote per question, engine, model and channel. Each group must meet the sample and day targets and have every answer reviewed.",
@@ -76,4 +77,4 @@ export async function studyResults(ctx: ToolCtx, args: Args): Promise<Comparison
   if (view.profile_changed) notes.push("The current site brand, aliases or competitor list differs from the saved study. Recheck classifications.");
   if (view.dates.current.end_date === view.dates.today) notes.push("The current period includes today, which is still in progress.");
   return { ...view, ...result, expected, notes };
-}
+});

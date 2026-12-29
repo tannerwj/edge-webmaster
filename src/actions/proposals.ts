@@ -1,13 +1,14 @@
+import { operation, database, fail } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
-import { nowSec, OpError } from "../util";
+import { nowSec } from "../util";
 import { connection } from "./connections";
 import type { Proposal } from "./model";
 import { getAction } from "./store";
 import { checkChange, digest, proposal, targetHash } from "./validate";
 
-async function insert(ctx: ToolCtx, p: Proposal, version: string, signature: string) {
-  const target = await targetHash(p);
+const insert = operation(function* (ctx: ToolCtx, p: Proposal, version: string, signature: string) {
+  const target = yield* targetHash(p);
   const now = nowSec();
   const name = ctx.administrator ? "Dashboard" : (ctx.agentName || "Agent").replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, "").slice(0, 100);
   const db = ctx.env.DB;
@@ -25,27 +26,27 @@ async function insert(ctx: ToolCtx, p: Proposal, version: string, signature: str
      ON CONFLICT DO NOTHING RETURNING id`,
   ).bind(crypto.randomUUID(), p.site_url, p.site_revision, p.provider, p.property, p.operation, JSON.stringify(p.urls), p.reason,
     p.change_id, ctx.tokenId, name, p.external_id, target, version, signature, now);
-  const [, result] = await db.batch<{ id: string }>([expire, statement]);
+  const [, result] = yield* database(() => db.batch<{ id: string }>([expire, statement]));
   return result?.results[0]?.id;
-}
+});
 
-async function existing(ctx: ToolCtx, p: Proposal, signature: string) {
-  const row = await ctx.env.DB.prepare(
+const existing = operation(function* (ctx: ToolCtx, p: Proposal, signature: string) {
+  const row = yield* database(() => ctx.env.DB.prepare(
     "SELECT id,digest FROM site_actions WHERE site_url=?1 AND external_id=?2",
-  ).bind(p.site_url, p.external_id).first<{ id: string; digest: string }>();
-  if (!row) throw new OpError("Check the queue for a duplicate, an uncertain result or a submission in the last 24 hours. Refresh the site and keep fewer than 100 pending actions.");
-  if (row.digest !== signature) throw new OpError("This external ID belongs to another request or an earlier configuration.");
+  ).bind(p.site_url, p.external_id).first<{ id: string; digest: string }>());
+  if (!row) return yield* fail("Check the queue for a duplicate, an uncertain result or a submission in the last 24 hours. Refresh the site and keep fewer than 100 pending actions.");
+  if (row.digest !== signature) return yield* fail("This external ID belongs to another request or an earlier configuration.");
   return row.id;
-}
+});
 
-export async function proposeAction(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx, args);
+export const proposeAction = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx, args);
   const p = proposal(site, args);
-  await checkChange(ctx, p);
-  const { version } = await connection(ctx.env, p);
-  const signature = await digest(p, ctx.tokenId, version);
-  const created = await insert(ctx, p, version, signature);
-  const id = created ?? await existing(ctx, p, signature);
-  const action = await getAction(ctx, { site_url: p.site_url, id });
+  yield* checkChange(ctx, p);
+  const { version } = yield* connection(ctx.env, p);
+  const signature = yield* digest(p, ctx.tokenId, version);
+  const created = yield* insert(ctx, p, version, signature);
+  const id = created ?? (yield* existing(ctx, p, signature));
+  const action = yield* getAction(ctx, { site_url: p.site_url, id });
   return { action, created: !!created, review_path: "/sites/" + new URL(site.site_url).hostname + "/actions/" + id };
-}
+});

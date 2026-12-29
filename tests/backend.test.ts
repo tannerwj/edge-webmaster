@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
@@ -104,6 +105,31 @@ async function loginCookie(env: Env): Promise<string> {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("JSON request boundaries", () => {
+  it.each(["/api/login", "/api/workspace/list_sites", "/api/reports/pagespeed_run"])(
+    "returns 413 without contacting a provider for oversized input on %s", async path => {
+      const env = makeEnv(new FakeD1(), { SETUP_TOKEN });
+      const cookie = await loginCookie(env);
+      const provider = vi.fn();
+      vi.stubGlobal("fetch", provider);
+      const res = await call(env, path, jsonInit("POST", { value: "🟣".repeat(65536) }, { cookie }));
+      expect(res.status).toBe(413);
+      expect(await res.json()).toMatchObject({ error: expect.stringContaining("smaller batch") });
+      expect(provider).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves authentication and routing checks before reading a workspace payload", async () => {
+    const env = makeEnv(new FakeD1(), { SETUP_TOKEN });
+    const body = { value: "z".repeat(300000) };
+    const path = "/api/workspace/list_sites";
+    expect((await call(env, path, jsonInit("POST", body))).status).toBe(401);
+    const cookie = await loginCookie(env);
+    expect((await call(env, path, jsonInit("POST", body, { cookie, origin: "https://other.test" }))).status).toBe(403);
+    expect((await call(env, "/api/workspace/unknown", jsonInit("POST", body, { cookie }))).status).toBe(404);
+  });
+});
+
 describe("SPA fallback routing", () => {
   const env = () => makeEnv(new FakeD1());
 
@@ -190,12 +216,12 @@ describe("SPA fallback routing", () => {
     expect(await res.json()).toEqual({ error: "Not found." });
   });
 
-  it("leaves /health as JSON", async () => {
+  it("reports the same release in /health, the package and the MCP manifest", async () => {
     const res = await call(env(), "/health");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; name: string };
-    expect(body.ok).toBe(true);
-    expect(body.name).toBe("edge-webmaster");
+    const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(JSON.parse(readFileSync("server.json", "utf8")).version).toBe(version);
+    expect(await res.json()).toEqual({ ok: true, name: "edge-webmaster", version });
   });
 
   it("404s static-looking asset paths and non-GET unknown paths", async () => {
@@ -324,7 +350,7 @@ describe("google callback redirect", () => {
   it("redirects to the path-routed connections page after a successful exchange", async () => {
     const db = new FakeD1();
     const env = makeEnv(db, { SETUP_TOKEN });
-    await putCredential(env, "google_oauth_client", { client_id: "cid", client_secret: "sec" });
+    await Effect.runPromise(putCredential(env, "google_oauth_client", { client_id: "cid", client_secret: "sec" }));
     db.settings.set("oauth_state", { value: "st_test", updatedAt: nowSec() });
     vi.stubGlobal("fetch", async () =>
       new Response(JSON.stringify({ refresh_token: "rt", access_token: "at", expires_in: 3600 }), {
@@ -338,6 +364,19 @@ describe("google callback redirect", () => {
 });
 
 describe("IndexNow ownership and URL submissions", () => {
+  it("accepts the documented 10,000 URL dashboard batch in one request", async () => {
+    const env = makeEnv(new FakeD1(), { SETUP_TOKEN });
+    const cookie = await loginCookie(env);
+    const site_url = "https://www.example.com/";
+    const urls = Array.from({ length: 10000 }, (_, i) => site_url + "documents/" + i);
+    await Effect.runPromise(putCredential(env, "indexnow:" + site_url, "fixture-key"));
+    const upstream = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", upstream);
+    const result = await call(env, "/api/connectors/indexnow/submit", jsonInit("POST", { site_url, urls }, { cookie }));
+    expect(await result.json()).toMatchObject({ status: 202, submitted: 10000 });
+    expect(upstream).toHaveBeenCalledOnce();
+  });
+
   it("verifies the root key before saving and rejects cross-origin batches before notifying IndexNow", async () => {
     const env = makeEnv(new FakeD1(), { SETUP_TOKEN });
     const cookie = await loginCookie(env);

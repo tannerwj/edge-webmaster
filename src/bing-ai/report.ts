@@ -1,10 +1,12 @@
+import * as Effect from "effect/Effect";
+import { operation, fail, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Metrics, ReportData } from "../signals/model";
 import type { Finding } from "../signals/search";
 import { dayOffset } from "../signals/period";
 import { getSite, type Args } from "../sites/store";
 import { choice, integer, textField } from "../sites/validate";
-import { OpError, str } from "../util";
+import { str } from "../util";
 import { days, prior, range, rowId } from "./input";
 import { KINDS, VIEWS, type BingAIReport, type DateRange, type Row, type Tables } from "./model";
 import { latestPeriod, propertyFor, readPeriod } from "./store";
@@ -50,28 +52,28 @@ const guidance = "Bing dashboard exports are sampled. Grounding queries describe
   "Page, query, mapping and timeline counts may differ. Only complete daily exports contribute a period total. " +
   "Changes use matched rows in the immediately preceding equal period. Missing rows are unknown. Citation counts do not indicate rank, clicks or recommendations.";
 
-export async function reportFor(ctx: ToolCtx, root: string, property: string, requested?: DateRange): Promise<BingAIReport> {
-  const period = requested ?? await latestPeriod(ctx,root,property);
-  const [current, previous] = await Promise.all([
+export const reportFor = operation(function* (ctx: ToolCtx, root: string, property: string, requested?: DateRange): Steps<BingAIReport> {
+  const period = requested ?? (yield* latestPeriod(ctx,root,property));
+  const [current, previous] = yield* Effect.all([
     readPeriod(ctx, root, property, period), readPeriod(ctx, root, property, prior(period)),
-  ]);
-  if (!current.period.imports.length) throw new OpError("No Bing AI exports for this range. Check your exact property and dates.");
+  ], { concurrency: 4 });
+  if (!current.period.imports.length) return yield* fail("No Bing AI exports for this range. Check your exact property and dates.");
   const tables = paired(current.tables,previous.tables,period);
   const findings = [...losses(tables.pages ?? [],true),...losses(tables.queries ?? [],false)]
     .sort((a,b) => b.priority - a.priority).slice(0,30);
   return { site_url: root, property, current: current.period, prior: previous.period, coverage: guidance,
     metrics: totals(current.tables,current.period), previous: totals(previous.tables,previous.period), tables, findings,
     counts: Object.fromEntries(Object.entries(tables).map(([k,v]) => [k,v.length])) };
-}
+});
 
-export async function bingAI(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx,args);
+export const bingAI = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx,args);
   const selected = args.kind ? [choice(args.kind,KINDS)] : KINDS;
   const offset = integer(args.offset ?? 0,0,1000,"Offset");
   const limit = integer(args.limit ?? 10,1,100,"Limit");
   const filter = textField(args.search,"Filter",400).toLowerCase();
   const period = args.start_date === undefined && args.end_date === undefined ? undefined : range(args);
-  const result = await reportFor(ctx,site.site_url,propertyFor(site),period);
+  const result = yield* reportFor(ctx,site.site_url,propertyFor(site),period);
   const visible: Tables = {};
   const matched: Record<string,number> = {};
   for (const key of selected) {
@@ -83,14 +85,14 @@ export async function bingAI(ctx: ToolCtx, args: Args) {
   }
   return { ...result, matched, tables: visible, findings: result.findings.slice(0,5),
     next: Object.values(matched).some(n => n > offset + limit) ? offset + limit : null };
-}
+});
 
-export async function bingSnapshot(ctx: ToolCtx, site: string, property: string): Promise<ReportData> {
-  const result = await reportFor(ctx,site,property);
+export const bingSnapshot = operation(function* (ctx: ToolCtx, site: string, property: string): Steps<ReportData> {
+  const result = yield* reportFor(ctx,site,property);
   const { current, prior: previous, metrics, findings } = result;
   const tables = Object.fromEntries(Object.entries(result.tables).map(([key, rows]) => [VIEWS[key as keyof Tables], rows]));
   const dates = (p: DateRange) => p.start_date + " – " + p.end_date;
   return { period: dates(current), metrics, previous: previous.imports.length ? result.previous : undefined,
     coverage: result.coverage + " Prior period " + dates(previous) + ".",
     tables: { ...tables, Imports: [...current.imports,...previous.imports].map(item => ({ ...item })) }, findings };
-}
+});

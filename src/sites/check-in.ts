@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, database } from "../effects/program";
 import { targetCounts } from "../coverage/targets";
 import { taskPreview } from "../tasks/read";
 import { dueExperiments } from "../experiments/due";
@@ -20,17 +22,17 @@ interface RecordedChange {
   url_count: number;
 }
 
-async function recent(ctx: ToolCtx, site: string, since: number) {
-  const { results } = await ctx.env.DB.prepare(
+const recent = operation(function* (ctx: ToolCtx, site: string, since: number) {
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     `SELECT id,kind,title,occurred_at,recorded_at,json_array_length(urls) AS url_count
      FROM site_changes WHERE site_url=?1 AND recorded_at>=?2 ORDER BY recorded_at DESC,id LIMIT 6`,
-  ).bind(site, since).all<RecordedChange>();
-  const counts = await ctx.env.DB.prepare(
+  ).bind(site, since).all<RecordedChange>());
+  const counts = yield* database(() => ctx.env.DB.prepare(
     `SELECT (SELECT count(*) FROM visibility_answers WHERE site_url=?1 AND created_at>=?2) AS new_answers,
       (SELECT count(*) FROM visibility_prompts WHERE site_url=?1 AND created_at>=?2) AS new_questions`,
-  ).bind(site, since).first<{ new_answers: number; new_questions: number }>();
+  ).bind(site, since).first<{ new_answers: number; new_questions: number }>());
   return { ...counts, changes: results.slice(0, 5), more_changes: results.length > 5 };
-}
+});
 
 function freshness(brief: Brief, since: number, cutoff: number) {
   const rows = new Map(brief.reports.map(row => [row.source, row]));
@@ -47,15 +49,15 @@ function finding({ source, id, priority, status, task_id, title, evidence, actio
     action: action.slice(0, 300), url: url && url.length <= 512 ? url : undefined, query: query?.slice(0, 200) };
 }
 
-async function checkIn(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx, args);
+const checkIn = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx, args);
   const { site_url, profile, name, properties, revision } = site;
   const now = nowSec();
   const since = integer(args.since ?? now - 86400, 0, now + 60, "Since (Unix seconds)");
   const hours = integer(args.stale_hours ?? 72, 1, 8760, "Report age in hours");
-  const [briefs, stats, due, updates, setup, tasks, answer_map] = await Promise.all([
+  const [briefs, stats, due, updates, setup, tasks, answer_map] = yield* Effect.all([
     siteBriefs(ctx, [site]), activity(ctx, [site]), dueExperiments(ctx, [site]), recent(ctx, site_url, since), setupFor(ctx, site), taskPreview(ctx, site), targetCounts(ctx,site_url,now),
-  ]);
+  ], { concurrency: 4 });
   const brief = briefs[0]!;
   const work = summarize(brief, stats.get(site_url)!, due.get(site_url) ?? 0);
   return {
@@ -66,7 +68,7 @@ async function checkIn(ctx: ToolCtx, args: Args) {
     setup: { coverage: setup.coverage, missing: setup.missing_context, next: setup.next },
     coverage: "Stored evidence only. Since is inclusive by recording time. Deduplicate changes by ID. Check periods and coverage with get_report. Freshness measures collection time. The top three findings include work already in progress.",
   };
-}
+});
 
 export const checkInTool = siteTool("check_in",
   "Start a session on a saved website. Returns goals, allowed properties, changes, priorities, task claims, answer map coverage, pending decisions, due reports and comparable metrics in one local read. Pass next_since as since on your next visit. No provider calls.",

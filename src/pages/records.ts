@@ -1,3 +1,4 @@
+import { operation, database, fail } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
 import { integer, textField } from "../sites/validate";
@@ -50,22 +51,22 @@ export function linkStatements(ctx: ToolCtx, site: string, batch: string, links:
   ];
 }
 
-export async function recordPages(ctx: ToolCtx, args: Args) {
-  const { site_url } = await getSite(ctx, args);
+export const recordPages = operation(function* (ctx: ToolCtx, args: Args) {
+  const { site_url } = yield* getSite(ctx, args);
   const observed = integer(args.observed_at ?? nowSec(), 1, nowSec() + 300, "Observation time");
   const pages = pageBatch(args, site_url, observed);
   const batch = crypto.randomUUID();
   const links = pages.map(p => ({ url: p.url, links: p.links }));
-  const [result] = await ctx.env.DB.batch<{ url: string; revision: number }>([
+  const [result] = yield* database(() => ctx.env.DB.batch<{ url: string; revision: number }>([
     savePages(ctx, site_url, pages, batch, observed),
     ...linkStatements(ctx,site_url,batch,links),
-  ]);
-  if (!result) throw new OpError("No inventory result was returned.");
+  ]));
+  if (!result) return yield* fail("No inventory result was returned.");
   const changed = new Set(result.results.map(r => r.url));
   return { saved: changed.size, skipped: pages.length - changed.size, pages: result.results,
     skipped_urls: pages.filter(p => !changed.has(p.url)).map(p => p.url),
     policy: "URL-only additions preserve existing pages. Structured records replace all metadata and links. Older observations and conflicting revisions are skipped." };
-}
+});
 
 const pageColumns = `SELECT p.url,p.title,p.topic,p.intent,p.expectation,p.canonical,p.evidence,p.content_hash,
   p.modified_at,p.observed_at,p.links_known,p.revision,
@@ -79,25 +80,25 @@ const pageColumns = `SELECT p.url,p.title,p.topic,p.intent,p.expectation,p.canon
 
 interface Stored extends Omit<PageRecord, "evidence"> { evidence: string }
 
-export async function records(ctx: ToolCtx, site: string, limit: number, exact = "", after = "", recent = true) {
+export const records = operation(function* (ctx: ToolCtx, site: string, limit: number, exact: string = "", after: string = "", recent: boolean = true) {
   const sort = recent ? "p.observed_at DESC,p.url" : "p.url";
-  const { results } = await ctx.env.DB.prepare(
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     pageColumns + " WHERE p.site_url=?1 AND (?2='' OR p.url=?2) AND p.url>?3 ORDER BY " + sort + " LIMIT ?4",
-  ).bind(site, exact, after, limit + 1).all<Stored>();
+  ).bind(site, exact, after, limit + 1).all<Stored>());
   const rows: PageRecord[] = results.slice(0, limit).map(row => ({ ...row, evidence: JSON.parse(row.evidence) }));
   return { rows, limited: results.length > limit };
-}
+});
 
-export async function trackedPages(ctx: ToolCtx, args: Args) {
-  const { site_url } = await getSite(ctx, args);
-  const { rows, limited } = await records(ctx, site_url, integer(args.limit ?? 20, 1, 100, "Limit"), "",
+export const trackedPages = operation(function* (ctx: ToolCtx, args: Args) {
+  const { site_url } = yield* getSite(ctx, args);
+  const { rows, limited } = yield* records(ctx, site_url, integer(args.limit ?? 20, 1, 100, "Limit"), "",
     textField(args.after, "After URL", 2048), false);
   return { pages: rows, next: limited ? rows.at(-1)?.url : null };
-}
+});
 
-export async function linkDetail(ctx: ToolCtx, site: string, url: string, record: PageRecord | null) {
+export const linkDetail = operation(function* (ctx: ToolCtx, site: string, url: string, record: PageRecord | null) {
   const query = (sql: string) => ctx.env.DB.prepare(sql).bind(site, url);
-  const groups = await ctx.env.DB.batch<{ url: string }>([
+  const groups = yield* database(() => ctx.env.DB.batch<{ url: string }>([
     query("SELECT source_url AS url FROM site_page_links WHERE site_url=?1 AND target_url=?2 ORDER BY source_url LIMIT 50"),
     query("SELECT target_url AS url FROM site_page_links WHERE site_url=?1 AND source_url=?2 ORDER BY target_url LIMIT 250"),
     query(`SELECT t.url FROM site_page_links l JOIN site_pages t ON t.site_url=l.site_url AND t.url=l.target_url
@@ -107,7 +108,7 @@ export async function linkDetail(ctx: ToolCtx, site: string, url: string, record
     ctx.env.DB.prepare(`SELECT url FROM site_pages p WHERE site_url=?1 AND url!=?2 AND topic!='' AND topic=?3 AND expectation='index'
       AND NOT EXISTS (SELECT 1 FROM site_page_links WHERE site_url=?1 AND source_url=p.url AND target_url=?2)
       ORDER BY intent DESC LIMIT 10`).bind(site, url, record?.topic ?? ""),
-  ]);
+  ]));
   const urls = (n: number) => groups[n]!.results.map(r => r.url);
   return { incoming: urls(0), outgoing: urls(1), broken: urls(2), duplicates: urls(3), suggested: urls(4) };
-}
+});

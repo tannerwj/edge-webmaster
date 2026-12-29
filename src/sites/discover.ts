@@ -1,5 +1,7 @@
+import * as Effect from "effect/Effect";
+import { operation, database, fail, type Steps } from "../effects/program";
+import { withGoogleSession } from "../google";
 import { obj, type ToolCtx, type ToolDef } from "../registry";
-import { OpError } from "../util";
 import type { Discovery } from "./discovery-model";
 import { listing } from "./listings";
 import { matchSites } from "./matching";
@@ -7,8 +9,8 @@ import { PROVIDERS } from "./model";
 import type { Args } from "./store";
 import { choice, integer, listField, textField } from "./validate";
 
-async function discover(ctx: ToolCtx, args: Args): Promise<Discovery> {
-  if (ctx.grants && !ctx.grants.sites) throw new OpError("This agent does not have access to Sites.");
+const discover = operation(function* (ctx: ToolCtx, args: Args): Steps<Discovery> {
+  if (ctx.grants && !ctx.grants.sites) return yield* fail("This agent does not have access to Sites.");
   const available = PROVIDERS.filter(name => !ctx.grants || ctx.grants[name]);
   const providers = args.providers === undefined ? available :
     listField(args.providers, "providers", PROVIDERS.length).map(name => choice(name, available));
@@ -16,13 +18,14 @@ async function discover(ctx: ToolCtx, args: Args): Promise<Discovery> {
   const offset = integer(args.ga4_offset ?? 0, 0, 1000000, "GA4 property offset");
   const limit = integer(args.limit ?? 50, 1, 100, "Limit");
   const after = textField(args.after, "After", 270);
-  const reports = await Promise.all(providers.map(ns => listing(ctx, ns, page, offset)));
+  const reports = yield* withGoogleSession(ctx.env,
+    Effect.forEach(providers, ns => listing(ctx, ns, page, offset), { concurrency: 4 }));
   const matches = matchSites(reports.flatMap(r => r.listings), ctx.grants?.sites);
   const keys = [...matches.keys()].filter(root => root > after).sort();
   const roots = keys.slice(0, limit);
-  const { results } = await ctx.env.DB.prepare(
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     "SELECT site_url FROM sites WHERE site_url IN (SELECT value FROM json_each(?1))",
-  ).bind(JSON.stringify(roots)).all<{ site_url: string }>();
+  ).bind(JSON.stringify(roots)).all<{ site_url: string }>());
   const saved = new Set(results.map(row => row.site_url));
   return {
     candidates: roots.map(site_url => ({ site_url, saved: saved.has(site_url), matches: matches.get(site_url)! })),
@@ -31,7 +34,7 @@ async function discover(ctx: ToolCtx, args: Args): Promise<Discovery> {
     cloudflare_next: reports.find(r => r.info.provider === "cloudflare")?.next ?? null,
     can_link: ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"),
   };
-}
+});
 
 const int = { type: "integer" };
 export const discoveryTool: ToolDef = {

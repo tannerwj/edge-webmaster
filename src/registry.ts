@@ -1,3 +1,6 @@
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import { operation, type Failure, type Program, type Steps } from "./effects/program";
 import type { AccessMode } from "./sites/model";
 import type { CredEnv } from "./creds";
 import { isRecord } from "./util";
@@ -34,7 +37,7 @@ export interface ToolDef {
   write: boolean;
   destructive?: boolean;
   unrestricted?: boolean;
-  handler: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<unknown>;
+  handler: (ctx: ToolCtx, args: Record<string, unknown>) => Program<unknown>;
 }
 
 export interface SetupField {
@@ -78,8 +81,8 @@ export interface ConnectorPack {
   recommendation: string;
   availableWithoutSetup?: boolean;
   setupFields: SetupField[];
-  credentialsPresent: (env: Env) => Promise<boolean>;
-  health: (env: Env) => Promise<PackHealth>;
+  credentialsPresent: (env: Env) => Program<boolean>;
+  health: (env: Env) => Program<PackHealth>;
   tools: ToolDef[];
 }
 
@@ -104,6 +107,7 @@ export interface PackStatus {
   status: ConnectionStatus;
   statusDetail: string;
   health: PackHealth | null;
+  failure?: Failure;
   checked: boolean;
   advertise: boolean;
   hasAccess: boolean;
@@ -113,16 +117,13 @@ export interface PackStatusOptions {
   checkHealth?: boolean;
 }
 
-export async function packStatus(
-  env: Env,
-  pack: ConnectorPack,
-  opts: PackStatusOptions = {},
-): Promise<PackStatus> {
-  const credentialsPresent = await pack.credentialsPresent(env).catch(() => false);
+export const packStatus = operation(function* (env: Env, pack: ConnectorPack, opts: PackStatusOptions = {}): Steps<PackStatus> {
+  const credentialsPresent = yield* Effect.orElseSucceed(pack.credentialsPresent(env), () => false);
   const available = Boolean(pack.availableWithoutSetup);
   let status: ConnectionStatus;
   let statusDetail: string;
   let health: PackHealth | null = null;
+  let failure: Failure | undefined;
   let checked = false;
   if (!credentialsPresent && available) {
     status = "available";
@@ -135,11 +136,11 @@ export async function packStatus(
     statusDetail = "Credentials saved; not verified yet.";
   } else {
     checked = true;
-    try {
-      health = await pack.health(env);
-    } catch (e) {
-      health = { ok: false, detail: e instanceof Error ? e.message : String(e) };
-    }
+    const result = yield* Effect.result(pack.health(env));
+    if (Result.isFailure(result)) {
+      failure = result.failure;
+      health = { ok: false, detail: failure.message };
+    } else health = result.success;
     if (health.verified === false) checked = false;
     status = health.ok ? checked ? "connected" : "configured" : "error";
     statusDetail = health.detail;
@@ -152,18 +153,15 @@ export async function packStatus(
     status,
     statusDetail,
     health,
+    failure,
     checked,
     advertise,
     hasAccess: advertise,
   };
-}
+});
 
-export async function packStatuses(
-  env: Env,
-  packs: ConnectorPack[],
-  opts: PackStatusOptions = {},
-): Promise<PackStatus[]> {
-  return Promise.all(packs.map(pack => packStatus(env, pack, opts)));
+export function packStatuses(env: Env, packs: ConnectorPack[], opts: PackStatusOptions = {}) {
+  return Effect.forEach(packs, pack => packStatus(env, pack, opts), { concurrency: 4 });
 }
 
 export function liveTools(statuses: PackStatus[]): ToolDef[] {

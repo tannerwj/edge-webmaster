@@ -1,3 +1,8 @@
+import { liveToolsFor } from "../src/runtime";
+import { invalidateGoogleTokenCache } from "../src/google";
+import { HttpClient } from "../src/effects/http";
+import { OpError } from "../src/util";
+import * as Effect from "effect/Effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionCookieValue } from "../src/prefs";
 import { handleApi } from "../src/api";
@@ -16,6 +21,7 @@ import {
 
 class FakeD1 {
   settings = new Map<string, string>();
+  googleReads: string[] = [];
   tokenCount = 0;
   callCount = 0;
   prepare(sql: string) {
@@ -27,6 +33,7 @@ class FakeD1 {
       },
       first: async () => {
         if (sql.includes("FROM settings")) {
+          if (String(args[0]).startsWith("cred:google_")) this.googleReads.push(String(args[0]));
           const value = this.settings.get(String(args[0]));
           return value === undefined ? null : { value };
         }
@@ -64,14 +71,14 @@ function fakePack(over: Partial<ConnectorPack>): ConnectorPack {
     examples: ["Do a thing"],
     recommendation: "Try it",
     setupFields: [],
-    credentialsPresent: async () => false,
-    health: async () => ({ ok: true, detail: "healthy", count: 2 }),
+    credentialsPresent: () => Effect.succeed(false),
+    health: () => Effect.succeed({ ok: true, detail: "healthy", count: 2 }),
     tools: [],
     ...over,
   };
 }
 
-const creds = (present: boolean) => async () => present;
+const creds = (present: boolean) => () => Effect.succeed(present);
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -83,16 +90,16 @@ describe("shared status transitions (fake packs)", () => {
   it("available pack: fresh=available, key unverified=configured, pass=connected, fail=error", async () => {
     const env = makeEnv(new FakeD1());
     const base = fakePack({ availableWithoutSetup: true });
-    expect((await packStatus(env, base)).status).toBe("available");
+    expect((await Effect.runPromise(packStatus(env, base))).status).toBe("available");
     const withKey = fakePack({ availableWithoutSetup: true, credentialsPresent: creds(true) });
-    expect((await packStatus(env, withKey)).status).toBe("configured");
-    expect((await packStatus(env, withKey, { checkHealth: true })).status).toBe("connected");
+    expect((await Effect.runPromise(packStatus(env, withKey))).status).toBe("configured");
+    expect((await Effect.runPromise(packStatus(env, withKey, { checkHealth: true }))).status).toBe("connected");
     const failing = fakePack({
       availableWithoutSetup: true,
       credentialsPresent: creds(true),
-      health: async () => ({ ok: false, detail: "bad key" }),
+      health: () => Effect.succeed({ ok: false, detail: "bad key" }),
     });
-    const failed = await packStatus(env, failing, { checkHealth: true });
+    const failed = await Effect.runPromise(packStatus(env, failing, { checkHealth: true }));
     expect(failed.status).toBe("error");
     expect(failed.statusDetail).toContain("bad key");
     expect(failed.advertise).toBe(true);
@@ -100,17 +107,15 @@ describe("shared status transitions (fake packs)", () => {
 
   it("credential pack: no creds=not_connected, creds=configured, pass=connected, throw=error", async () => {
     const env = makeEnv(new FakeD1());
-    expect((await packStatus(env, fakePack({}))).status).toBe("not_connected");
+    expect((await Effect.runPromise(packStatus(env, fakePack({})))).status).toBe("not_connected");
     const withCreds = fakePack({ credentialsPresent: creds(true) });
-    expect((await packStatus(env, withCreds)).status).toBe("configured");
-    expect((await packStatus(env, withCreds, { checkHealth: true })).status).toBe("connected");
+    expect((await Effect.runPromise(packStatus(env, withCreds))).status).toBe("configured");
+    expect((await Effect.runPromise(packStatus(env, withCreds, { checkHealth: true }))).status).toBe("connected");
     const throwing = fakePack({
       credentialsPresent: creds(true),
-      health: async () => {
-        throw new Error("upstream 401");
-      },
+      health: () => Effect.fail(new OpError("upstream 401")),
     });
-    const failed = await packStatus(env, throwing, { checkHealth: true });
+    const failed = await Effect.runPromise(packStatus(env, throwing, { checkHealth: true }));
     expect(failed.status).toBe("error");
     expect(failed.health?.detail).toContain("401");
   });
@@ -123,20 +128,20 @@ describe("shared status transitions (fake packs)", () => {
       description: "Do",
       inputSchema: { type: "object", properties: {} },
       write: false,
-      handler: async () => null,
+      handler: () => Effect.succeed(null),
     };
-    const statuses = await packStatuses(env, [
+    const statuses = await Effect.runPromise(packStatuses(env, [
       fakePack({ id: "a", availableWithoutSetup: true, tools: [tool] }),
       fakePack({ id: "b", credentialsPresent: creds(true), tools: [{ ...tool, name: "fake_do2" }] }),
       fakePack({ id: "c", tools: [{ ...tool, name: "fake_do3" }] }),
-    ]);
+    ]));
     expect(liveTools(statuses).map((t) => t.name)).toEqual(["fake_do", "fake_do2"]);
   });
 });
 
 describe("real pack transitions", () => {
   it("pagespeed fresh is available, not connected/configured", async () => {
-    const s = await packStatus(makeEnv(new FakeD1()), pagespeedPack, { checkHealth: true });
+    const s = await Effect.runPromise(packStatus(makeEnv(new FakeD1()), pagespeedPack, { checkHealth: true }));
     expect(s.status).toBe("available");
     expect(s.credentialsPresent).toBe(false);
     expect(s.configured).toBe(true);
@@ -146,14 +151,14 @@ describe("real pack transitions", () => {
   it("pagespeed with an unverified key is configured, then connected when CrUX accepts the key", async () => {
     const db = new FakeD1();
     const env = makeEnv(db);
-    await putCredential(env, "pagespeed", { api_key: "ps-key" });
-    expect((await packStatus(env, pagespeedPack)).status).toBe("configured");
+    await Effect.runPromise(putCredential(env, "pagespeed", { api_key: "ps-key" }));
+    expect((await Effect.runPromise(packStatus(env, pagespeedPack))).status).toBe("configured");
     const seen: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       seen.push(String(url));
       return jsonResponse({ record: { key: { origin: "https://www.google.com" }, metrics: {} } });
     });
-    const checked = await packStatus(env, pagespeedPack, { checkHealth: true });
+    const checked = await Effect.runPromise(packStatus(env, pagespeedPack, { checkHealth: true }));
     expect(checked.status).toBe("connected");
     expect(checked.health?.detail).toBe("Optional API key verified against CrUX");
     expect(seen.some((u) => u.includes("chromeuxreport.googleapis.com/v1/records:queryRecord"))).toBe(true);
@@ -163,7 +168,7 @@ describe("real pack transitions", () => {
   it("pagespeed with a saved key CrUX rejects (403) resolves to error via packStatuses, not connected", async () => {
     const db = new FakeD1();
     const env = makeEnv(db);
-    await putCredential(env, "pagespeed", { api_key: "ps-bad-key" });
+    await Effect.runPromise(putCredential(env, "pagespeed", { api_key: "ps-bad-key" }));
     vi.stubGlobal("fetch", async () =>
       jsonResponse(
         {
@@ -175,7 +180,7 @@ describe("real pack transitions", () => {
         403,
       ),
     );
-    const [checked] = await packStatuses(env, [pagespeedPack], { checkHealth: true });
+    const [checked] = await Effect.runPromise(packStatuses(env, [pagespeedPack], { checkHealth: true }));
     expect(checked?.status).toBe("error");
     expect(checked?.status).not.toBe("connected");
     expect(checked?.health?.ok).toBe(false);
@@ -185,14 +190,14 @@ describe("real pack transitions", () => {
   it("pagespeed with a saved key is connected when CrUX answers 404 NOT_FOUND (key accepted, no record)", async () => {
     const db = new FakeD1();
     const env = makeEnv(db);
-    await putCredential(env, "pagespeed", { api_key: "ps-key" });
+    await Effect.runPromise(putCredential(env, "pagespeed", { api_key: "ps-key" }));
     vi.stubGlobal("fetch", async () =>
       jsonResponse(
         { error: { message: "The Chrome UX Report does not have a record for this origin.", status: "NOT_FOUND" } },
         404,
       ),
     );
-    const checked = await packStatus(env, pagespeedPack, { checkHealth: true });
+    const checked = await Effect.runPromise(packStatus(env, pagespeedPack, { checkHealth: true }));
     expect(checked.status).toBe("connected");
     expect(checked.health?.detail).toContain("verified against CrUX");
   });
@@ -200,20 +205,20 @@ describe("real pack transitions", () => {
   it("google and bing without credentials are not_connected", async () => {
     const env = makeEnv(new FakeD1());
     for (const pack of [gscPack, ga4Pack, bingPack]) {
-      expect((await packStatus(env, pack, { checkHealth: true })).status).toBe("not_connected");
+      expect((await Effect.runPromise(packStatus(env, pack, { checkHealth: true }))).status).toBe("not_connected");
     }
   });
 
   it("bing with a key connects on health pass and errors on health failure", async () => {
     const db = new FakeD1();
     const env = makeEnv(db);
-    await putCredential(env, "bing", { api_key: "bing-key" });
+    await Effect.runPromise(putCredential(env, "bing", { api_key: "bing-key" }));
     vi.stubGlobal("fetch", async () => jsonResponse({ d: [{ Url: "https://example.com/" }] }));
-    const ok = await packStatus(env, bingPack, { checkHealth: true });
+    const ok = await Effect.runPromise(packStatus(env, bingPack, { checkHealth: true }));
     expect(ok.status).toBe("connected");
     expect(ok.health?.count).toBe(1);
     vi.stubGlobal("fetch", async () => jsonResponse({ error: "nope" }, 401));
-    const bad = await packStatus(env, bingPack, { checkHealth: true });
+    const bad = await Effect.runPromise(packStatus(env, bingPack, { checkHealth: true }));
     expect(bad.status).toBe("error");
     expect(bad.statusDetail).toBeTruthy();
   });
@@ -221,8 +226,8 @@ describe("real pack transitions", () => {
   it("google packs connect on health pass; GA4 counts nested properties", async () => {
     const db = new FakeD1();
     const env = makeEnv(db);
-    await putCredential(env, "google_oauth_client", { client_id: "cid", client_secret: "sec" });
-    await putCredential(env, "google_oauth_tokens", { refresh_token: "rt" });
+    await Effect.runPromise(putCredential(env, "google_oauth_client", { client_id: "cid", client_secret: "sec" }));
+    await Effect.runPromise(putCredential(env, "google_oauth_tokens", { refresh_token: "rt" }));
     vi.stubGlobal("fetch", async (url: string) => {
       if (String(url).includes("oauth2.googleapis.com/token")) {
         return jsonResponse({ access_token: "ya29.test", expires_in: 3600 });
@@ -235,10 +240,10 @@ describe("real pack transitions", () => {
       }
       throw new Error(`unexpected fetch ${url}`);
     });
-    const gsc = await packStatus(env, gscPack, { checkHealth: true });
+    const gsc = await Effect.runPromise(packStatus(env, gscPack, { checkHealth: true }));
     expect(gsc.status).toBe("connected");
     expect(gsc.health?.count).toBe(2);
-    const ga4 = await packStatus(env, ga4Pack, { checkHealth: true });
+    const ga4 = await Effect.runPromise(packStatus(env, ga4Pack, { checkHealth: true }));
     expect(ga4.status).toBe("connected");
     expect(ga4.health?.count).toBe(3);
     vi.stubGlobal("fetch", async (url: string) => {
@@ -247,18 +252,51 @@ describe("real pack transitions", () => {
       }
       return jsonResponse({ error: { message: "denied" } }, 403);
     });
-    expect((await packStatus(env, gscPack, { checkHealth: true })).status).toBe("error");
+    expect((await Effect.runPromise(packStatus(env, gscPack, { checkHealth: true }))).status).toBe("error");
   });
 });
 
 describe("/api/status dashboard summary", () => {
+  it("shares Google state within each status and tool discovery without retaining the previous login", async () => {
+    invalidateGoogleTokenCache();
+    const db = new FakeD1();
+    const env = makeEnv(db);
+    env.SETUP_TOKEN = "status-test";
+    const cookie = "ew_setup=" + await Effect.runPromise(sessionCookieValue(env));
+    const context = { waitUntil() {} } as unknown as ExecutionContext;
+    const minted: string[] = [];
+    const access: string[] = [];
+    const client: typeof fetch = async (url, init) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        const account = (init!.body as URLSearchParams).get("refresh_token")!;
+        minted.push(account);
+        return jsonResponse({ access_token: account, expires_in: 3600 });
+      }
+      access.push(new Headers(init?.headers).get("authorization")!);
+      return jsonResponse({ siteEntry: [], accountSummaries: [] });
+    };
+    await Effect.runPromise(putCredential(env, "google_oauth_client", { client_id: "test", client_secret: "test" }));
+    for (const account of ["first", "replacement"]) {
+      await Effect.runPromise(putCredential(env, "google_oauth_tokens", { refresh_token: account }));
+      const req = new Request("https://x.test/api/status", { headers: { cookie } });
+      const status = await Effect.runPromise(Effect.provideService(handleApi(req, env, context, "/api/status"), HttpClient, client));
+      expect(status.status).toBe(200);
+      expect(db.googleReads.splice(0).sort()).toEqual(["cred:google_oauth_client", "cred:google_oauth_tokens", "cred:google_service_account"]);
+      expect(access.splice(0)).toEqual(["Bearer " + account, "Bearer " + account]);
+      await Effect.runPromise(liveToolsFor(env));
+      expect(db.googleReads.splice(0).sort()).toEqual(["cred:google_oauth_tokens", "cred:google_service_account"]);
+    }
+    expect(minted).toEqual(["first", "replacement"]);
+    invalidateGoogleTokenCache();
+  });
+
   it("reports honest fresh state and the GSC next step", async () => {
     const db = new FakeD1();
     const env = makeEnv(db);
     const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
     env.SETUP_TOKEN = "status-test";
-    const cookie = "ew_setup=" + await sessionCookieValue(env);
-    const res = await handleApi(new Request("https://x.test/api/status", { headers: { cookie } }), env, ctx, "/api/status");
+    const cookie = "ew_setup=" + await Effect.runPromise(sessionCookieValue(env));
+    const res = await Effect.runPromise(handleApi(new Request("https://x.test/api/status", { headers: { cookie } }), env, ctx, "/api/status"));
     const body = (await res.json()) as {
       summary: Record<string, unknown>;
       connectors: Record<string, unknown>[];

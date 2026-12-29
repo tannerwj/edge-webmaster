@@ -1,3 +1,10 @@
+import * as Effect from "effect/Effect";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Result from "effect/Result";
+import { BodyTooLarge } from "./effects/http";
+import { publicMessage } from "./effects/worker";
+import { operation, type Steps } from "./effects/program";
 import { restricted } from "./policy";
 import { readJson } from "./read-json";
 import { feedbackTool } from "./feedback";
@@ -58,20 +65,19 @@ function rawToolDef(tool: ToolDef): Record<string, unknown> {
   };
 }
 
-async function readBody(req: Request): Promise<RpcBody | Response> {
-  let parsed: unknown;
-  try {
-    parsed = await readJson(req, 1024 * 1024);
-  } catch (error) {
-    if (error instanceof OpError && error.message.startsWith("Request too large"))
+const readBody = operation(function* (req: Request): Steps<RpcBody | Response> {
+  const body = yield* Effect.result(readJson(req, 1024 * 1024));
+  if (Result.isFailure(body)) {
+    if (body.failure instanceof BodyTooLarge)
       return rpcError(null, -32600, "Limit MCP requests to 1 MiB. Send a smaller batch.", 413);
     return rpcError(null, -32700, "Parse error.", 400);
   }
+  const parsed = body.success;
   if (Array.isArray(parsed)) return rpcError(null, -32600, "Batching is not supported.", 400);
   const b = isRecord(parsed) ? parsed : {};
   const id = typeof b.id === "string" || typeof b.id === "number" || b.id === null ? b.id : undefined;
   return { id, method: typeof b.method === "string" ? b.method : "", params: isRecord(b.params) ? b.params : {} };
-}
+});
 
 function checkProtocol(req: Request, body: RpcBody): Response | null {
   const version = req.headers.get("mcp-protocol-version");
@@ -94,12 +100,12 @@ function isCodeMode(env: Env): boolean {
   return (env.MCP_MODE ?? "code") !== "raw";
 }
 
-async function toolsList(env: Env, auth: AgentToken): Promise<Record<string, unknown>> {
-  const tools = await liveToolsFor(env, auth.grants, auth.mode);
+const toolsList = operation(function* (env: Env, auth: AgentToken): Steps<Record<string, unknown>> {
+  const tools = yield* liveToolsFor(env, auth.grants, auth.mode);
   const visible = tools.filter((t) => !t.write || auth.scope === "write");
   const standard = [SEARCH_TOOL, executeToolDef(visible), rawToolDef(feedbackTool), rawToolDef(playbookTool)];
   return { tools: isCodeMode(env) ? standard : [...standard, ...visible.map(rawToolDef)] };
-}
+});
 
 function unavailable(auth: AgentToken, id: RpcId, name: string) {
   if (auth.mode === "site" || auth.mode === "review" || auth.grants)
@@ -111,18 +117,12 @@ function unavailable(auth: AgentToken, id: RpcId, name: string) {
   } });
 }
 
-async function callTool(
-  env: Env,
-  ctx: ExecutionContext,
-  auth: AgentToken,
-  id: RpcId,
-  params: Record<string, unknown>,
-): Promise<Response> {
+const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: AgentToken, id: RpcId, params: Record<string, unknown>): Steps<Response> {
   const name = str(params.name);
   const args = isRecord(params.arguments) ? params.arguments : {};
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
   if (name === "search_tools") {
-    const tools = await liveToolsFor(env, auth.grants, auth.mode);
+    const tools = yield* liveToolsFor(env, auth.grants, auth.mode);
     const visible = tools.filter(t => !t.write || auth.scope === "write");
     try { return ok(catalogPage([...visible, feedbackTool, playbookTool], args)); }
     catch (error) {
@@ -131,9 +131,9 @@ async function callTool(
     }
   }
   if (name === "execute") {
-    return ok(await runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode }));
+    return ok(yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode }));
   }
-  const tools = await liveToolsFor(env, auth.grants, auth.mode);
+  const tools = yield* liveToolsFor(env, auth.grants, auth.mode);
   const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
   if (!tool) return unavailable(auth, id, name);
   if (tool.write && tool !== feedbackTool && auth.scope !== "write") {
@@ -144,19 +144,20 @@ async function callTool(
     );
   }
   const started = Date.now();
-  try {
-    const result = await tool.handler({ env, tokenId: auth.id, agentName: auth.name, scope: auth.scope }, args);
-    trackCall(ctx, env, name, started, null, auth.id);
-    return ok({
-      content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-      structuredContent: isRecord(result) ? result : { result },
-    });
-  } catch (e) {
-    const msg = e instanceof OpError ? e.message : `Internal error: ${e instanceof Error ? e.message : String(e)}`;
-    trackCall(ctx, env, name, started, msg.slice(0, 200), auth.id);
-    return ok({ content: [{ type: "text", text: `Error: ${msg}` }], isError: true });
+  const outcome = yield* Effect.exit(Effect.suspend(() =>
+    tool.handler({ env, tokenId: auth.id, agentName: auth.name, scope: auth.scope }, args)));
+  if (Exit.isFailure(outcome)) {
+    const msg = publicMessage(Cause.squash(outcome.cause), "The tool could not complete the request.");
+    yield* trackCall(ctx, env, name, started, msg.slice(0, 200), auth.id);
+    return ok({ content: [{ type: "text", text: "Error: " + msg }], isError: true });
   }
-}
+  const result = outcome.value;
+  yield* trackCall(ctx, env, name, started, null, auth.id);
+  return ok({
+    content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+    structuredContent: isRecord(result) ? result : { result },
+  });
+});
 
 function simpleResult(body: RpcBody, { scope, mode }: AgentToken): unknown {
   const instructions = INSTRUCTIONS + (scope === "write"
@@ -190,18 +191,18 @@ function simpleResult(body: RpcBody, { scope, mode }: AgentToken): unknown {
   }
 }
 
-async function authenticate(req: Request, env: Env, ctx: ExecutionContext): Promise<AgentToken | null> {
+const authenticate = operation(function* (req: Request, env: Env, ctx: ExecutionContext): Steps<AgentToken | null> {
   const header = req.headers.get("authorization") ?? "";
   const raw = /^Bearer (ew_\S+)$/i.exec(header)?.[1];
   if (raw) {
-    const token = await authenticateAgentToken(env, raw);
-    if (token) await touchToken(ctx, env, token.id);
+    const token = yield* authenticateAgentToken(env, raw);
+    if (token) yield* touchToken(ctx, env, token.id);
     return token;
   }
   if (new URL(req.url).pathname === "/mcp/token") return null;
-  const email = await accessEmail(req, env, env.ACCESS_MCP_AUD);
+  const email = yield* accessEmail(req, env, env.ACCESS_MCP_AUD);
   return email ? { id: "access:" + email, name: email, scope: "read" } : null;
-}
+});
 
 function fromConsent(auth: AgentToken): AgentToken | null {
   if (auth.policy == null) return auth;
@@ -209,11 +210,11 @@ function fromConsent(auth: AgentToken): AgentToken | null {
   return permission ? { id: auth.id, name: auth.name, ...permission } : null;
 }
 
-export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext, approved?: AgentToken): Promise<Response> {
+export const handleMcp = operation(function* (req: Request, env: Env, ctx: ExecutionContext, approved?: AgentToken): Steps<Response> {
   if (req.method !== "POST") {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Use POST." } }, 405, { allow: "POST" });
   }
-  const auth = approved ? fromConsent(approved) : await authenticate(req, env, ctx);
+  const auth = approved ? fromConsent(approved) : yield* authenticate(req, env, ctx);
   if (!auth) {
     return json(
       {
@@ -225,14 +226,14 @@ export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext, a
       { "WWW-Authenticate": 'Bearer resource_metadata="/.well-known/oauth-protected-resource/mcp"' },
     );
   }
-  const body = await readBody(req);
+  const body = yield* readBody(req);
   if (body instanceof Response) return body;
   const protocolError = checkProtocol(req, body);
   if (protocolError) return protocolError;
   if (body.id === undefined && body.method.startsWith("notifications/")) return new Response(null, { status: 202 });
   const id = body.id ?? null;
-  if (body.method === "tools/call") return callTool(env, ctx, auth, id, body.params);
-  if (body.method === "tools/list") return json({ jsonrpc: "2.0", id, result: await toolsList(env, auth) });
+  if (body.method === "tools/call") return yield* callTool(env, ctx, auth, id, body.params);
+  if (body.method === "tools/list") return json({ jsonrpc: "2.0", id, result: yield* toolsList(env, auth) });
   if (body.method === "prompts/get") {
     try {
       const args = isRecord(body.params.arguments) ? body.params.arguments : {};
@@ -249,5 +250,5 @@ export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext, a
   const result = simpleResult(body, auth);
   if (result !== undefined) return json({ jsonrpc: "2.0", id, result });
   return rpcError(id, -32601, `Method not found: ${body.method}`);
-}
+});
 

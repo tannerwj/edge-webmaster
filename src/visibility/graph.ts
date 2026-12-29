@@ -1,3 +1,4 @@
+import { operation } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
 import { choice, integer, textField } from "../sites/validate";
@@ -52,12 +53,12 @@ export function focusGraph(rows: Observation[], focus: Node, limit: number) {
   return { focus, count, examples, neighbors, other_nodes: sorted.length - neighbors.length };
 }
 
-export async function influenceGraph(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx, args);
+export const influenceGraph = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx, args);
   const type = choice(args.type ?? "brand", TYPES);
   const name = textField(args.name ?? (type === "brand" ? site.name : undefined), "Node label", 1000, true);
   const limit = integer(args.limit ?? 5, 1, 20, "Neighbors per type");
-  const { rows, next, recheck } = await observations(ctx, site, args);
+  const { rows, next, recheck } = yield* observations(ctx, site, args);
   return { ...focusGraph(rows, { type, name }, limit), recheck, limited: next !== null,
     meaning: "Edge weights count answers containing both nodes. Brand attributes require an explicit review. Open the examples to check context." };
-}
+});

@@ -1,3 +1,4 @@
+import { operation, type Steps } from "../effects/program";
 import { obj } from "../registry";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
@@ -10,9 +11,9 @@ import { FILTERS, CHANGES, type LinkMap, type LinkPage } from "./model";
 import { ranking, routeFor, scope, statistics } from "./routes";
 import { checkVersion, pageRange, simulate } from "./simulate";
 
-async function linkMap(ctx: ToolCtx, args: Args): Promise<LinkMap> {
-  const site = await getSite(ctx,args);
-  const data = await inventory(ctx,site.site_url,args.entry);
+const linkMap = operation(function* (ctx: ToolCtx, args: Args): Steps<LinkMap> {
+  const site = yield* getSite(ctx,args);
+  const data = yield* inventory(ctx,site.site_url,args.entry);
   checkVersion(data,args);
   const net = analyze(data.edges,data.root);
   const view = choice(args.view ?? "priorities",FILTERS);
@@ -23,7 +24,7 @@ async function linkMap(ctx: ToolCtx, args: Args): Promise<LinkMap> {
     ...scope(data),stats:statistics(data,net),total,next,pages:pages.slice(offset,end),
     route:routeFor(data,net,args.url),
   };
-}
+});
 
 function flag(page: LinkPage) {
   const { url,depth,dependents,intent } = page;
@@ -44,8 +45,8 @@ function flag(page: LinkPage) {
   };
 }
 
-export async function navigationSnapshot(ctx: ToolCtx, site: string): Promise<ReportData> {
-  const data = await inventory(ctx,site);
+export const navigationSnapshot = operation(function* (ctx: ToolCtx, site: string): Steps<ReportData> {
+  const data = yield* inventory(ctx,site);
   const net = analyze(data.edges,data.root);
   const pages = ranking(data,net,"priorities").filter(p=>p.depth==null || p.dependents || (p.depth>=4 && p.intent>=4));
   const info = scope(data);
@@ -55,7 +56,7 @@ export async function navigationSnapshot(ctx: ToolCtx, site: string): Promise<Re
     tables:{ "Navigation":pages.slice(0,100).map(p=>({page:p.url,intent:p.intent,depth:p.depth,dependents:p.dependents,incoming:p.incoming})) },
     findings:pages.slice(0,30).map(flag),
   };
-}
+});
 
 const text = { type:"string" };
 const integer = { type:"integer" };
@@ -71,8 +72,8 @@ export const navigationTools = [
   siteTool("link_map","Trace shortest paths, required pages, unreachable groups and relevant shortcuts in the supplied public page inventory. Include url for a route with examples. Follow next as offset. Read only.",
     linkMap,{ ...common,view:{ ...text,enum:FILTERS },search:text }),
   siteTool("simulate_links","Preview 1–25 add or remove links (from, to) or retire pages (from only) together. Compare routes and dependencies. Include url for its proposed route, version from link_map to check freshness. No changes or provider calls.",
-    async (ctx,args)=>{
-      const site = await getSite(ctx,args);
-      return simulate(await inventory(ctx,site.site_url,args.entry),args);
-    },{ ...common,changes:{ type:"array",items:edit } },["changes"]),
+    operation(function* (ctx, args) {
+      const site = yield* getSite(ctx,args);
+      return simulate(yield* inventory(ctx,site.site_url,args.entry),args);
+    }),{ ...common,changes:{ type:"array",items:edit } },["changes"]),
 ];

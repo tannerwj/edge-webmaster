@@ -1,5 +1,6 @@
+import { operation, fail } from "../effects/program";
 import { acquisitionTool } from "../signals/acquisition";
-import { googleConfigured, googleFetch } from "../google";
+import { googleConfigured, googleFetch, googleReport } from "../google";
 import { obj, type ConnectorPack } from "../registry";
 import { clampInt, isRecord, OpError, str, strList } from "../util";
 
@@ -12,7 +13,7 @@ function propertyPath(args: Record<string, unknown>): string {
   return `properties/${id}`;
 }
 
-async function runReport(ctx: { env: Parameters<typeof googleFetch>[0] }, args: Record<string, unknown>, realtime = false) {
+const runReport = operation(function* (ctx: { env: Parameters<typeof googleFetch>[0] }, args: Record<string, unknown>, realtime: boolean = false) {
   const body: Record<string, unknown> = {
     dimensions: strList(args.dimensions).map((name) => ({ name })),
     metrics: strList(args.metrics).map((name) => ({ name })),
@@ -27,74 +28,71 @@ async function runReport(ctx: { env: Parameters<typeof googleFetch>[0] }, args: 
     ];
   }
   const verb = realtime ? "runRealtimeReport" : "runReport";
-  return googleFetch(ctx.env, `${DATA}/${propertyPath(args)}:${verb}`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
+  return yield* googleReport(ctx.env, DATA + "/" + propertyPath(args) + ":" + verb, body);
+});
 
-async function matchingResources(env: Parameters<typeof googleFetch>[0], endpoint: string, field: string, matches: (item: Record<string, unknown>) => boolean) {
+const matchingResources = operation(function* (env: Parameters<typeof googleFetch>[0], endpoint: string, field: string, matches: (item: Record<string, unknown>) => boolean) {
   const found: Record<string, unknown>[] = [];
   let pageToken = "";
   do {
     const url = new URL(endpoint);
     if (pageToken) url.searchParams.set("pageToken", pageToken);
-    const data = await googleFetch(env, url.href);
+    const data = yield* googleFetch(env, url.href);
     const rows = data[field];
     if (Array.isArray(rows)) found.push(...rows.filter(isRecord).filter(matches));
     pageToken = str(data.nextPageToken);
   } while (pageToken);
-  if (found.length > 1) throw new OpError("Several matching resources exist. Select the intended resource by its ID.");
+  if (found.length > 1) return yield* fail("Several matching resources exist. Select the intended resource by its ID.");
   return found[0];
-}
+});
 
-async function createProperty(env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+const createProperty = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
   const account = str(args.account_id).replace(/^accounts\//, "");
   const displayName = str(args.display_name).trim();
   const timeZone = str(args.time_zone).trim();
   const currencyCode = str(args.currency_code).trim().toUpperCase();
   if (!/^\d+$/.test(account) || !displayName || !timeZone || !/^[A-Z]{3}$/.test(currencyCode)) {
-    throw new OpError("Provide a numeric account ID, property name, IANA time zone and three-letter currency code.");
+    return yield* fail("Provide a numeric account ID, property name, IANA time zone and three-letter currency code.");
   }
   const endpoint = ADMIN + "/properties";
   const parent = "accounts/" + account;
-  const existing = await matchingResources(env, endpoint + "?" + new URLSearchParams({ filter: "parent:" + parent }), "properties", row => row.displayName === displayName);
+  const existing = yield* matchingResources(env, endpoint + "?" + new URLSearchParams({ filter: "parent:" + parent }), "properties", row => row.displayName === displayName);
   if (existing) {
-    if (existing.timeZone !== timeZone || existing.currencyCode !== currencyCode) throw new OpError("A property with that name has different settings. Choose a different name or use the existing property ID.");
+    if (existing.timeZone !== timeZone || existing.currencyCode !== currencyCode) return yield* fail("A property with that name has different settings. Choose a different name or use the existing property ID.");
     return { property: existing, created: false };
   }
-  const property = await googleFetch(env, endpoint, {
+  const property = yield* googleFetch(env, endpoint, {
     method: "POST", body: JSON.stringify({ parent, displayName, timeZone, currencyCode }),
   });
   return { property, created: true };
-}
+});
 
-async function createWebStream(env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+const createWebStream = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
   const endpoint = `${ADMIN}/${propertyPath(args)}/dataStreams`;
   const url = URL.parse(str(args.site_url));
   const displayName = str(args.display_name).trim();
   if (!url || !["http:", "https:"].includes(url.protocol) || url.href !== url.origin + "/" || !displayName) {
-    throw new OpError("Provide a web stream name and the site's HTTP or HTTPS homepage.");
+    return yield* fail("Provide a web stream name and the site's HTTP or HTTPS homepage.");
   }
   const defaultUri = url.origin;
-  const existing = await matchingResources(env, endpoint, "dataStreams", row =>
+  const existing = yield* matchingResources(env, endpoint, "dataStreams", row =>
     row.type === "WEB_DATA_STREAM" && isRecord(row.webStreamData) && URL.parse(str(row.webStreamData.defaultUri))?.origin === defaultUri);
-  const stream = existing ?? await googleFetch(env, endpoint, {
+  const stream = existing ?? (yield* googleFetch(env, endpoint, {
     method: "POST", body: JSON.stringify({ type: "WEB_DATA_STREAM", displayName, webStreamData: { defaultUri } }),
-  });
+  }));
   const measurementId = isRecord(stream.webStreamData) ? str(stream.webStreamData.measurementId) : "";
-  if (!/^G-[A-Z0-9]+$/.test(measurementId)) throw new OpError("GA4 did not return a valid web measurement ID. Check the stream in Google Analytics.");
+  if (!/^G-[A-Z0-9]+$/.test(measurementId)) return yield* fail("GA4 did not return a valid web measurement ID. Check the stream in Google Analytics.");
   return {
     stream, created: !existing, measurement_id: measurementId,
     tag_source: `https://www.googletagmanager.com/gtag/js?id=${measurementId}`,
     next_step: "Configure the existing Google tag with this measurement ID, or install it using the site's consent settings. Confirm a test visit in GA4 Realtime.",
   };
-}
+});
 
-async function webStreams(env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+const webStreams = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
   const query = new URLSearchParams({ pageSize: "200" });
   if (str(args.page_token)) query.set("pageToken", str(args.page_token));
-  const data = await googleFetch(env, ADMIN + "/" + propertyPath(args) + "/dataStreams?" + query);
+  const data = yield* googleFetch(env, ADMIN + "/" + propertyPath(args) + "/dataStreams?" + query);
   const rows = Array.isArray(data.dataStreams) ? data.dataStreams : [];
   const streams = rows.filter(isRecord).flatMap(row => {
     const stream = row.webStreamData;
@@ -104,7 +102,7 @@ async function webStreams(env: Parameters<typeof googleFetch>[0], args: Record<s
     return [{ name: str(row.name), default_uri: url.origin, measurement_id: str(stream.measurementId) }];
   });
   return { streams, next: str(data.nextPageToken) || null };
-}
+});
 
 export const ga4Pack: ConnectorPack = {
   id: "google-analytics",
@@ -125,8 +123,8 @@ export const ga4Pack: ConnectorPack = {
   recommendation: "Pairs with Search Console",
   setupFields: [],
   credentialsPresent: googleConfigured,
-  health: async (env) => {
-    const data = await googleFetch(env, `${ADMIN}/accountSummaries`);
+  health: operation(function* (env) {
+    const data = yield* googleFetch(env, `${ADMIN}/accountSummaries`);
     const accounts = Array.isArray(data.accountSummaries) ? data.accountSummaries : [];
     let count = 0;
     const items: string[] = [];
@@ -143,7 +141,7 @@ export const ga4Pack: ConnectorPack = {
       }
     }
     return { ok: true, detail: `${count} properties visible`, count, items, propertyIds };
-  },
+  }),
   tools: [
     acquisitionTool,
     {
@@ -164,7 +162,7 @@ export const ga4Pack: ConnectorPack = {
       description: "List GA4 accounts and properties the Google connection can access (account summaries).",
       inputSchema: obj(),
       write: false,
-      handler: async (ctx) => googleFetch(ctx.env, `${ADMIN}/accountSummaries?pageSize=200`),
+      handler: (ctx) => googleFetch(ctx.env, `${ADMIN}/accountSummaries?pageSize=200`),
     },
     {
       name: "ga4_list_web_streams", namespace: "ga4", write: false,
@@ -178,7 +176,9 @@ export const ga4Pack: ConnectorPack = {
       description: "List the dimensions and metrics available for one GA4 property.",
       inputSchema: obj({ property_id: { type: "string" } }, ["property_id"]),
       write: false,
-      handler: async (ctx, args) => googleFetch(ctx.env, `${DATA}/${propertyPath(args)}/metadata`),
+      handler: operation(function* (ctx, args) {
+        return yield* googleFetch(ctx.env, `${DATA}/${propertyPath(args)}/metadata`);
+      }),
     },
     {
       name: "ga4_run_report",
@@ -196,7 +196,7 @@ export const ga4Pack: ConnectorPack = {
         ["property_id", "metrics"],
       ),
       write: false,
-      handler: async (ctx, args) => runReport(ctx, args),
+      handler: (ctx, args) => runReport(ctx, args),
     },
     {
       name: "ga4_run_realtime_report",
@@ -212,7 +212,7 @@ export const ga4Pack: ConnectorPack = {
         ["property_id", "metrics"],
       ),
       write: false,
-      handler: async (ctx, args) => runReport(ctx, args, true),
+      handler: (ctx, args) => runReport(ctx, args, true),
     },
     {
       name: "ga4_compare_periods",
@@ -232,19 +232,19 @@ export const ga4Pack: ConnectorPack = {
         ["property_id", "metrics", "current_start", "previous_start"],
       ),
       write: false,
-      handler: async (ctx, args) => {
-        const current = await runReport(ctx, {
+      handler: operation(function* (ctx, args) {
+        const current = yield* runReport(ctx, {
           ...args,
           start_date: args.current_start,
           end_date: args.current_end || "today",
         });
-        const previous = await runReport(ctx, {
+        const previous = yield* runReport(ctx, {
           ...args,
           start_date: args.previous_start,
           end_date: args.previous_end || args.current_start,
         });
         return { current, previous };
-      },
+      }),
     },
   ],
 };

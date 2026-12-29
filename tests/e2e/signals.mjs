@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { admin, token, workspace } from "./site-client.mjs";
+import { admin, base, cookie, token, workspace } from "./site-client.mjs";
 
 const site_url = "https://new.example.com/";
 const properties = { gsc: "sc-domain:example.com", ga4: "321", bing: site_url, cloudflare: site_url, indexnow: site_url };
@@ -40,6 +40,30 @@ await restricted.value("sites_refresh", { ...args, sources: ["search"] });
 assert.equal((await restricted.value("sites_get_brief", args)).reviewed, 1);
 const history = await restricted.value("sites_report_history", { ...args, source: "search" });
 assert.equal(history.history.length, 1);
+
+async function reconnect(account) {
+  const start = await fetch(base + "/api/google/oauth-url", { headers: { cookie } });
+  const state = new URL((await start.json()).url).searchParams.get("state");
+  const callback = new URLSearchParams({ state, code: account });
+  const done = await fetch(base + "/auth/google/callback?" + callback, { redirect: "manual" });
+  assert.equal(done.status, 302);
+}
+
+await reconnect("broken-report");
+const broken = await restricted.value("sites_refresh", { ...args, sources: ["search", "google_ai"] });
+for (const source of broken.results) {
+  assert.match(source.error, /invalid/);
+  assert.doesNotMatch(source.error, /private diagnostic/);
+  assert.equal(source.report, undefined);
+}
+const dashboard = await admin("/api/reports/gsc_get_trend", { site_url: properties.gsc }, 400);
+assert.match(dashboard.error, /invalid/);
+assert.doesNotMatch(dashboard.error, /private diagnostic/);
+assert.deepEqual(await restricted.value("sites_report_history", { ...args, source: "search" }), history);
+await reconnect("last");
+const recovered = await restricted.value("sites_refresh", { ...args, sources: ["search"] });
+assert.equal(recovered.results[0].report.metrics.clicks, 12);
+console.log("PASS invalid Search Console data preserves daily history, hides provider text and permits a fresh report");
 const detail = await restricted.value("sites_get_report", { ...args, source: "search", table: "Queries", limit: 1, offset: 2 });
 assert.equal(detail.tables.Queries[0].clicks, 0);
 assert.equal(detail.table_sizes.Queries, 3);

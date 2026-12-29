@@ -1,3 +1,4 @@
+import { operation, fail } from "../effects/program";
 import { isRecord, OpError, str } from "../util";
 import type { cloudflareCall, cloudflareZoneId, cloudflareZoneTool } from "./cloudflare";
 
@@ -35,35 +36,35 @@ function managedRules(result: unknown) {
 }
 
 export function crawlerRuleTools(tool: typeof cloudflareZoneTool, zoneId: typeof cloudflareZoneId, call: typeof cloudflareCall) {
-  const entrypoint = async (env: Parameters<typeof call>[0], site: unknown) => {
-    const base = `/zones/${await zoneId(env, site)}/rulesets`;
-    const { result } = await call(env, `${base}/phases/${PHASE}/entrypoint`, "GET", undefined, true);
+  const entrypoint = operation(function* (env: Parameters<typeof call>[0], site: unknown) {
+    const base = `/zones/${yield* zoneId(env, site)}/rulesets`;
+    const { result } = yield* call(env, `${base}/phases/${PHASE}/entrypoint`, "GET", undefined, true);
     return { base, result, rules: managedRules(result) };
-  };
+  });
   return [
     tool("list_crawler_blocks", "List Edge Webmaster's individual AI crawler blocks. These match reported user agents. Cloudflare dashboard and other WAF rules can impose additional blocks.",
-      async ({ env }, args) => {
-        const { rules } = await entrypoint(env, args.site_url);
+      operation(function* ({ env }, args) {
+        const { rules } = yield* entrypoint(env, args.site_url);
         return { supported_crawlers: crawlers, rules };
-      }),
+      })),
     tool("set_crawler_block", "Add or remove an Edge Webmaster WAF block for a named AI crawler. Removing the rule leaves all other crawler policies in effect.",
-      async ({ env }, args) => {
+      operation(function* ({ env }, args) {
         const crawler = str(args.crawler);
-        if (!crawlers.includes(crawler) || typeof args.blocked !== "boolean") throw new OpError("Select a supported crawler and supply blocked as true or false.");
+        if (!crawlers.includes(crawler) || typeof args.blocked !== "boolean") return yield* fail("Select a supported crawler and supply blocked as true or false.");
         const rule = ruleFor(crawler);
-        const { base, result, rules } = await entrypoint(env, args.site_url);
+        const { base, result, rules } = yield* entrypoint(env, args.site_url);
         const existing = rules.find(item => item.ref === rule.ref);
         if (isRecord(result)) {
           const path = `${base}/${providerId(result, "ruleset")}/rules`;
-          if (existing && !args.blocked) await call(env, `${path}/${providerId(existing, "rule")}`, "DELETE");
-          if (!existing && args.blocked) await call(env, path, "POST", rule);
+          if (existing && !args.blocked) yield* call(env, `${path}/${providerId(existing, "rule")}`, "DELETE");
+          if (!existing && args.blocked) yield* call(env, path, "POST", rule);
           if (existing && args.blocked && (existing.enabled === false || existing.expression !== rule.expression || existing.action !== rule.action)) {
-            await call(env, `${path}/${providerId(existing, "rule")}`, "PATCH", rule);
+            yield* call(env, `${path}/${providerId(existing, "rule")}`, "PATCH", rule);
           }
         } else if (args.blocked) {
-          await call(env, base, "POST", { name: "Zone custom rules", kind: "zone", phase: PHASE, rules: [rule] });
+          yield* call(env, base, "POST", { name: "Zone custom rules", kind: "zone", phase: PHASE, rules: [rule] });
         }
         return { crawler, blocked_by_edge_webmaster: args.blocked };
-      }, { crawler: { type: "string", enum: crawlers }, blocked: { type: "boolean" } }, true, ["site_url", "crawler", "blocked"]),
+      }), { crawler: { type: "string", enum: crawlers }, blocked: { type: "boolean" } }, true, ["site_url", "crawler", "blocked"]),
   ];
 }

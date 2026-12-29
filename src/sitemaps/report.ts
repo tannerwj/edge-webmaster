@@ -1,7 +1,7 @@
+import { operation, fail, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
 import type { Finding } from "../signals/search";
-import { OpError } from "../util";
 import { FLAGS, type Review } from "./model";
 import { getSitemap, history } from "./store";
 
@@ -24,12 +24,12 @@ function findingsFor({ file,rows }:Review):Finding[] {
   }));
 }
 
-export async function sitemapSnapshot(ctx:ToolCtx, site_url:string):Promise<ReportData> {
-  const { files,next } = await history(ctx,{site_url,limit:10});
-  if (!files.length) throw new OpError("Save a sitemap in Pages before collecting a report.");
+export const sitemapSnapshot = operation(function* (ctx:ToolCtx, site_url:string): Steps<ReportData> {
+  const { files,next } = yield* history(ctx,{site_url,limit:10});
+  if (!files.length) return yield* fail("Save a sitemap in Pages before collecting a report.");
   const items:Review[]=[];
   for (const { sitemap_url,revision } of files)
-    items.push(await getSitemap(ctx,{site_url,sitemap_url,revision,limit:3}));
+    items.push(yield* getSitemap(ctx,{site_url,sitemap_url,revision,limit:3}));
   return {
     metrics:totals(items),period:"Latest supplied files and current inventory",
     coverage:(next ? "Limited to the first 10 files in URL order. " : "")+
@@ -40,4 +40,4 @@ export async function sitemapSnapshot(ctx:ToolCtx, site_url:string):Promise<Repo
       scope:file.kind==="index" ? "Index" : file.complete ? file.directory : "Partial",...summary,
     })) },
   };
-}
+});

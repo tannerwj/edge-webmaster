@@ -1,3 +1,4 @@
+import { operation, database, fail } from "./effects/program";
 import { nowSec, OpError, str } from "./util";
 import type { Env, ToolDef } from "./registry";
 
@@ -57,21 +58,21 @@ function accepted(id: number) {
   return { id, status: "new", receipt: `feedback #${id}` };
 }
 
-export async function submitFeedback(env: Env, actor: string, args: Record<string, unknown>) {
+export const submitFeedback = operation(function* (env: Env, actor: string, args: Record<string, unknown>) {
   const { type, title, body, details, key } = parseFeedback(args);
   const now = nowSec();
-  const row = await env.DB.prepare(
+  const row = yield* database(() => env.DB.prepare(
     "INSERT INTO feedback (ts,role,message,type,title,details,submission_key) SELECT ?1,?2,?3,?4,?5,?6,?7 " +
     "WHERE (SELECT COUNT(*) FROM feedback WHERE role=?2 AND ts>?8)<10 " +
     "ON CONFLICT(role,submission_key) DO NOTHING RETURNING id",
-  ).bind(now, actor, body, type, title, details, key, now - 3600).first<{ id: number }>();
+  ).bind(now, actor, body, type, title, details, key, now - 3600).first<{ id: number }>());
   if (row) return accepted(row.id);
-  const previous = key && await env.DB.prepare(
+  const previous = key && (yield* database(() => env.DB.prepare(
     "SELECT id,message,type,title,details FROM feedback WHERE role=?1 AND submission_key=?2",
-  ).bind(actor, key).first<{ id: number; message: string; type: string; title: string; details: string }>();
-  if (!previous) throw new OpError("Feedback limit reached. Try again later.");
+  ).bind(actor, key).first<{ id: number; message: string; type: string; title: string; details: string }>()));
+  if (!previous) return yield* fail("Feedback limit reached. Try again later.");
   if (previous.type !== type || previous.title !== title || previous.message !== body || previous.details !== details) {
-    throw new OpError("That submission key already belongs to a different report.");
+    return yield* fail("That submission key already belongs to a different report.");
   }
   return accepted(previous.id);
-}
+});

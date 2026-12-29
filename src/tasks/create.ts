@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, database, sha256Hex, fail } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { siteBriefs } from "../signals/brief";
 import { SOURCES, type Opportunity, type Source } from "../signals/model";
@@ -5,7 +7,7 @@ import { exactProperty, permitted } from "../signals/store";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
 import { choice, integer, sitePage, textField } from "../sites/validate";
-import { nowSec, OpError, sha256Hex } from "../util";
+import { nowSec, OpError } from "../util";
 import { getTask } from "./read";
 
 export function actorName(ctx: ToolCtx) {
@@ -20,13 +22,13 @@ function externalId(value: unknown) {
   return key;
 }
 
-async function linkedFinding(ctx: ToolCtx, site: Site, id: string) {
+const linkedFinding = operation(function* (ctx: ToolCtx, site: Site, id: string) {
   if (!id) return;
-  const [brief] = await siteBriefs(ctx, [site]);
+  const [brief] = yield* siteBriefs(ctx, [site]);
   const finding = brief?.opportunities.find(item => item.id === id);
-  if (!finding) throw new OpError("Choose an open finding from the current brief.");
+  if (!finding) return yield* fail("Choose an open finding from the current brief.");
   return finding;
-}
+});
 
 function prompt(args: Args, finding?: Opportunity) {
   const title = textField(args.title ?? finding?.title?.slice(0,180), "Task title", 180, true);
@@ -49,19 +51,19 @@ function page(value: unknown, site: string, finding?: Opportunity) {
   return raw;
 }
 
-async function build(ctx: ToolCtx, args: Args, site: Site) {
+const build = operation(function* (ctx: ToolCtx, args: Args, site: Site) {
   const finding_id = textField(args.finding_id, "Finding ID", 40);
-  const finding = await linkedFinding(ctx, site, finding_id);
-  if (finding && args.source && args.source !== finding.source) throw new OpError("The task must use the finding’s source.");
+  const finding = yield* linkedFinding(ctx, site, finding_id);
+  if (finding && args.source && args.source !== finding.source) return yield* fail("The task must use the finding’s source.");
   const source = finding?.source ?? (args.source ? choice(args.source, Object.keys(SOURCES) as Source[]) : "");
   const property = source ? exactProperty(permitted(ctx, site), source) : "";
   const url = page(args.url, site.site_url, finding);
   return { ...prompt(args, finding), url, finding_id, source, property };
-}
+});
 
-async function insert(ctx: ToolCtx, site: Site, key: string, digest: string, p: Awaited<ReturnType<typeof build>>) {
+const insert = operation(function* (ctx: ToolCtx, site: Site, key: string, digest: string, p: Effect.Success<ReturnType<typeof build>>) {
   const name = actorName(ctx);
-  const row = await ctx.env.DB.prepare(
+  const row = yield* database(() => ctx.env.DB.prepare(
     `INSERT INTO site_tasks(id,site_url,external_id,digest,title,request,acceptance,priority,url,finding_id,source,property,
        origin,created_by,created_at,actor,actor_name,updated_at)
      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?14,?15
@@ -69,26 +71,26 @@ async function insert(ctx: ToolCtx, site: Site, key: string, digest: string, p: 
        AND (SELECT count(*) FROM site_tasks WHERE site_url=?2 AND state NOT IN ('done','cancelled'))<200
       ON CONFLICT DO NOTHING RETURNING id`,
   ).bind(crypto.randomUUID(), site.site_url, key, digest, p.title, p.request, p.acceptance, p.priority, p.url, p.finding_id,
-    p.source, p.property, ctx.administrator ? "owner" : "agent", name, nowSec(), ctx.tokenId, site.revision).first<{ id: string }>();
+    p.source, p.property, ctx.administrator ? "owner" : "agent", name, nowSec(), ctx.tokenId, site.revision).first<{ id: string }>());
   return row?.id;
-}
+});
 
-async function existing(ctx: ToolCtx, site: string, key: string, signature: string) {
-  const row = await ctx.env.DB.prepare("SELECT id,digest FROM site_tasks WHERE site_url=?1 AND external_id=?2")
-    .bind(site, key).first<{ id: string; digest: string }>();
-  if (row && row.digest !== signature) throw new OpError("That external ID already belongs to a different task.");
+const existing = operation(function* (ctx: ToolCtx, site: string, key: string, signature: string) {
+  const row = yield* database(() => ctx.env.DB.prepare("SELECT id,digest FROM site_tasks WHERE site_url=?1 AND external_id=?2")
+    .bind(site, key).first<{ id: string; digest: string }>());
+  if (row && row.digest !== signature) return yield* fail("That external ID already belongs to a different task.");
   return row?.id;
-}
+});
 
-export async function createTask(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx, args);
+export const createTask = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx, args);
   const key = externalId(args.external_id);
-  const signature = await sha256Hex(JSON.stringify([ctx.tokenId, site.site_url, key, args.title, args.request, args.acceptance,
+  const signature = yield* sha256Hex(JSON.stringify([ctx.tokenId, site.site_url, key, args.title, args.request, args.acceptance,
     args.priority, args.url, args.finding_id, args.source]));
   const find = () => existing(ctx, site.site_url, key, signature);
-  const replay = await find();
-  const created = replay ? undefined : await insert(ctx, site, key, signature, await build(ctx, args, site));
-  const id = replay ?? created ?? await find();
-  if (!id) throw new OpError("Check for an active task on this finding, reload the site and keep fewer than 200 active tasks.");
-  return { created: !!created, task: await getTask(ctx, { site_url: site.site_url, id }) };
-}
+  const replay = yield* find();
+  const created = replay ? undefined : yield* insert(ctx, site, key, signature, yield* build(ctx, args, site));
+  const id = replay ?? created ?? (yield* find());
+  if (!id) return yield* fail("Check for an active task on this finding, reload the site and keep fewer than 200 active tasks.");
+  return { created: !!created, task: yield* getTask(ctx, { site_url: site.site_url, id }) };
+});

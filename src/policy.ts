@@ -1,9 +1,10 @@
+import { operation, fail, type Steps } from "./effects/program";
 import { validGrants, type Grants } from "./grants";
 import type { AccessMode, Env } from "./registry";
 import { PROVIDERS } from "./sites/model";
 import { getSite, type Args } from "./sites/store";
 import { choice, integer, listField } from "./sites/validate";
-import { isRecord, OpError } from "./util";
+import { isRecord } from "./util";
 
 export interface Permission {
   scope: "read" | "write";
@@ -11,11 +12,11 @@ export interface Permission {
   mode: AccessMode;
 }
 
-export async function pinnedSite(env: Env, args: Args) {
-  if (args.grants != null) throw new OpError("A website connection takes its links from the saved site.");
-  const site = await getSite({ env, tokenId: "dashboard", scope: "read" }, args);
+export const pinnedSite = operation(function* (env: Env, args: Args) {
+  if (args.grants != null) return yield* fail("A website connection takes its links from the saved site.");
+  const site = yield* getSite({ env, tokenId: "dashboard", scope: "read" }, args);
   if (site.revision !== integer(args.revision, 1, 1e9, "Site revision"))
-    throw new OpError("The site changed. Reload its profile before granting access.");
+    return yield* fail("The site changed. Reload its profile before granting access.");
   const keys = [...PROVIDERS, "pagespeed"] as const;
   const allowed = args.providers === undefined ? [...Object.keys(site.properties), "pagespeed"] :
     listField(args.providers, "providers", keys.length, 32);
@@ -24,22 +25,22 @@ export async function pinnedSite(env: Env, args: Args) {
     const provider = choice(value, keys);
     if (provider === "pagespeed") { grants.pagespeed = []; continue; }
     const link = site.properties[provider];
-    if (!link) throw new OpError("Grant only providers linked to this site.");
+    if (!link) return yield* fail("Grant only providers linked to this site.");
     grants[provider] = [link];
   }
   return grants;
-}
+});
 
-export async function permissionFor(env: Env, args: Args): Promise<Permission> {
+export const permissionFor = operation(function* (env: Env, args: Args): Steps<Permission> {
   const scope = choice(args.scope ?? "read", ["read", "write"] as const);
   const mode = choice(args.mode ?? "direct", ["direct", "review", "site"] as const);
-  if (mode === "site") return { scope, mode, grants: await pinnedSite(env, args) };
+  if (mode === "site") return { scope, mode, grants: yield* pinnedSite(env, args) };
   if (args.site_url != null || args.providers != null || args.revision != null)
-    throw new OpError("Select website access to limit this agent to a saved site.");
+    return yield* fail("Select website access to limit this agent to a saved site.");
   const grants = args.grants ?? null;
-  if (grants !== null && !validGrants(grants)) throw new OpError("Check the connector selection and property identifiers.");
+  if (grants !== null && !validGrants(grants)) return yield* fail("Check the connector selection and property identifiers.");
   return { scope, grants, mode };
-}
+});
 
 export function restricted(value: unknown): Permission | null {
   if (!isRecord(value)) return null;

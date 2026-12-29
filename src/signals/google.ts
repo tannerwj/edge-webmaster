@@ -1,10 +1,13 @@
+import { withGoogleReads } from "../google";
+import * as Effect from "effect/Effect";
+import { operation, type Program } from "../effects/program";
 import { obj, SITE_URL, type ToolCtx, type ToolDef } from "../registry";
 import { clampInt, isRecord, OpError, str, strList } from "../util";
 import { dates } from "./period";
 import { findOpportunities, searchMetrics, searchRows } from "./search";
 
 type Args = Record<string, unknown>;
-type Query = (ctx: ToolCtx, args: Args) => Promise<{ rows: unknown[] }>;
+type Query = (ctx: ToolCtx, args: Args) => Program<{ rows: unknown[] }>;
 
 export function searchScope(args: Args) {
   const scope = str(args.scope) || "overall";
@@ -55,41 +58,46 @@ function traffic(rows: unknown[]) {
   return m && { clicks: m.clicks, impressions: m.impressions, ctr: m.ctr };
 }
 
-async function aiPerformance(query: Query, ctx: ToolCtx, args: Args) {
+const aiPerformance = operation(function* (query: Query, ctx: ToolCtx, args: Args) {
   const { base, range } = reportInput(args);
   const scope = "generativeAi";
-  const read = async (dates: object, dimensions: string[]) => (await query(ctx, {
-    ...base, ...dates, scope, search_type: args.search_type, dimensions, row_limit: 100,
-  })).rows;
-  const [current, previous, pages, trend] = await Promise.all([
+  const read = operation(function* (dates: object, dimensions: string[]) {
+    return (yield* query(ctx, {
+      ...base, ...dates, scope, search_type: args.search_type, dimensions, row_limit: 100,
+    })).rows;
+  });
+  const [current, previous, pages, trend] = yield* Effect.all([
     read(range.current, []), read(range.previous, []), read(range.current, ["page"]), read(range.current, ["date"]),
-  ]);
+  ], { concurrency: 4 });
   return { range, scope, current: traffic(current), previous: traffic(previous),
     trend: withDate(trend), pages: pageRows(pages, "page", args).slice(0, 100).map(({ page, clicks, impressions, ctr }) => ({ page, clicks, impressions, ctr })),
     coverage: "Google generative AI features only. No query, position or recommendation data. Empty results are unknown. Coverage begins 2026-05-18." };
-}
+});
 
-async function searchPerformance(query: Query, ctx: ToolCtx, args: Args) {
+const searchPerformance = operation(function* (query: Query, ctx: ToolCtx, args: Args) {
   const { base, range } = reportInput(args);
-  const read = async (dates: object, dimensions: string[]) => (await query(ctx, {
-    ...base, ...dates, dimensions, row_limit: 100,
-  })).rows;
-  const [current, previous, trend] = await Promise.all([
+  const read = operation(function* (dates: object, dimensions: string[]) {
+    return (yield* query(ctx, {
+      ...base, ...dates, dimensions, row_limit: 100,
+    })).rows;
+  });
+  const [current, previous, trend] = yield* Effect.all([
     read(range.current, []), read(range.previous, []), read(range.current, ["date"]),
-  ]);
+  ], { concurrency: 4 });
   return { range, current: searchMetrics(current[0]), previous: searchMetrics(previous[0]), trend: withDate(trend) };
-}
+});
 
-async function opportunities(query: Query, ctx: ToolCtx, args: Args) {
+const opportunities = operation(function* (query: Query, ctx: ToolCtx, args: Args) {
   const { base, range } = reportInput(args);
   const rowLimit = clampInt(args.row_limit, 100, 25000, 2500);
   const min = clampInt(args.min_impressions, 1, 1000000, 25);
   const limit = clampInt(args.limit, 1, 100, 15);
-  const read = async (dates: object, dimensions: string[], row_limit = rowLimit) =>
-    (await query(ctx, { ...base, ...dates, dimensions, row_limit })).rows;
-  const [pairs, current, previous] = await Promise.all([
+  const read = operation(function* (dates: object, dimensions: string[], row_limit: number = rowLimit) {
+    return (yield* query(ctx, { ...base, ...dates, dimensions, row_limit })).rows;
+  });
+  const [pairs, current, previous] = yield* Effect.all([
     read(range.current, ["query", "page"]), read(range.current, ["page"]), read(range.previous, ["page"]),
-  ]);
+  ], { concurrency: 4 });
   const queries = pageRows(pairs, "query-page", args);
   const pages = pageRows(current, "page", args);
   const before = pageRows(previous, "page", args);
@@ -99,7 +107,7 @@ async function opportunities(query: Query, ctx: ToolCtx, args: Args) {
   const inventory = args.include_inventory === true ? { pages: pages.slice(0, 100), queries: queries.slice(0, 100) } : {};
   return { range, sample: reach, ...result, ...inventory,
     coverage: "Top rows by clicks, some queries omitted by Google. Missing pages are not counted as zero. Priorities rank evidence by scale, not predicted revenue." };
-}
+});
 
 const basicFields = {
   site_url: SITE_URL, days: { type: "integer", minimum: 7, maximum: 90 },
@@ -113,20 +121,20 @@ export function googleReports(query: Query): ToolDef[] {
       name: "gsc_get_trend", namespace: "gsc", write: false,
       description: "Get finalized web search totals and daily trend vs the previous period, optionally limited to a URL prefix, country and device.",
       inputSchema: obj(basicFields, ["site_url"]),
-      handler: (ctx, args) => searchPerformance(query, ctx, args),
+      handler: (ctx, args) => withGoogleReads(ctx.env, searchPerformance(query, ctx, args)),
     },
     {
       name: "gsc_find_opportunities", namespace: "gsc", write: false,
       description: "Find near-page-one queries, low CTR vs position peers, overlapping pages and content decay with evidence and next steps. Increase row_limit for deeper analysis.",
       inputSchema: obj({ ...basicFields, row_limit: { type: "integer", minimum: 100, maximum: 25000 },
         min_impressions: { type: "integer" }, limit: { type: "integer" }, include_inventory: { type: "boolean" } }, ["site_url"]),
-      handler: (ctx, args) => opportunities(query, ctx, args),
+      handler: (ctx, args) => withGoogleReads(ctx.env, opportunities(query, ctx, args)),
     },
     {
       name: "gsc_get_ai_performance", namespace: "gsc", write: false,
       description: "Compare Google generative AI clicks, impressions and CTR with the previous period. Returns daily trend and cited landing pages. Query and position are unavailable.",
       inputSchema: obj({ ...basicFields, search_type: { type: "string", enum: ["web", "webMultimodal", "discover"] } }, ["site_url"]),
-      handler: (ctx, args) => aiPerformance(query, ctx, args),
+      handler: (ctx, args) => withGoogleReads(ctx.env, aiPerformance(query, ctx, args)),
     },
   ];
 }

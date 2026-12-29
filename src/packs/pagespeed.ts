@@ -1,27 +1,28 @@
+import { providerJson, request } from "../effects/http";
+import * as Effect from "effect/Effect";
+import { operation, fail, program, type Steps } from "../effects/program";
 import { choice, integer } from "../sites/validate";
 import { getCredential } from "../creds";
 import { obj, type ConnectorPack } from "../registry";
-import { isRecord, OpError, str } from "../util";
+import { isRecord, str } from "../util";
 
 interface PsCred {
   api_key?: string;
 }
 
-async function keyParam(env: Parameters<typeof getCredential>[0]): Promise<string> {
-  const cred = await getCredential<PsCred>(env, "pagespeed");
+const keyParam = operation(function* (env: Parameters<typeof getCredential>[0]): Steps<string> {
+  const cred = yield* getCredential<PsCred>(env, "pagespeed");
   return cred?.api_key ? `&key=${encodeURIComponent(cred.api_key)}` : "";
-}
+});
 
-async function runOnce(env: Parameters<typeof getCredential>[0], url: string, strategy: string) {
+const runOnce = operation(function* (env: Parameters<typeof getCredential>[0], url: string, strategy: string) {
   const params = new URLSearchParams({ url, strategy, category: "performance" });
-  const res = await fetch(
-    `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}${await keyParam(env)}`, { redirect: "manual" },
+  const data = yield* request(
+    `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}${yield* keyParam(env)}`, { redirect: "manual" },
+    res => res.ok ? providerJson(res, "PageSpeed", 16 * 1024 * 1024) : fail("PageSpeed " + res.status + " request failed."),
+    60_000,
   );
-  const data = (await res.json()) as Record<string, unknown>;
-  if (!res.ok) {
-    const err = data.error as { message?: string } | undefined;
-    throw new OpError(`PageSpeed ${res.status}: ${err?.message ?? "request failed"}`);
-  }
+  if (!isRecord(data)) return yield* fail("PageSpeed returned an invalid response.");
   const lh = isRecord(data.lighthouseResult) ? data.lighthouseResult : {};
   const categories = isRecord(lh.categories) ? lh.categories : {};
   const audits = isRecord(lh.audits) ? lh.audits : {};
@@ -40,56 +41,57 @@ async function runOnce(env: Parameters<typeof getCredential>[0], url: string, st
     ttfb: pick("server-response-time"),
     final_url: data.id ?? url,
   };
-}
+});
 
-async function cruxFetch(
-  env: Parameters<typeof getCredential>[0],
-  method: string,
-  body: Record<string, unknown>,
-): Promise<{ status: number; ok: boolean; data: Record<string, unknown> }> {
-  const res = await fetch(`https://chromeuxreport.googleapis.com/v1/records:${method}?${(await keyParam(env)).slice(1)}`, {
+const cruxFetch = operation(function* (env: Parameters<typeof getCredential>[0], method: string, body: Record<string, unknown>): Steps<{ status: number; ok: boolean; data: Record<string, unknown> }> {
+  return yield* request(`https://chromeuxreport.googleapis.com/v1/records:${method}?${(yield* keyParam(env)).slice(1)}`, {
     method: "POST", redirect: "manual",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return { status: res.status, ok: res.ok, data };
-}
+  }, res => program(function* () {
+    const data = yield* Effect.orElseSucceed(providerJson(res, "CrUX"), () => null);
+    if (res.ok && !isRecord(data)) return yield* fail("CrUX returned an invalid response.");
+    return { status: res.status, ok: res.ok, data: isRecord(data) ? data : {} };
+  }));
+});
 
 function cruxError(data: Record<string, unknown>): { message: string; status: string } {
   const err = isRecord(data.error) ? data.error : {};
-  return { message: str(err.message), status: str(err.status) };
+  const status = str(err.status);
+  const message = /API key not valid/i.test(str(err.message)) ? "API key not valid. Check the saved key." :
+    status === "PERMISSION_DENIED" ? "Check API key permissions." : "";
+  return { message, status };
 }
 
-async function crux(env: Parameters<typeof getCredential>[0], method: string, args: Record<string, unknown>) {
+const crux = operation(function* (env: Parameters<typeof getCredential>[0], method: string, args: Record<string, unknown>) {
   const body: Record<string, unknown> = { url: str(args.url) || undefined, origin: str(args.origin) || undefined };
-  if (!body.url && !body.origin) throw new OpError("url or origin is required.");
-  if (body.url && body.origin) throw new OpError("Choose a page or an origin, one at a time.");
+  if (!body.url && !body.origin) return yield* fail("url or origin is required.");
+  if (body.url && body.origin) return yield* fail("Choose a page or an origin, one at a time.");
   if (args.form_factor !== undefined) body.formFactor = choice(args.form_factor, ["PHONE", "DESKTOP", "TABLET"] as const);
   if (method === "queryHistoryRecord") {
     body.collectionPeriodCount = integer(args.periods ?? 12, 1, 40, "Collection periods");
     body.metrics = ["largest_contentful_paint", "cumulative_layout_shift", "interaction_to_next_paint"];
   }
-  const { status, ok, data } = await cruxFetch(env, method, body);
-  if (status === 404) throw new OpError("CrUX has no eligible data for this target and device.");
+  const { status, ok, data } = yield* cruxFetch(env, method, body);
+  if (status === 404) return yield* fail("CrUX has no eligible data for this target and device.");
   if (!ok) {
-    throw new OpError(`CrUX ${status}: ${cruxError(data).message || "request failed (a key may be required)"}`);
+    return yield* fail(`CrUX ${status}: ${cruxError(data).message || "request failed (a key may be required)"}`);
   }
   return data.record ?? data;
-}
+});
 
 // Probe origin for the health check: google.com's own origin has near-certain
 // CrUX coverage (it is among the highest-traffic origins on the web), so a
 // missing record there would mean an API problem, not a data gap.
 const CRUX_PROBE_ORIGIN = "https://www.google.com";
 
-async function pagespeedHealth(env: Parameters<typeof getCredential>[0]) {
-  const cred = await getCredential<PsCred>(env, "pagespeed");
+const pagespeedHealth = operation(function* (env: Parameters<typeof getCredential>[0]) {
+  const cred = yield* getCredential<PsCred>(env, "pagespeed");
   if (!cred?.api_key) {
-    await runOnce(env, CRUX_PROBE_ORIGIN, "mobile");
+    yield* runOnce(env, CRUX_PROBE_ORIGIN, "mobile");
     return { ok: true, detail: "PageSpeed responded with no API key saved. Add a key for CrUX.", count: null };
   }
-  const { status, ok, data } = await cruxFetch(env, "queryRecord", { origin: CRUX_PROBE_ORIGIN });
+  const { status, ok, data } = yield* cruxFetch(env, "queryRecord", { origin: CRUX_PROBE_ORIGIN });
   // CrUX answers a query for an origin with no field data as 404 NOT_FOUND.
   // Reaching that answer still proves the request was authenticated and the
   // API is enabled, so it counts as the key being accepted.
@@ -107,7 +109,7 @@ async function pagespeedHealth(env: Parameters<typeof getCredential>[0]) {
     detail: `Optional API key not verified: CrUX ${status}: ${message}`,
     count: null,
   };
-}
+});
 
 const cruxInput = { url: { type: "string" }, origin: { type: "string" },
   form_factor: { type: "string", enum: ["PHONE", "DESKTOP", "TABLET"] } };
@@ -133,8 +135,9 @@ export const pagespeedPack: ConnectorPack = {
   setupFields: [
     { key: "api_key", label: "Google API key (optional)", type: "password", help: "Any Google Cloud API key with PageSpeed Insights + Chrome UX Report APIs enabled." },
   ],
-  credentialsPresent: async (env) =>
-    Boolean((await getCredential<PsCred>(env, "pagespeed"))?.api_key),
+  credentialsPresent: operation(function* (env) {
+    return Boolean((yield* getCredential<PsCred>(env, "pagespeed"))?.api_key);
+  }),
   health: pagespeedHealth,
   tools: [
     {
@@ -149,19 +152,19 @@ export const pagespeedPack: ConnectorPack = {
         ["url"],
       ),
       write: false,
-      handler: async (ctx, args) => {
+      handler: operation(function* (ctx, args) {
         const strategy = str(args.strategy) || "both";
         const url = str(args.url);
-        if (!url) throw new OpError("url is required.");
+        if (!url) return yield* fail("url is required.");
         if (strategy === "both") {
-          const [mobile, desktop] = await Promise.all([
+          const [mobile, desktop] = yield* Effect.all([
             runOnce(ctx.env, url, "mobile"),
             runOnce(ctx.env, url, "desktop"),
-          ]);
+          ], { concurrency: 4 });
           return { url, mobile, desktop };
         }
-        return { url, result: await runOnce(ctx.env, url, strategy) };
-      },
+        return { url, result: yield* runOnce(ctx.env, url, strategy) };
+      }),
     },
     {
       name: "pagespeed_crux_record",
@@ -170,7 +173,7 @@ export const pagespeedPack: ConnectorPack = {
       description: "Current Chrome UX Report field data for a url or origin.",
       inputSchema: obj(cruxInput),
       write: false,
-      handler: async (ctx, args) => crux(ctx.env, "queryRecord", args),
+      handler: (ctx, args) => crux(ctx.env, "queryRecord", args),
     },
     {
       name: "pagespeed_crux_history",
@@ -179,7 +182,7 @@ export const pagespeedPack: ConnectorPack = {
       description: "CrUX history for LCP, CLS and INP for a url or origin. Defaults to 12 weekly collection periods.",
       inputSchema: obj({ ...cruxInput, periods: { type: "integer", minimum: 1, maximum: 40 } }),
       write: false,
-      handler: async (ctx, args) => crux(ctx.env, "queryHistoryRecord", args),
+      handler: (ctx, args) => crux(ctx.env, "queryHistoryRecord", args),
     },
   ],
 };

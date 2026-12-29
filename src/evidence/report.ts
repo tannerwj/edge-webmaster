@@ -1,3 +1,4 @@
+import { operation, database, fail, type Steps } from "../effects/program";
 import { brandKey, brandList } from "../visibility/brands";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
@@ -5,7 +6,7 @@ import type { Finding } from "../signals/search";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
 import { integer } from "../sites/validate";
-import { nowSec, OpError } from "../util";
+import { nowSec } from "../util";
 import { latest } from "./checks";
 import type { Claim, EvidenceReport } from "./model";
 
@@ -29,17 +30,18 @@ const query = `WITH source AS (
     coalesce(d.flagged_answers,0) AS flagged_answers,d.example_id
   FROM json_each(?2) f LEFT JOIN source s ON f.value=s.fact LEFT JOIN disputes d ON f.value=d.entry ORDER BY f.key`;
 
-async function report(ctx: ToolCtx, site: Site, freshness_days: number): Promise<EvidenceReport> {
+const report = operation(function* (ctx: ToolCtx, site: Site, freshness_days: number): Steps<EvidenceReport> {
   const as_of = nowSec();
-  const { results } = await ctx.env.DB.prepare(query)
-    .bind(site.site_url, JSON.stringify(site.profile.facts), as_of - freshness_days * 86400,await brandKey(brandList(site))).all<Claim>();
+  const classification = yield* brandKey(brandList(site));
+  const { results } = yield* database(() => ctx.env.DB.prepare(query)
+    .bind(site.site_url, JSON.stringify(site.profile.facts), as_of - freshness_days * 86400,classification).all<Claim>());
   return { claims: results, as_of, freshness_days, methodology };
-}
+});
 
-export async function claimReport(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx, args);
-  return report(ctx, site, integer(args.freshness_days ?? 90, 1, 730, "Freshness in days"));
-}
+export const claimReport = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx, args);
+  return yield* report(ctx, site, integer(args.freshness_days ?? 90, 1, 730, "Freshness in days"));
+});
 
 export function gaps(item: Claim): Finding[] {
   const base = { query: item.fact };
@@ -54,9 +56,9 @@ export function gaps(item: Claim): Finding[] {
   return [];
 }
 
-export async function evidenceSnapshot(ctx: ToolCtx, site: Site): Promise<ReportData> {
-  if (!site.profile.facts.length) throw new OpError("Add a verified fact in the site profile before collecting evidence.");
-  const { claims } = await report(ctx, site, 90);
+export const evidenceSnapshot = operation(function* (ctx: ToolCtx, site: Site): Steps<ReportData> {
+  if (!site.profile.facts.length) return yield* fail("Add a verified fact in the site profile before collecting evidence.");
+  const { claims } = yield* report(ctx, site, 90);
   return {
     period: "Latest checks · 90-day freshness", coverage: methodology,
     metrics: { claims: claims.length, missing_primary: claims.filter(c => !c.owned_support).length,
@@ -65,4 +67,4 @@ export async function evidenceSnapshot(ctx: ToolCtx, site: Site): Promise<Report
       ({ fact, owned_support, independent_publishers, distinct_excerpts, conflicts, stale, flagged_answers })) },
     findings: claims.flatMap(gaps),
   };
-}
+});

@@ -60,10 +60,11 @@ describe("buyer answer map", () => {
 
   it("deduplicates a term that appears in both the question and observed searches", () => {
     const key = normalized(q.question);
-    const pairs: Matches["pairs"] = new Map([[key,[
+    const pairs: Matches["pairs"] = new Map();
+    pairs.set(key,[
       { url:page.url,row:{ clicks:3,impressions:100 },from:"google" },
       { url:page.url,row:{ citations:9 },from:"bing" },
-    ]]]);
+    ]);
     const result = suggestions(q,pageIndex(root,[page]),{ ...reports,pairs },[key,key],new Map());
     expect(result.count).toBe(1);
     expect(result.pages[0]).toMatchObject({ queries:1,google:{ clicks:3,impressions:100 },bing:9,traffic:null });

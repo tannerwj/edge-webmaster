@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, database, fail } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
@@ -44,10 +46,10 @@ interface Packed extends Omit<AnswerPoint,"choices"|"citations"|"current"> {
   count: number;
 }
 
-async function readAnswers(ctx: ToolCtx, site: Site, args: Args, limits: Limits) {
-  const signature = await brandKey(brandList(site));
+const readAnswers = operation(function* (ctx: ToolCtx, site: Site, args: Args, limits: Limits) {
+  const signature = yield* brandKey(brandList(site));
   const { fromPrompts,params,clause } = selection(site,{...args,unreviewed:false},signature,limits.min_intent);
-  const { results } = await ctx.env.DB.prepare(
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     `WITH recent AS (
       SELECT a.id,a.prompt_id,p.question,p.intent,a.observed_at,a.engine,a.model,a.channel,
         a.classification,a.citations,a.review->'recommendations' AS choices
@@ -58,26 +60,26 @@ async function readAnswers(ctx: ToolCtx, site: Site, args: Args, limits: Limits)
     )
     SELECT *,(SELECT count(*) FROM recent) AS count FROM sized
       WHERE bytes<=4000000 ORDER BY observed_at DESC,id LIMIT 2000`,
-  ).bind(...params,2001,0).all<Packed>();
+  ).bind(...params,2001,0).all<Packed>());
   const limited = (results[0]?.count ?? 0)>results.length;
   const answers = results.map(row=>({
     ...row,current:row.classification===signature,choices:row.choices ? JSON.parse(row.choices) : null,
     citations:JSON.parse(row.citations),
   })) as AnswerPoint[];
   return { answers,limited };
-}
+});
 
-export async function sourcePlan(ctx: ToolCtx, args: Args) {
-  const site = await getSite(ctx,args);
+export const sourcePlan = operation(function* (ctx: ToolCtx, args: Args) {
+  const site = yield* getSite(ctx,args);
   const limits = limitsFor(args);
-  if (limits.competitor===site.name) throw new OpError("Use another brand for the competitor filter.");
-  const [{answers,limited},inputs] = await Promise.all([
+  if (limits.competitor===site.name) return yield* fail("Use another brand for the competitor filter.");
+  const [{answers,limited},inputs] = yield* Effect.all([
     readAnswers(ctx,site,args,limits),
-    ctx.env.DB.prepare("SELECT url,cost,effort FROM visibility_sources WHERE site_url=?1 ORDER BY updated_at DESC,url LIMIT 1001")
-      .bind(site.site_url).all<PublisherInput>(),
-  ]);
+    database(() => ctx.env.DB.prepare("SELECT url,cost,effort FROM visibility_sources WHERE site_url=?1 ORDER BY updated_at DESC,url LIMIT 1001")
+      .bind(site.site_url).all<PublisherInput>()),
+  ], { concurrency: 4 });
   const notes = [];
   if (limited) notes.push("Latest "+answers.length+" matching answers within the sample budget. Narrow the filters to reduce omissions.");
   if (inputs.results.length>1000) notes.push("Only the latest 1,000 source estimates are available.");
   return planSources(site.site_url,site.name,answers,inputs.results.slice(0,1000),limits,notes);
-}
+});

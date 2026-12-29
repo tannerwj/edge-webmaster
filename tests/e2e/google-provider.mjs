@@ -172,6 +172,7 @@ globalThis.fetch = async (input, init) => {
     const account = new Headers(init.headers).get("authorization").slice(7);
     const args = JSON.parse(init.body);
     const fields = args.dimensions.join(",");
+    if (account === "broken-report" && !fields) return new Response("<html>private diagnostic</html>");
     const ai = args.scope === "generativeAi";
     const page = args.dimensionFilterGroups?.[0]?.filters?.[0];
     if (fields === "date" && page?.operator === "equals") {

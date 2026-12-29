@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, database, type Steps } from "../effects/program";
 import { brandKey, brandList } from "../visibility/brands";
 import { emptyCounts, taskCounts } from "../tasks/read";
 import { dueExperiments } from "../experiments/due";
@@ -9,22 +11,22 @@ import { SOURCES, type Brief, type Focus, type Portfolio, type PortfolioItem, ty
 
 type Recent = Pick<PortfolioItem, "tasks" | "queue" | "approvals" | "unreviewed" | "last_change" | "site_url">;
 
-async function signatures(ctx: ToolCtx, urls: string[]) {
-  const { results } = await ctx.env.DB.prepare(
+const signatures = operation(function* (ctx: ToolCtx, urls: string[]) {
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     `SELECT site_url,name,profile->'aliases' AS aliases,profile->'competitors' AS competitors FROM sites
      WHERE site_url IN (SELECT value FROM json_each(?1))`,
-  ).bind(JSON.stringify(urls)).all<{site_url:string;name:string;aliases:string;competitors:string}>();
-  const hashes = await Promise.all(results.map(async row=> {
+  ).bind(JSON.stringify(urls)).all<{site_url:string;name:string;aliases:string;competitors:string}>());
+  const hashes = yield* Effect.forEach(results, operation(function* (row) {
     const profile = { aliases: JSON.parse(row.aliases), competitors:JSON.parse(row.competitors) };
-    return [row.site_url,await brandKey(brandList({ name:row.name,profile }))] as const;
-  }));
+    return [row.site_url,yield* brandKey(brandList({ name:row.name,profile }))] as const;
+  }), { concurrency: 4 });
   return new Map(hashes);
-}
+});
 
-export async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
-  const keys = await signatures(ctx,sites.map(s=>s.site_url));
+export const activity = operation(function* (ctx: ToolCtx, sites: Pick<PortfolioItem, "site_url" | "properties">[]) {
+  const keys = yield* signatures(ctx,sites.map(s=>s.site_url));
   const roots = Object.fromEntries(sites.map(s => [s.site_url, { properties:s.properties, signature:keys.get(s.site_url) }]));
-  const { results } = await ctx.env.DB.prepare(
+  const { results } = yield* database(() => ctx.env.DB.prepare(
     `SELECT s.key AS site_url,
      (SELECT count(*) FROM site_actions a WHERE a.site_url=s.key
        AND (a.status='uncertain' OR (a.status='sending' AND a.updated_at<=unixepoch()-600)
@@ -33,13 +35,13 @@ export async function activity(ctx: ToolCtx, sites: Pick<PortfolioItem, "site_ur
      (SELECT count(*) FROM visibility_answers a WHERE a.site_url=s.key AND (a.review IS NULL OR a.classification IS NOT (s.value->>'signature'))) AS unreviewed,
      (SELECT max(occurred_at) FROM site_changes c WHERE c.site_url=s.key) AS last_change
      FROM json_each(?1) s`,
-  ).bind(JSON.stringify(roots), ctx.administrator ? 1 : 0).all<Omit<Recent, "tasks" | "queue">>();
-  const counts = await taskCounts(ctx, sites);
+  ).bind(JSON.stringify(roots), ctx.administrator ? 1 : 0).all<Omit<Recent, "tasks" | "queue">>());
+  const counts = yield* taskCounts(ctx, sites);
   return new Map(results.map(r => {
     const queue = counts.get(r.site_url) ?? emptyCounts;
     return [r.site_url, { ...r, tasks: queue.active, queue }];
   }));
-}
+});
 
 function needsReview(item: PortfolioItem["unreviewed"]): Focus {
   return { priority: 62, kind: "review", title: "Review AI answers", reason: item + " awaiting review",
@@ -102,16 +104,16 @@ function rollup(items: PortfolioItem[]) {
   }), { tasks: 0, approvals: 0, alerts: 0, experiments: 0, due: 0, active: 0, unreviewed: 0, failed: 0 });
 }
 
-async function portfolio(ctx: ToolCtx, args: Args): Promise<Portfolio> {
+const portfolio = operation(function* (ctx: ToolCtx, args: Args): Steps<Portfolio> {
   const limit = integer(args.limit ?? 12, 1, 25, "Limit");
-  const { sites, next } = await listSites(ctx, { limit, after: args.after });
-  const [briefs, recent, ready] = await Promise.all([siteBriefs(ctx, sites), activity(ctx, sites), dueExperiments(ctx, sites)]);
+  const { sites, next } = yield* listSites(ctx, { limit, after: args.after });
+  const [briefs, recent, ready] = yield* Effect.all([siteBriefs(ctx, sites), activity(ctx, sites), dueExperiments(ctx, sites)], { concurrency: 4 });
   const items = sites.map((site, i) => ({
     ...site, ...summarize(briefs[i]!, recent.get(site.site_url)!, ready.get(site.site_url) ?? 0),
   })).sort((a, b) => b.focus.priority - a.focus.priority || a.site_url.localeCompare(b.site_url));
   return { sites: items, totals: rollup(items), next: next ?? null,
     coverage: "Ranked within this page of authorized sites. Pass next as after until null. Totals are page-local. Reports reflect current mappings and grants." };
-}
+});
 
 export const portfolioTool: ToolDef = {
   name: "sites_portfolio", namespace: "sites", write: false,

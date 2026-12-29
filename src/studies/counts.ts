@@ -1,3 +1,4 @@
+import { operation, database } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { brandKey } from "../visibility/brands";
 import { bounds } from "./design";
@@ -48,19 +49,20 @@ export function params(view: StudyPreview, period: "current" | "previous") {
   return [study.site_url, JSON.stringify(study.prompt_ids), JSON.stringify(study.targets), ...bounds(dates)[period]];
 }
 
-export async function counts(ctx: ToolCtx, view: StudyPreview) {
+export const counts = operation(function* (ctx: ToolCtx, view: StudyPreview) {
   const { site_url } = view.study;
-  const { results } = await ctx.env.DB.prepare(count)
+  const classification = yield* brandKey(view.study);
+  const { results } = yield* database(() => ctx.env.DB.prepare(count)
     .bind(...params(view, "current"), bounds(view.dates).today, site_url, site_url.replace(/^https:/, "http:"),
-      await brandKey(view.study)).all<CountRow>();
+      classification).all<CountRow>());
   return results;
-}
+});
 
-export async function studyRows(ctx: ToolCtx, view: StudyPreview) {
+export const studyRows = operation(function* (ctx: ToolCtx, view: StudyPreview) {
   const { study, dates } = view;
   const brands = JSON.stringify([study.brand, ...study.competitors]);
   const start = bounds(dates).today;
-  const classification = await brandKey(study);
+  const classification = yield* brandKey(study);
   const statements = (period: "current" | "previous") => {
     const fields = params(view, period);
     return [
@@ -68,10 +70,10 @@ export async function studyRows(ctx: ToolCtx, view: StudyPreview) {
       ctx.env.DB.prepare(evidence).bind(...fields, brands),
     ];
   };
-  const rows = await ctx.env.DB.batch([...statements("current"), ...statements("previous")]);
+  const rows = yield* database(() => ctx.env.DB.batch([...statements("current"), ...statements("previous")]));
   const side = (i: number) => ({
     counts: rows[i]!.results as unknown as CountRow[],
     tagged: rows[i + 1]!.results as unknown as Tagged[],
   });
   return { current: side(0), previous: side(2) };
-}
+});

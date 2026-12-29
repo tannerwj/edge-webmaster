@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findOpportunities, searchRows, type SearchRow } from "../src/signals/search";
 import { googleReports, searchScope } from "../src/signals/google";
@@ -66,12 +67,12 @@ describe("Google generative AI search scope", () => {
   });
   it("reads both windows and enforces the escaped page prefix", async () => {
     const calls: Record<string, unknown>[] = [];
-    const tool = googleReports(async (_, args) => {
+    const tool = googleReports((_, args) => Effect.sync(() => {
       calls.push(args);
       return { rows: (args.dimensions as string[])[0] === "page"
         ? [{ keys: ["https://sibling.example.org/a+b/page"], clicks: 3, impressions: 100 }] : [] };
-    }).find(t => t.name === "gsc_get_ai_performance")!;
-    const response = await tool.handler({} as ToolCtx, { site_url: "sc-domain:example.org", page_prefix: "https://example.org/a+b/" });
+    })).find(t => t.name === "gsc_get_ai_performance")!;
+    const response = await Effect.runPromise(tool.handler({} as ToolCtx, { site_url: "sc-domain:example.org", page_prefix: "https://example.org/a+b/" }));
     expect(calls).toHaveLength(4);
     expect(calls.every(c => c.scope === "generativeAi")).toBe(true);
     expect(calls[0]?.filters).toEqual([{ dimension: "page", operator: "includingRegex", expression: "^https://example\\.org/a\\+b/" }]);

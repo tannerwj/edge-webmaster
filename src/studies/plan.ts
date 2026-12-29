@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Args } from "../sites/store";
 import { choice, integer } from "../sites/validate";
@@ -53,12 +55,12 @@ function guidance(view: StudyPreview) {
   return notes;
 }
 
-export async function samplingPlan(ctx: ToolCtx, args: Args): Promise<Plan> {
-  const view = await loadStudy(ctx, args);
+export const samplingPlan = operation(function* (ctx: ToolCtx, args: Args): Steps<Plan> {
+  const view = yield* loadStudy(ctx, args);
   const state = args.state ? choice(args.state, STATES) : null;
   const limit = integer(args.limit ?? 25, 1, 100, "Limit");
   const offset = integer(args.offset ?? 0, 0, 1000000, "Offset");
-  const [prompts, data] = await Promise.all([questions(ctx, view.study), counts(ctx, view)]);
+  const [prompts, data] = yield* Effect.all([questions(ctx, view.study), counts(ctx, view)], { concurrency: 4 });
   const index = new Map(data.map(row => [groupKey(row), row]));
   const cells = prompts.flatMap(p => view.study.targets.map((_, target) => {
     const row = empty(p.id, target);
@@ -69,4 +71,4 @@ export async function samplingPlan(ctx: ToolCtx, args: Args): Promise<Plan> {
     a.observations - b.observations || a.prompt_id.localeCompare(b.prompt_id) || a.target - b.target);
   return { ...view, ...summary(cells, view.study), notes: guidance(view), total: selected.length,
     cells: selected.slice(offset, offset + limit), next: selected.length > limit + offset ? offset + limit : null };
-}
+});

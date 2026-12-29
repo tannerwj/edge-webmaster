@@ -12,7 +12,7 @@
     ]
   },
   "roots": ["src", "scripts"],
-  "tsc": { "projects": ["tsconfig.json", "web/tsconfig.json"] },
+  "tsc": { "projects": ["tsconfig.json", "web/tsconfig.json", "tests/tsconfig.json"] },
   "exclude": ["\\.d\\.ts$", "\\.test\\.tsx?$", "frontend\\.gen\\.ts$"],
   "abc": { "budget": 60, "allow": {} },
   "ratchet": {

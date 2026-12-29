@@ -1,3 +1,4 @@
+import { validate } from "./effects/program";
 import { agentWorkflows } from "./agent-workflows";
 import { obj, type ToolDef } from "./registry";
 import { OpError, str } from "./util";
@@ -76,8 +77,8 @@ export const playbookTool: ToolDef = {
     days: { type: "string", description: "Optional period length for performance_review." },
   }),
   write: false,
-  handler: async (_, args) => {
+  handler: (_, args) => validate(() => {
     const name = str(args.name).trim();
     return name ? getPlaybook(name, args) : { playbooks: playbookCatalog() };
-  },
+  }),
 };

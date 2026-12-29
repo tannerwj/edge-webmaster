@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { program, operation, fail, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { providerReader } from "../signals/collect";
 import { getSite, type Args } from "../sites/store";
@@ -59,17 +61,18 @@ export function remoteRows(data:unknown, provider:Remote["provider"], site:strin
   return {provider,rows:result.slice(0,100),more:result.length>100};
 }
 
-export async function status(ctx:ToolCtx, args:Args) {
-  const site = await getSite(ctx,args);
+export const status = operation(function* (ctx:ToolCtx, args:Args) {
+  const site = yield* getSite(ctx,args);
   const requested = args.providers===undefined ? providers.filter(p=>site.properties[p]) :
     listField(args.providers,"Providers",2,10).map(k=>choice(k,providers));
-  if (!requested.length || requested.some(p=>!site.properties[p])) throw new OpError("Link and grant the requested Google or Bing property first.");
-  const results = await Promise.all(requested.map(async (provider):Promise<Status>=>{
+  if (!requested.length || requested.some(p=>!site.properties[p])) return yield* fail("Link and grant the requested Google or Bing property first.");
+  const results = yield* Effect.forEach(requested, operation(function* (provider): Steps<Status> {
     const property = site.properties[provider]!;
     const read = providerReader(ctx,provider==="gsc" ? "search" : "bing",property);
-    try { return remoteRows(await read("list_sitemaps"),provider,site.site_url,property); }
-    catch { return { provider,rows:[],error:"Could not list sitemaps. Check the provider connection, property access and quota." }; }
-  }));
+    return yield* Effect.orElseSucceed(program(function* () {
+      return remoteRows(yield* read("list_sitemaps"),provider,site.site_url,property);
+    }), () => ({ provider,rows:[],error:"Could not list sitemaps. Check the provider connection, property access and quota." }));
+  }), { concurrency: 2 });
   return { site_url:site.site_url,results,
     coverage:"Latest provider listings for public HTTPS files on this exact host within the linked property. Google counts submitted web URLs. Bing counts URLs in a top-level feed. File processing does not establish URL indexing. Missing dates and counts are unknown." };
-}
+});

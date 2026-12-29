@@ -1,8 +1,10 @@
+import { sha256Hex } from "../src/effects/program";
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { openSecret, sealSecret } from "../src/creds";
 import { searchTools, toolDeclarations, toolForProxy, type ToolDef } from "../src/registry";
 import { planPages } from "../src/packs/gsc";
-import { b64url, b64urlToBytes, pemToBytes, sha256Hex, timingSafeEqual } from "../src/util";
+import { b64url, b64urlToBytes, pemToBytes, timingSafeEqual } from "../src/util";
 
 const tool = (name: string, namespace: string, description: string): ToolDef => ({
   name,
@@ -10,7 +12,7 @@ const tool = (name: string, namespace: string, description: string): ToolDef => 
   description,
   inputSchema: { type: "object", properties: {} },
   write: false,
-  handler: async () => null,
+  handler: () => Effect.succeed(null),
 });
 
 describe("planPages bounds GSC pagination", () => {
@@ -54,19 +56,19 @@ describe("proxy mapping", () => {
 describe("credential sealing", () => {
   it("round-trips and never contains the plaintext", async () => {
     const env = { DEPLOYMENT_SECRET: "test-secret-for-unit-tests" };
-    const sealed = await sealSecret(env, JSON.stringify({ api_key: "super-secret-value" }));
+    const sealed = await Effect.runPromise(sealSecret(env, JSON.stringify({ api_key: "super-secret-value" })));
     expect(sealed).not.toContain("super-secret-value");
-    expect(await openSecret(env, sealed)).toContain("super-secret-value");
+    expect(await Effect.runPromise(openSecret(env, sealed))).toContain("super-secret-value");
   });
   it("fails to open under a different secret", async () => {
-    const sealed = await sealSecret({ DEPLOYMENT_SECRET: "one" }, "x");
-    await expect(openSecret({ DEPLOYMENT_SECRET: "two" }, sealed)).rejects.toThrow();
+    const sealed = await Effect.runPromise(sealSecret({ DEPLOYMENT_SECRET: "one" }, "x"));
+    await expect(Effect.runPromise(openSecret({ DEPLOYMENT_SECRET: "two" }, sealed))).rejects.toThrow();
   });
 });
 
 describe("encoding helpers", () => {
   it("sha256 matches the known vector for 'abc'", async () => {
-    expect(await sha256Hex("abc")).toBe(
+    expect(await Effect.runPromise(sha256Hex("abc"))).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
   });

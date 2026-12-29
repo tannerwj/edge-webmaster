@@ -1,3 +1,4 @@
+import { operation } from "../effects/program";
 import { applySetup,planSetup } from "../onboarding/setup";
 import { inboxTool } from "../inbox/read";
 import { logTools } from "../logs/tools";
@@ -91,10 +92,10 @@ export const siteTools: ToolDef[] = [
   siteTool("review_opportunity", "Track an opportunity using its id and current revision from get_brief. No site or provider changes.",
     reviewFinding, { id: text, revision: number, note: text, status: { ...text, enum: REVIEW_STATES } }, ["id", "revision", "status"], true),
   siteTool("get_context", "Read a site's profile, competitors, authorized properties, revision and latest changes.",
-    async (ctx, args) => {
-      const site = await getSite(ctx, args);
-      return { ...site, changes: await changesFor(ctx, site.site_url, 5) };
-    }),
+    operation(function* (ctx, args) {
+      const site = yield* getSite(ctx, args);
+      return { ...site, changes: yield* changesFor(ctx, site.site_url, 5) };
+    })),
   siteTool("save_site", "Create a website or replace its full profile using the current revision. Only unrestricted writers can replace property links. Omit properties to preserve them.",
     saveSite, { name: text, profile, properties, revision: number }, ["name", "profile"], true),
   siteTool("get_change", "Read a specific change and its public URLs by ID.", getChange, { id: text }, ["id"]),

@@ -1,6 +1,8 @@
+import * as Effect from "effect/Effect";
+import { operation, program } from "../effects/program";
 import { openSecret } from "../creds";
-import { readJson } from "../read-json";
-import { isRecord, str, strList } from "../util";
+import { providerJson, request } from "../effects/http";
+import { isRecord, OpError, str, strList } from "../util";
 import { canonicalSource } from "./extract";
 import type { Engine, Prompt } from "./model";
 
@@ -63,19 +65,20 @@ function requestBody(engine: Engine, model: string, prompt: Pick<Prompt, "questi
   });
 }
 
-export class EngineFailure extends Error {}
+export class EngineFailure extends OpError {}
 
-export async function askEngine(env: object, engine: Engine, model: string, secret: string,
-  prompt: Pick<Prompt, "question" | "market" | "language">) {
-  const key = await openSecret(env, secret);
-  const response = await fetch(endpoints[engine], {
-    method: "POST", signal: AbortSignal.timeout(60000), redirect: "manual",
+export const askEngine = operation(function* (env: object, engine: Engine, model: string, secret: string, prompt: Pick<Prompt, "question" | "market" | "language">) {
+  const key = yield* openSecret(env, secret);
+  return yield* request(endpoints[engine], {
+    method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
     body: requestBody(engine, model, prompt),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new EngineFailure("The provider returned HTTP " + response.status + ". Check your key, model and quota.");
-  }
-  return parseResponse(await readJson(response, 2 * 1024 * 1024), engine);
-}
+  }, response => program(function* () {
+    if (!response.ok) return yield* Effect.fail(new EngineFailure("The provider returned HTTP " + response.status + ". Check your key, model and quota."));
+    const value = yield* providerJson(response, "Answer provider", 2 * 1024 * 1024);
+    return yield* Effect.try({
+      try: () => parseResponse(value, engine),
+      catch: () => new OpError("The provider returned an incomplete answer."),
+    });
+  }), 60_000);
+});

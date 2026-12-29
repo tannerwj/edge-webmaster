@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { operation, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
@@ -27,7 +29,7 @@ function settings(args: Args): Scope {
       "A shared term cannot attribute a citation, recommendation or key event to a specific search. Missing data is unknown." };
 }
 
-type Inputs = Awaited<ReturnType<typeof inputs>>;
+type Inputs = Effect.Success<ReturnType<typeof inputs>>;
 
 function assess(site: Site, q: Question, data: Inputs, now: number, scope: Scope) {
   const rows = data.answers.get(q.id) ?? [];
@@ -52,16 +54,16 @@ function assess(site: Site, q: Question, data: Inputs, now: number, scope: Scope
   return { item, pages, ranking, list, target: mapping?.target ?? null, proof: state === "supported" ? mapping?.proof ?? null : null };
 }
 
-export async function answerCoverage(ctx: ToolCtx, args: Args): Promise<Coverage> {
-  const site = await getSite(ctx,args);
+export const answerCoverage = operation(function* (ctx: ToolCtx, args: Args): Steps<Coverage> {
+  const site = yield* getSite(ctx,args);
   const scope = settings(args);
   const state = choice(args.state ?? "all",["all", ...STATES]);
   const limit = integer(args.limit ?? 10,1,25,"Limit");
   const offset = integer(args.offset ?? 0,0,100,"Offset");
-  const results = await questionsFor(ctx,site.site_url,args,false);
+  const results = yield* questionsFor(ctx,site.site_url,args,false);
   if (results.length > 100) scope.limited.push("Latest 100 matching active questions. Filter by text or question ID.");
   const questions = results.slice(0,100);
-  const data = await inputs(ctx,site,questions,scope);
+  const data = yield* inputs(ctx,site,questions,scope);
   const now = nowSec();
   const totals: Record<State, number> = { candidate: 0, unmapped: 0, needs_proof: 0, recheck: 0, supported: 0 };
   const all = questions.map(q => assess(site,q,data,now,scope).item);
@@ -70,18 +72,18 @@ export async function answerCoverage(ctx: ToolCtx, args: Args): Promise<Coverage
     .sort((a,b) => b.priority-a.priority || b.intent-a.intent || a.id.localeCompare(b.id));
   return { ...scope, questions: rows.slice(offset,offset+limit), matched: rows.length, totals, total: questions.length,
     next: rows.length > offset+limit ? offset+limit : null };
-}
+});
 
-export async function questionBrief(ctx: ToolCtx, args: Args): Promise<Brief> {
-  const site = await getSite(ctx,args);
+export const questionBrief = operation(function* (ctx: ToolCtx, args: Args): Steps<Brief> {
+  const site = yield* getSite(ctx,args);
   const scope = settings(args);
   const limit = integer(args.limit ?? 10,1,25,"Limit");
   const offset = integer(args.offset ?? 0,0,100000,"Offset");
-  const questions = await questionsFor(ctx,site.site_url,args,true);
-  const data = await inputs(ctx,site,questions,scope);
+  const questions = yield* questionsFor(ctx,site.site_url,args,true);
+  const data = yield* inputs(ctx,site,questions,scope);
   const { list,pages,...details } = assess(site,questions[0]!,data,nowSec(),scope);
   const terms = branches(list,data.matches);
   if (pages.length > 10) scope.limited.push("Top ten page matches. Inspect the full inventory before selecting.");
   return { ...scope, ...details, pages: pages.slice(0,10), branches: terms.slice(offset,offset+limit),
     next: terms.length > offset+limit ? offset+limit : null };
-}
+});

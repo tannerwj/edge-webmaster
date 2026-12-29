@@ -1,5 +1,7 @@
+import * as Effect from "effect/Effect";
 import { describe, it, expect } from "vitest";
-import { fieldReport, history } from "../src/signals/vitals";
+import { fieldReport } from "../src/signals/field-report";
+import { history } from "../src/signals/vitals";
 
 const day = (i: number) => ({ year: 2026, month: 6, day: i });
 const collectionPeriods = [1, 8, 15, 22].map(i => ({ firstDate: day(i), lastDate: day(i + 6) }));
@@ -20,18 +22,18 @@ describe("real-user field reports", () => {
   it("selects the most recent equal-length non-overlapping period", async () => {
     const origin = "https://example.org";
     const periods = [1, 3, 8, 10].map(i => ({ firstDate: day(i), lastDate: day(i + 6) }));
-    const result = await fieldReport(async <T>(_name: string, args: Record<string, unknown> = {}) =>
-      ({ ...data, collectionPeriods: periods, key: { origin, formFactor: args.form_factor } }) as T, origin + "/");
+    const result = await Effect.runPromise(fieldReport(<T>(_name: string, args: Record<string, unknown> = {}) =>
+      Effect.succeed({ ...data, collectionPeriods: periods, key: { origin, formFactor: args.form_factor } } as T), origin + "/"));
     expect(result.previous?.desktop_lcp_ms).toBe(2500);
     expect(result.metrics.phone_lcp_ms).toBe(3000);
     expect(result.findings?.length).toBe(2);
     expect(result.coverage).toContain("2026-06-03");
   });
   it("refuses fallback to origins or different hosts", async () => {
-    const run = async <T>() => ({ ...data, key: { origin: "https://example.org", formFactor: "PHONE" } }) as T;
-    await expect(fieldReport(run, "https://example.org/", "https://example.org/path")).rejects.toThrow(/target/);
-    await expect(fieldReport(run, "https://other.example.org/")).rejects.toThrow(/target/);
-    const mobileOnly = await fieldReport(run, "https://example.org/");
+    const run = <T>() => Effect.succeed({ ...data, key: { origin: "https://example.org", formFactor: "PHONE" } } as T);
+    await expect(Effect.runPromise(fieldReport(run, "https://example.org/", "https://example.org/path"))).rejects.toThrow(/target/);
+    await expect(Effect.runPromise(fieldReport(run, "https://other.example.org/"))).rejects.toThrow(/target/);
+    const mobileOnly = await Effect.runPromise(fieldReport(run, "https://example.org/"));
     expect(mobileOnly.tables?.Desktop).toBeUndefined();
     expect(mobileOnly.coverage).toContain("Desktop");
   });

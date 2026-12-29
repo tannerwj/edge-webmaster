@@ -1,24 +1,26 @@
+import * as Effect from "effect/Effect";
+import { operation, database, sha256Hex, fail } from "../effects/program";
 import { linkStatements } from "../pages/records";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
 import { textField } from "../sites/validate";
-import { nowSec, OpError, sha256Hex } from "../util";
+import { nowSec, OpError } from "../util";
 import { details,prior } from "./archive";
 import { current,targets } from "./current";
 import { analyze,changed } from "./diff";
 import { input } from "./input";
 import type { Batch, Difference, Receipt, Run } from "./model";
 
-async function review(ctx:ToolCtx,site:Site,batch:Batch,hash:string) {
-  const {rows,summary}=analyze(batch,await current(ctx,batch));
+const review = operation(function* (ctx:ToolCtx, site:Site, batch:Batch, hash:string) {
+  const {rows,summary}=analyze(batch,yield* current(ctx,batch));
   const guard=rows.map(r=>({url:r.url,revision:r.revision,targets:r.targets}));
-  const digest=await sha256Hex(JSON.stringify([hash,site.revision,guard]));
+  const digest=yield* sha256Hex(JSON.stringify([hash,site.revision,guard]));
   const run:Run={site_url:site.site_url,observed_at:batch.observed_at,label:batch.label,digest,summary};
   return {run,rows,guard:JSON.stringify(guard),revision:site.revision,hash};
-}
+});
 
-type Plan=Awaited<ReturnType<typeof review>>;
+type Plan=Effect.Success<ReturnType<typeof review>>;
 
 function reserve(ctx:ToolCtx,plan:Plan,run:Receipt,rows:Difference[]) {
   const changes=JSON.stringify(rows);
@@ -53,33 +55,33 @@ function updatePages(ctx:ToolCtx,batch:Batch,id:string,rows:Difference[]) {
   return [save,...linkStatements(ctx,batch.site_url,id,links)];
 }
 
-async function repeat(ctx:ToolCtx,batch:Batch,digest:string,hash:string) {
-  const run=await prior(ctx,batch.site_url,digest,hash);
+const repeat = operation(function* (ctx:ToolCtx, batch:Batch, digest:string, hash:string) {
+  const run=yield* prior(ctx,batch.site_url,digest,hash);
   if (run) return {run,created:false};
-  throw new OpError("This preview is stale or the inputs changed. Plan the inventory update again.");
-}
+  return yield* fail("This preview is stale or the inputs changed. Plan the inventory update again.");
+});
 
-export async function preview(ctx:ToolCtx,args:Args) {
-  const site=await getSite(ctx,args);
+export const preview = operation(function* (ctx:ToolCtx, args:Args) {
+  const site=yield* getSite(ctx,args);
   const batch=input(args,site.site_url);
-  const {run,rows}=await review(ctx,site,batch,await sha256Hex(JSON.stringify(batch)));
+  const {run,rows}=yield* review(ctx,site,batch,yield* sha256Hex(JSON.stringify(batch)));
   return {run,...details(rows,args)};
-}
+});
 
-export async function apply(ctx:ToolCtx,args:Args) {
-  const site=await getSite(ctx,args);
+export const apply = operation(function* (ctx:ToolCtx, args:Args) {
+  const site=yield* getSite(ctx,args);
   const batch=input(args,site.site_url);
-  const hash=await sha256Hex(JSON.stringify(batch));
+  const hash=yield* sha256Hex(JSON.stringify(batch));
   const digest=textField(args.digest,"Reviewed digest",64,true);
-  const plan=await review(ctx,site,batch,hash);
-  if (plan.run.digest!==digest) return repeat(ctx,batch,digest,hash);
-  if (plan.run.summary.blocked) throw new OpError("Resolve blocked pages before applying any updates.");
-  if (!plan.rows.some(changed)) throw new OpError("No updates to apply. Unchanged pages keep their existing revision.");
+  const plan=yield* review(ctx,site,batch,hash);
+  if (plan.run.digest!==digest) return yield* repeat(ctx,batch,digest,hash);
+  if (plan.run.summary.blocked) return yield* fail("Resolve blocked pages before applying any updates.");
+  if (!plan.rows.some(changed)) return yield* fail("No updates to apply. Unchanged pages keep their existing revision.");
   const run:Receipt={...plan.run,id:crypto.randomUUID(),applied_at:nowSec()};
-  const [saved]=await ctx.env.DB.batch([
+  const [saved]=yield* database(() => ctx.env.DB.batch([
     reserve(ctx,plan,run,plan.rows),
     ...updatePages(ctx,batch,run.id,plan.rows),
-  ]);
-  if (!saved?.results.length) return repeat(ctx,batch,digest,hash);
+  ]));
+  if (!saved?.results.length) return yield* repeat(ctx,batch,digest,hash);
   return {run,created:true};
-}
+});

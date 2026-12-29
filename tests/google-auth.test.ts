@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionCookieValue } from "../src/prefs";
 import { handleApi } from "../src/api";
@@ -33,10 +34,19 @@ class FakeD1 {
       },
       run: async () => {
         if (sql.includes("INSERT INTO settings")) this.settings.set(String(args[0]), String(args[1]));
-        if (sql.includes("DELETE FROM settings")) this.settings.delete(String(args[0]));
+        if (sql.includes("DELETE FROM settings")) {
+          const key = String(args[0]);
+          if (args.length === 4 && (this.settings.get(key) !== args[1] || this.settings.get(String(args[2])) !== args[3]))
+            return { meta: { changes: 0 } };
+          return { meta: { changes: Number(this.settings.delete(key)) } };
+        }
         return { meta: { last_row_id: 1 } };
       },
-      all: async () => ({ results: [] }),
+      all: async () => {
+        if (!sql.includes("FROM settings")) return { results: [] };
+        const keys: string[] = JSON.parse(String(args[0]));
+        return { results: keys.filter(key => this.settings.has(key)).map(key => ({ key, value: this.settings.get(key) })) };
+      },
     };
     return stmt;
   }
@@ -53,16 +63,16 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 async function api(env: Env, path: string, method: string, body?: unknown): Promise<Response> {
-  return handleApi(
+  return Effect.runPromise(handleApi(
     new Request(`https://x.test${path}`, {
       method,
-      headers: { "content-type": "application/json", cookie: "ew_setup=" + await sessionCookieValue(env) },
+      headers: { "content-type": "application/json", cookie: "ew_setup=" + await Effect.runPromise(sessionCookieValue(env)) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
     env,
     ctx,
     path,
-  );
+  ));
 }
 
 const CLIENT_A: GoogleOAuthClient = {
@@ -75,8 +85,8 @@ const CLIENT_B: GoogleOAuthClient = {
 };
 
 async function seedOAuth(env: Env, client: GoogleOAuthClient, refreshToken: string) {
-  await putCredential(env, "google_oauth_client", client);
-  await putCredential(env, "google_oauth_tokens", { refresh_token: refreshToken });
+  await Effect.runPromise(putCredential(env, "google_oauth_client", client));
+  await Effect.runPromise(putCredential(env, "google_oauth_tokens", { refresh_token: refreshToken }));
 }
 
 /** Token endpoint that derives the access token from the refresh_token in the request body. */
@@ -103,15 +113,15 @@ describe("token cache correctness", () => {
     const counter = { calls: 0 };
     vi.stubGlobal("fetch", derivedTokenFetch(counter));
 
-    expect(await googleAccessToken(env)).toBe("tok-for-rt-a");
-    expect(await googleAccessToken(env)).toBe("tok-for-rt-a");
+    expect(await Effect.runPromise(googleAccessToken(env))).toBe("tok-for-rt-a");
+    expect(await Effect.runPromise(googleAccessToken(env))).toBe("tok-for-rt-a");
     expect(counter.calls).toBe(1);
 
     // Credentials replaced directly in storage, bypassing the API: only the
     // fingerprint check can stop A's cached token being served for B.
-    await putCredential(env, "google_oauth_client", CLIENT_B);
-    await putCredential(env, "google_oauth_tokens", { refresh_token: "rt-b" });
-    expect(await googleAccessToken(env)).toBe("tok-for-rt-b");
+    await Effect.runPromise(putCredential(env, "google_oauth_client", CLIENT_B));
+    await Effect.runPromise(putCredential(env, "google_oauth_tokens", { refresh_token: "rt-b" }));
+    expect(await Effect.runPromise(googleAccessToken(env))).toBe("tok-for-rt-b");
     expect(counter.calls).toBe(2);
   });
 
@@ -121,8 +131,8 @@ describe("token cache correctness", () => {
     await seedOAuth(env, CLIENT_A, "rt-a");
     const counter = { calls: 0 };
     vi.stubGlobal("fetch", derivedTokenFetch(counter, 20));
-    expect(await googleAccessToken(env)).toBe("tok-for-rt-a");
-    expect(await googleAccessToken(env)).toBe("tok-for-rt-a");
+    expect(await Effect.runPromise(googleAccessToken(env))).toBe("tok-for-rt-a");
+    expect(await Effect.runPromise(googleAccessToken(env))).toBe("tok-for-rt-a");
     expect(counter.calls).toBe(2);
   });
 
@@ -132,10 +142,10 @@ describe("token cache correctness", () => {
     await seedOAuth(env, CLIENT_A, "rt-a");
     const counter = { calls: 0 };
     vi.stubGlobal("fetch", derivedTokenFetch(counter));
-    expect(await googleAccessToken(env)).toBe("tok-for-rt-a");
-    await deleteCredential(env, "google_oauth_tokens");
-    await deleteCredential(env, "google_oauth_client");
-    await expect(googleAccessToken(env)).rejects.toThrow("Google is not connected");
+    expect(await Effect.runPromise(googleAccessToken(env))).toBe("tok-for-rt-a");
+    await Effect.runPromise(deleteCredential(env, "google_oauth_tokens"));
+    await Effect.runPromise(deleteCredential(env, "google_oauth_client"));
+    await expect(Effect.runPromise(googleAccessToken(env))).rejects.toThrow("Google is not connected");
   });
 });
 
@@ -151,8 +161,8 @@ describe("google connection state and masking", () => {
 
   it("client-only state reports needs_sign_in with a masked ID", async () => {
     const env = makeEnv(new FakeD1());
-    await putCredential(env, "google_oauth_client", CLIENT_A);
-    const state = await googleConnectionState(env);
+    await Effect.runPromise(putCredential(env, "google_oauth_client", CLIENT_A));
+    const state = await Effect.runPromise(googleConnectionState(env));
     expect(state).toEqual({
       oauth_client_saved: true,
       oauth_client_id_masked: "aaaa…apps.googleusercontent.com",
@@ -168,23 +178,23 @@ describe("google connection state and masking", () => {
   it("signed-in OAuth wins active_method; a saved service account suppresses needs_sign_in", async () => {
     const env = makeEnv(new FakeD1());
     await seedOAuth(env, CLIENT_A, "rt-a");
-    await putCredential(env, "google_service_account", {
+    await Effect.runPromise(putCredential(env, "google_service_account", {
       client_email: "svc@example.iam.gserviceaccount.com",
       private_key: "unused",
-    } satisfies GoogleServiceAccount);
-    const state = await googleConnectionState(env);
+    } satisfies GoogleServiceAccount));
+    const state = await Effect.runPromise(googleConnectionState(env));
     expect(state.oauth_signed_in).toBe(true);
     expect(state.needs_sign_in).toBe(false);
     expect(state.active_method).toBe("oauth");
     expect(state.service_account_email).toBe("svc@example.iam.gserviceaccount.com");
 
     const clientOnlyWithSa = makeEnv(new FakeD1());
-    await putCredential(clientOnlyWithSa, "google_oauth_client", CLIENT_A);
-    await putCredential(clientOnlyWithSa, "google_service_account", {
+    await Effect.runPromise(putCredential(clientOnlyWithSa, "google_oauth_client", CLIENT_A));
+    await Effect.runPromise(putCredential(clientOnlyWithSa, "google_service_account", {
       client_email: "svc@example.iam.gserviceaccount.com",
       private_key: "unused",
-    });
-    const fallback = await googleConnectionState(clientOnlyWithSa);
+    }));
+    const fallback = await Effect.runPromise(googleConnectionState(clientOnlyWithSa));
     expect(fallback.oauth_needs_sign_in).toBe(true);
     expect(fallback.needs_sign_in).toBe(false);
     expect(fallback.active_method).toBe("service_account");
@@ -203,7 +213,7 @@ describe("OAuth client save integrity", () => {
     expect(((await res.json()) as { error: string }).error).toBe(
       "Provide both the Google OAuth client ID and client secret.",
     );
-    expect(await getCredential(env, "google_oauth_client")).toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_client"))).toBeNull();
   });
 
   it("full save stores the pair and returns the masked ID + needs_sign_in", async () => {
@@ -217,15 +227,15 @@ describe("OAuth client save integrity", () => {
       client_id_masked: "aaaa…apps.googleusercontent.com",
       needs_sign_in: true,
     });
-    expect(await getCredential<GoogleOAuthClient>(env, "google_oauth_client")).toEqual(CLIENT_A);
+    expect(await Effect.runPromise(getCredential<GoogleOAuthClient>(env, "google_oauth_client"))).toEqual(CLIENT_A);
   });
 
   it("secret-only save preserves the stored client ID", async () => {
     const env = makeEnv(new FakeD1());
-    await putCredential(env, "google_oauth_client", CLIENT_A);
+    await Effect.runPromise(putCredential(env, "google_oauth_client", CLIENT_A));
     const res = await configure(env, { client_secret: "rotated-secret" });
     expect(res.status).toBe(200);
-    expect(await getCredential<GoogleOAuthClient>(env, "google_oauth_client")).toEqual({
+    expect(await Effect.runPromise(getCredential<GoogleOAuthClient>(env, "google_oauth_client"))).toEqual({
       client_id: CLIENT_A.client_id,
       client_secret: "rotated-secret",
     });
@@ -237,8 +247,8 @@ describe("OAuth client save integrity", () => {
     const res = await configure(env, { client_id: CLIENT_B.client_id });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { needs_sign_in: boolean }).needs_sign_in).toBe(true);
-    expect(await getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens")).toBeNull();
-    expect(await getCredential<GoogleOAuthClient>(env, "google_oauth_client")).toEqual({
+    expect(await Effect.runPromise(getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens"))).toBeNull();
+    expect(await Effect.runPromise(getCredential<GoogleOAuthClient>(env, "google_oauth_client"))).toEqual({
       client_id: CLIENT_B.client_id,
       client_secret: CLIENT_A.client_secret,
     });
@@ -265,22 +275,22 @@ describe("clear endpoints", () => {
   it("DELETE /api/google/oauth-client removes client and tokens, keeping the service account", async () => {
     const env = makeEnv(new FakeD1());
     await seedOAuth(env, CLIENT_A, "rt-a");
-    await putCredential(env, "google_service_account", { client_email: "svc@x", private_key: "k" });
+    await Effect.runPromise(putCredential(env, "google_service_account", { client_email: "svc@x", private_key: "k" }));
     const res = await api(env, "/api/google/oauth-client", "DELETE");
     expect(res.status).toBe(200);
-    expect(await getCredential(env, "google_oauth_client")).toBeNull();
-    expect(await getCredential(env, "google_oauth_tokens")).toBeNull();
-    expect(await getCredential(env, "google_service_account")).not.toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_client"))).toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_tokens"))).toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_service_account"))).not.toBeNull();
   });
 
   it("DELETE /api/google/service-account removes only the service account", async () => {
     const env = makeEnv(new FakeD1());
     await seedOAuth(env, CLIENT_A, "rt-a");
-    await putCredential(env, "google_service_account", { client_email: "svc@x", private_key: "k" });
+    await Effect.runPromise(putCredential(env, "google_service_account", { client_email: "svc@x", private_key: "k" }));
     const res = await api(env, "/api/google/service-account", "DELETE");
     expect(res.status).toBe(200);
-    expect(await getCredential(env, "google_service_account")).toBeNull();
-    expect(await getCredential(env, "google_oauth_tokens")).not.toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_service_account"))).toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_tokens"))).not.toBeNull();
   });
 });
 
@@ -289,7 +299,7 @@ describe("test endpoint gating and human errors", () => {
 
   it("client-only state returns sign-in guidance and never calls Google", async () => {
     const env = makeEnv(new FakeD1());
-    await putCredential(env, "google_oauth_client", CLIENT_A);
+    await Effect.runPromise(putCredential(env, "google_oauth_client", CLIENT_A));
     let calls = 0;
     vi.stubGlobal("fetch", async () => {
       calls += 1;
@@ -324,7 +334,7 @@ describe("test endpoint gating and human errors", () => {
     expect(body.detail).toBe("Google rejected the stored sign-in token. Click Sign in with Google again to reconnect.");
     expect(String(body.detail_secondary)).toContain("Google API 401");
     expect((body.health as { secondary: string }).secondary).toContain("Google API 401");
-    expect(await getCredential(env, "google_oauth_tokens")).toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_tokens"))).toBeNull();
   });
 
   it("a refresh invalid_grant clears the stored tokens the same way", async () => {
@@ -338,7 +348,7 @@ describe("test endpoint gating and human errors", () => {
     expect(body.status).toBe("needs_sign_in");
     expect(body.detail).toBe("Google rejected the stored sign-in token. Click Sign in with Google again to reconnect.");
     expect(String(body.detail_secondary)).toContain("invalid_grant");
-    expect(await getCredential(env, "google_oauth_tokens")).toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_tokens"))).toBeNull();
   });
 
   it("a refresh invalid_client keeps the tokens and points at the saved client", async () => {
@@ -351,14 +361,14 @@ describe("test endpoint gating and human errors", () => {
     expect(body.detail).toBe(
       "Google rejected the OAuth client ID or secret. Replace the saved client, then click Sign in with Google again.",
     );
-    expect(await getCredential(env, "google_oauth_tokens")).not.toBeNull();
+    expect(await Effect.runPromise(getCredential(env, "google_oauth_tokens"))).not.toBeNull();
   });
 });
 
 describe("/api/status Google state", () => {
   it("client-only Google packs report needs_sign_in with the safe connection state attached", async () => {
     const env = makeEnv(new FakeD1());
-    await putCredential(env, "google_oauth_client", CLIENT_A);
+    await Effect.runPromise(putCredential(env, "google_oauth_client", CLIENT_A));
     const res = await api(env, "/api/status", "GET");
     const body = (await res.json()) as { connectors: Record<string, unknown>[] };
     const byId = Object.fromEntries(body.connectors.map((c) => [c.id, c]));

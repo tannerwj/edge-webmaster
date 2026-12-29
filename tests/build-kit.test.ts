@@ -24,20 +24,24 @@ it("extracts normalized main text hashes and static observations without disclos
   expect(data.inventory).toMatchObject({title:"A & B",url,links:["/plans"],content_hash:createHash("sha256").update("A real example").digest("hex")});
   expect(data.release.canonical).toBe(url);
   expect(JSON.stringify(data)).not.toMatch(/ignore|private|throw|real example|other.example/);
-  for (const k of ["status","robots_allowed","schema_errors","noindex"]) expect(data.release[k]).toBeUndefined();
-  expect(inspect(html,url,false).inventory.links).toBeUndefined();
+  const release:Record<string,unknown>=data.release;
+  for (const k of ["status","robots_allowed","schema_errors","noindex"]) expect(release[k]).toBeUndefined();
+  const withoutLinks=inspect(html,url,false).inventory;
+  expect(withoutLinks).toMatchObject({url});
+  expect(withoutLinks?.links).toBeUndefined();
 });
 
 it("withholds ambiguous navigation, hidden pages and noncanonical inventory suggestions",()=>{
   const base='<title>D</title>';
   const filtered=inspect(base+'<a href="/valid/">public</a><a href="/x?personal">skip</a>',url,true);
-  expect(filtered.inventory.links).toBeUndefined();
+  expect(filtered.inventory).toMatchObject({url});
+  expect(filtered.inventory?.links).toBeUndefined();
   expect(filtered.warnings).toContain("incomplete_links");
   for (const element of ['<base href="https://elsewhere.example.org/">','<meta name="Robots" content="NOINDEX, follow">',
     '<meta name="Googlebot" content="none">','<link rel="canonical" href="/elsewhere">',
     '<link rel="canonical" href="/pricing/"><link rel="canonical" href="/pricing/">']) expect(inspect(base+element,url,true).inventory).toBeUndefined();
   expect(inspect(base+'<script type="application/ld+json">{x}</script>',url,false).release.schema_errors).toBe(1);
-  expect(inspect(base+'<base href="/shop/"><a href="here">Go</a>',url,true).inventory.links).toEqual(["/shop/here"]);
+  expect(inspect(base+'<base href="/shop/"><a href="here">Go</a>',url,true).inventory?.links).toEqual(["/shop/here"]);
 });
 
 it("maps files to both accepted API formats, skips links on disk and never reads hidden directories",()=>{

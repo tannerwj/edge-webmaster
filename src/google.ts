@@ -1,6 +1,14 @@
+import * as Context from "effect/Context";
+import * as Schedule from "effect/Schedule";
+import * as Semaphore from "effect/Semaphore";
+import { deadline, HttpStatusError, providerJson, request } from "./effects/http";
+import * as Effect from "effect/Effect";
+import { operation, program, type Program, cryptoIO, sha256Hex, fail, type Steps } from "./effects/program";
 import { getCredential, putCredential } from "./creds";
 import type { Env } from "./registry";
-import { b64url, OpError, pemToBytes, sha256Hex } from "./util";
+import { b64url, isRecord, OpError, pemToBytes } from "./util";
+
+export const GOOGLE_CREDENTIAL_KEYS = ["cred:google_oauth_tokens", "cred:google_oauth_client", "cred:google_service_account"] as const;
 
 export interface GoogleOAuthClient {
   client_id: string;
@@ -48,22 +56,27 @@ export function maskGoogleClientId(id: string): string {
   return `${id.slice(0, 4)}…${id.slice(-4)}`;
 }
 
-export async function googleAuthSource(env: Env): Promise<GoogleAuthSource | null> {
-  const [tokens, sa] = await Promise.all([
-    getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens"),
-    getCredential<GoogleServiceAccount>(env, "google_service_account"),
-  ]);
-  if (tokens?.refresh_token) return "oauth";
-  if (sa?.client_email) return "service_account";
-  return null;
+function settings(env: Env) {
+  return {
+    client: getCredential<GoogleOAuthClient>(env, "google_oauth_client"),
+    tokens: getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens"),
+    account: getCredential<GoogleServiceAccount>(env, "google_service_account"),
+  };
 }
 
-export async function googleConnectionState(env: Env): Promise<GoogleConnectionState> {
-  const [client, tokens, sa] = await Promise.all([
-    getCredential<GoogleOAuthClient>(env, "google_oauth_client"),
-    getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens"),
-    getCredential<GoogleServiceAccount>(env, "google_service_account"),
-  ]);
+function settingsFor(env: Env) {
+  return Effect.map(Reads, scope => scope?.env === env ? scope.settings : settings(env));
+}
+
+export const googleConfigured = operation(function* (env: Env) {
+  const saved = yield* settingsFor(env);
+  const [tokens, sa] = yield* Effect.all([saved.tokens, saved.account], { concurrency: 2 });
+  return Boolean(tokens?.refresh_token || sa?.client_email);
+});
+
+export const googleConnectionState = operation(function* (env: Env): Steps<GoogleConnectionState> {
+  const saved = yield* settingsFor(env);
+  const [client, tokens, sa] = yield* Effect.all([saved.client, saved.tokens, saved.account], { concurrency: 3 });
   const oauthClientSaved = Boolean(client?.client_id);
   const oauthSignedIn = Boolean(tokens?.refresh_token);
   const oauthNeedsSignIn = oauthClientSaved && !oauthSignedIn;
@@ -78,24 +91,16 @@ export async function googleConnectionState(env: Env): Promise<GoogleConnectionS
     needs_sign_in: oauthNeedsSignIn && !serviceAccountSaved,
     active_method: oauthSignedIn ? "oauth" : serviceAccountSaved ? "service_account" : null,
   };
-}
-
-export async function googleConfigured(env: Env): Promise<boolean> {
-  const [tokens, sa] = await Promise.all([
-    getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens"),
-    getCredential<GoogleServiceAccount>(env, "google_service_account"),
-  ]);
-  return Boolean(tokens?.refresh_token || sa?.client_email);
-}
+});
 
 export function googleRedirectUri(env: Env, origin: string): string {
   const base = env.PUBLIC_URL || origin;
   return `${base.replace(/\/$/, "")}/auth/google/callback`;
 }
 
-export async function googleAuthUrl(env: Env, origin: string, state: string): Promise<string> {
-  const client = await getCredential<GoogleOAuthClient>(env, "google_oauth_client");
-  if (!client?.client_id) throw new OpError("Save the Google OAuth client ID and secret first.");
+export const googleAuthUrl = operation(function* (env: Env, origin: string, state: string): Steps<string> {
+  const client = yield* getCredential<GoogleOAuthClient>(env, "google_oauth_client");
+  if (!client?.client_id) return yield* fail("Save the Google OAuth client ID and secret first.");
   const params = new URLSearchParams({
     client_id: client.client_id,
     redirect_uri: googleRedirectUri(env, origin),
@@ -106,34 +111,51 @@ export async function googleAuthUrl(env: Env, origin: string, state: string): Pr
     state,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+});
+
+const tokenRequest = (fields: Record<string, string>) => request("https://oauth2.googleapis.com/token", {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams(fields),
+}, res => program(function* () {
+  const value = yield* providerJson(res, "Google OAuth", 64 * 1024);
+  const data = isRecord(value) ? value : {};
+  return { data, ok: res.ok, status: res.status };
+}));
+
+export class GoogleTokenError extends OpError {
+  readonly code: "invalid_grant" | "invalid_client" | null;
+
+  constructor(source: GoogleAuthSource, readonly status: number, error: unknown) {
+    const code = (status === 400 || status === 401) && (error === "invalid_grant" || error === "invalid_client")
+      ? error : null;
+    const operation = source === "oauth" ? "token refresh" : "service-account token";
+    super("Google " + operation + " failed (" + status + ")" + (code ? ": " + code : "") + ".");
+    this.code = code;
+  }
 }
 
-export async function exchangeGoogleCode(env: Env, origin: string, code: string): Promise<void> {
-  const client = await getCredential<GoogleOAuthClient>(env, "google_oauth_client");
-  if (!client) throw new OpError("Google OAuth client is not configured.");
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      code,
-      client_id: client.client_id,
-      client_secret: client.client_secret,
-      redirect_uri: googleRedirectUri(env, origin),
-      grant_type: "authorization_code",
-    }),
+export const exchangeGoogleCode = operation(function* (env: Env, origin: string, code: string): Steps<void> {
+  const client = yield* getCredential<GoogleOAuthClient>(env, "google_oauth_client");
+  if (!client) return yield* fail("Google OAuth client is not configured.");
+  const { data, ok, status } = yield* tokenRequest({
+    code,
+    client_id: client.client_id,
+    client_secret: client.client_secret,
+    redirect_uri: googleRedirectUri(env, origin),
+    grant_type: "authorization_code",
   });
-  const data = (await res.json()) as Record<string, unknown>;
-  if (!res.ok || typeof data.refresh_token !== "string") {
-    throw new OpError(`Google token exchange failed (${res.status}). Re-run consent and allow offline access.`);
+  if (!ok || typeof data.refresh_token !== "string" || !data.refresh_token) {
+    return yield* fail(`Google token exchange failed (${status}). Re-run consent and allow offline access.`);
   }
   const tokens: GoogleOAuthTokens = {
     refresh_token: data.refresh_token,
     expires_at: Math.floor(Date.now() / 1000) + Number(data.expires_in ?? 3600),
   };
   if (typeof data.access_token === "string") tokens.access_token = data.access_token;
-  await putCredential(env, "google_oauth_tokens", tokens);
+  yield* putCredential(env, "google_oauth_tokens", tokens);
   invalidateGoogleTokenCache();
-}
+});
 
 interface MintedToken {
   token: string;
@@ -157,26 +179,20 @@ function cacheMinted(fingerprint: string, minted: MintedToken): string {
   return minted.token;
 }
 
-async function refreshOAuthToken(client: GoogleOAuthClient, tokens: GoogleOAuthTokens): Promise<MintedToken> {
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: client.client_id,
-      client_secret: client.client_secret,
-      refresh_token: tokens.refresh_token,
-      grant_type: "refresh_token",
-    }),
+const refreshOAuthToken = operation(function* (client: GoogleOAuthClient, tokens: GoogleOAuthTokens): Steps<MintedToken> {
+  const { data, ok, status } = yield* tokenRequest({
+    client_id: client.client_id,
+    client_secret: client.client_secret,
+    refresh_token: tokens.refresh_token,
+    grant_type: "refresh_token",
   });
-  const data = (await res.json()) as Record<string, unknown>;
-  if (!res.ok || typeof data.access_token !== "string") {
-    const code = typeof data.error === "string" ? `: ${data.error}` : "";
-    throw new OpError(`Google token refresh failed (${res.status})${code}. Reconnect Google in setup.`);
+  if (!ok || typeof data.access_token !== "string" || !data.access_token) {
+    return yield* Effect.fail(new GoogleTokenError("oauth", status, data.error));
   }
   return { token: data.access_token, expiresIn: Number(data.expires_in ?? 3600) };
-}
+});
 
-async function serviceAccountToken(env: Env, sa: GoogleServiceAccount): Promise<MintedToken> {
+const serviceAccountToken = operation(function* (sa: GoogleServiceAccount): Steps<MintedToken> {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
   const claim = b64url(
@@ -190,80 +206,119 @@ async function serviceAccountToken(env: Env, sa: GoogleServiceAccount): Promise<
       }),
     ),
   );
-  const key = await crypto.subtle.importKey(
+  const key = yield* cryptoIO(() => crypto.subtle.importKey(
     "pkcs8",
     pemToBytes(sa.private_key),
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false,
     ["sign"],
-  );
-  const sig = await crypto.subtle.sign(
+  ));
+  const sig = yield* cryptoIO(() => crypto.subtle.sign(
     "RSASSA-PKCS1-v1_5",
     key,
     new TextEncoder().encode(`${header}.${claim}`),
-  );
+  ));
   const assertion = `${header}.${claim}.${b64url(new Uint8Array(sig))}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }),
+  const { data, ok, status } = yield* tokenRequest({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion,
   });
-  const data = (await res.json()) as Record<string, unknown>;
-  if (!res.ok || typeof data.access_token !== "string") {
-    const code = typeof data.error === "string" ? `: ${data.error}` : "";
-    throw new OpError(
-      `Google service-account token failed (${res.status})${code}. Check the key and property access.`,
-    );
+  if (!ok || typeof data.access_token !== "string" || !data.access_token) {
+    return yield* Effect.fail(new GoogleTokenError("service_account", status, data.error));
   }
   return { token: data.access_token, expiresIn: Number(data.expires_in ?? 3600) };
-}
+});
 
-export async function googleAccessToken(env: Env): Promise<string> {
-  const tokens = await getCredential<GoogleOAuthTokens>(env, "google_oauth_tokens");
+const loadToken = operation(function* (env: Env): Steps<string> {
+  const saved = yield* settingsFor(env);
+  const tokens = yield* saved.tokens;
   if (tokens?.refresh_token) {
-    const client = await getCredential<GoogleOAuthClient>(env, "google_oauth_client");
-    if (!client?.client_id || !client.client_secret) throw new OpError("Google OAuth is not connected.");
-    const fingerprint = await sha256Hex(
+    const client = yield* saved.client;
+    if (!client?.client_id || !client.client_secret) return yield* fail("Google OAuth is not connected.");
+    const fingerprint = yield* sha256Hex(
       ["oauth", client.client_id, client.client_secret, tokens.refresh_token].join("\n"),
     );
     if (tokenCache && tokenCache.fingerprint === fingerprint && tokenCache.expiresAt > Date.now()) {
       return tokenCache.token;
     }
-    return cacheMinted(fingerprint, await refreshOAuthToken(client, tokens));
+    return cacheMinted(fingerprint, yield* refreshOAuthToken(client, tokens));
   }
-  const sa = await getCredential<GoogleServiceAccount>(env, "google_service_account");
-  if (!sa?.client_email) throw new OpError("Google is not connected. Open setup and connect Google first.");
-  const fingerprint = await sha256Hex(["service_account", sa.client_email, sa.private_key].join("\n"));
+  const sa = yield* saved.account;
+  if (!sa?.client_email) return yield* fail("Google is not connected. Open setup and connect Google first.");
+  const fingerprint = yield* sha256Hex(["service_account", sa.client_email, sa.private_key].join("\n"));
   if (tokenCache && tokenCache.fingerprint === fingerprint && tokenCache.expiresAt > Date.now()) {
     return tokenCache.token;
   }
-  return cacheMinted(fingerprint, await serviceAccountToken(env, sa));
+  return cacheMinted(fingerprint, yield* serviceAccountToken(sa));
+});
+
+interface GoogleReads {
+  env: Env;
+  settings: ReturnType<typeof settings>;
+  token: Program<string>;
+  permits: Semaphore.Semaphore;
 }
 
-export async function googleFetch(
-  env: Env,
-  url: string,
-  init: RequestInit = {},
-  accessToken?: string,
-): Promise<Record<string, unknown>> {
-  const token = accessToken ?? await googleAccessToken(env);
-  const headers = new Headers(init.headers);
-  headers.set("authorization", `Bearer ${token}`);
-  headers.set("content-type", "application/json");
-  const res = await fetch(url, { ...init, headers });
-  const text = await res.text();
-  let data: Record<string, unknown> = {};
-  try {
-    data = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    data = { raw: text.slice(0, 500) };
-  }
+const Reads = Context.Reference<GoogleReads | null>("webmaster/GoogleReads", { defaultValue: () => null });
+
+// Nested report tools share a lazy token and the same concurrency limit.
+// Pending work never crosses requests or credential snapshots.
+export function withGoogleSession<A>(env: Env, work: Program<A>): Program<A> {
+  return program(function* () {
+    const existing = yield* Reads;
+    if (existing?.env === env) return yield* work;
+    const raw = settings(env);
+    const saved = {
+      client: yield* Effect.cached(raw.client),
+      tokens: yield* Effect.cached(raw.tokens),
+      account: yield* Effect.cached(raw.account),
+    };
+    const token = yield* Effect.cached(loadToken(env));
+    const permits = yield* Semaphore.make(3);
+    return yield* Effect.provideService(work, Reads, { env, settings: saved, token, permits });
+  });
+}
+
+export function withGoogleReads<A>(env: Env, work: Program<A>) {
+  return withGoogleSession(env, deadline(work, 30_000));
+}
+
+export const googleAccessToken = operation(function* (env: Env) {
+  const scope = yield* Reads;
+  return yield* (scope?.env === env ? scope.token : loadToken(env));
+});
+
+function googleResponse(res: Response, allowEmpty: boolean) {
   if (!res.ok) {
-    const err = data.error as { message?: string } | undefined;
-    throw new OpError(`Google API ${res.status}: ${err?.message ?? text.slice(0, 200)}`);
+    const detail = res.status === 403 ? ". Check provider permissions and quota." : "";
+    return Effect.fail(new HttpStatusError("Google API " + res.status + detail, res.status, res.headers.has("retry-after")));
   }
-  return data;
+  return Effect.flatMap(providerJson(res, "Google", 24 * 1024 * 1024, allowEmpty), data =>
+    isRecord(data) && !("error" in data) ? Effect.succeed(data) : fail("Google returned an invalid response."));
+}
+
+const call = operation(function* (env: Env, url: string, init: RequestInit, report: boolean, accessToken?: string): Steps<Record<string, unknown>> {
+  const token = accessToken ?? (yield* googleAccessToken(env));
+  const headers = new Headers(init.headers);
+  headers.set("authorization", "Bearer " + token);
+  headers.set("content-type", "application/json");
+  const allowEmpty = init.method === "PUT" || init.method === "DELETE";
+  const fetch = request(url, { ...init, headers }, res => googleResponse(res, allowEmpty));
+  if (!report) return yield* fetch;
+  const scope = yield* Reads;
+  const read = scope?.env === env ? scope.permits.withPermits(1)(fetch) : fetch;
+  return yield* deadline(Effect.retry(read, {
+    times: 1,
+    schedule: Schedule.spaced(250),
+    while: e => e instanceof HttpStatusError && !e.retryAfter && [502, 503, 504].includes(e.status),
+  }), 20_000);
+});
+
+export function googleFetch(env: Env, url: string, init: RequestInit = {}, accessToken?: string) {
+  return call(env, url, init, false, accessToken);
+}
+
+// Only Search Analytics and GA4 data queries may repeat a read-only POST.
+export function googleReport(env: Env, url: string, body: object, accessToken?: string) {
+  return call(env, url, { method: "POST", body: JSON.stringify(body) }, true, accessToken);
 }

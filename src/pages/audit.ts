@@ -1,12 +1,12 @@
+import { operation, fail, type Steps } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { ReportData } from "../signals/model";
-import { OpError } from "../util";
 import { localIssues } from "./issues";
 import { records } from "./records";
 
-export async function inventorySnapshot(ctx: ToolCtx, site: string): Promise<ReportData> {
-  const { rows, limited } = await records(ctx, site, 1000);
-  if (!rows.length) throw new OpError("Send pages from a build or add URLs in Pages first.");
+export const inventorySnapshot = operation(function* (ctx: ToolCtx, site: string): Steps<ReportData> {
+  const { rows, limited } = yield* records(ctx, site, 1000);
+  if (!rows.length) return yield* fail("Send pages from a build or add URLs in Pages first.");
   const observedLinks = rows.filter(p => p.links_known).length;
   const pairs = rows.map(p => ({ p, flags: localIssues(p, site, observedLinks > p.links_known) }));
   const findings = pairs.flatMap(({ p, flags }) => flags.map(flag => ({ ...flag, url: p.url })))
@@ -23,4 +23,4 @@ export async function inventorySnapshot(ctx: ToolCtx, site: string): Promise<Rep
     })) },
     findings: findings.slice(0, 30),
   };
-}
+});

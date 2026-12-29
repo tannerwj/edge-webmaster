@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:e2e": "bash tests/e2e/local.sh",
     "probe": "node tests/e2e/probe.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web && tsc --noEmit -p tests",
     "check": "abacus check",
     "lint": "oxlint --type-aware",
     "fmt": "abacus fmt",
@@ -26,6 +26,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261006.0",
     "@tjohnson/abacus": "github:tannerwj/abacus#525c860a88edd7eb6852abc0936ca6fc104bb1b2",
+    "@types/node": "26.6.7",
     "@types/react": "^19.3.1",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
@@ -56,6 +57,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.4.0",
+    "effect": "4.2.2",
     "jose": "^6.2.18",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

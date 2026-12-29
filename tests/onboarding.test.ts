@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { describe,expect,it } from "vitest";
 import { setupSites } from "../src/onboarding/parse";
 import { applySetup,planSetup } from "../src/onboarding/setup";
@@ -35,9 +36,9 @@ describe("portfolio setup",()=>{
   it("fails closed before reading storage outside unrestricted direct grants",async()=>{
     for (const restrictions of [{grants:{}},{grants:{sites:[]}},{mode:"site"},{mode:"review"}]) {
       const ctx={...restrictions,scope:"write"} as ToolCtx;
-      await expect(planSetup(ctx,draft)).rejects.toThrow(/unrestricted/);
-      await expect(applySetup(ctx,{...draft,confirm:true})).rejects.toThrow(/unrestricted/);
+      await expect(Effect.runPromise(planSetup(ctx,draft))).rejects.toThrow(/unrestricted/);
+      await expect(Effect.runPromise(applySetup(ctx,{...draft,confirm:true}))).rejects.toThrow(/unrestricted/);
     }
-    await expect(applySetup({scope:"read"} as ToolCtx,{...draft,confirm:true})).rejects.toThrow(/write access/);
+    await expect(Effect.runPromise(applySetup({scope:"read"} as ToolCtx,{...draft,confirm:true}))).rejects.toThrow(/write access/);
   });
 });
