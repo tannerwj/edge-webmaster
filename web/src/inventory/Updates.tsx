@@ -82,7 +82,6 @@ export function Updates({site}:{site:string}) {
     set(value);
     if (!value) return;
     reset(n=>n+1);
-    requestAnimationFrame(()=>document.getElementById("inventory-review")?.scrollIntoView({block:"start"}));
   }
   return <>
     <div className="card-head"><Link href={rootPath(site,"pages")}>← Page explorer</Link>

@@ -47,10 +47,19 @@ export async function inventoryUI(page,inspect) {
   await page.getByLabel("Inventory change filter").selectOption("");
   await heading("3 matching observations").waitFor();
   await page.getByLabel(/I reviewed all 3 page changes/).check();
+  // Let the loading state paint before either request fills the mobile viewport.
+  const pending=Promise.withResolvers();
+  await page.route("**/api/workspace/{get_inventory_update,inventory_history}",async route=>{
+    await pending.promise;
+    await route.continue();
+  },{times:2});
   await button("Apply inventory update").click();
-  await heading("Saved inventory update").waitFor();
-  await page.getByText(/Updated · Revision 2 → 3/).first().waitFor();
   const receipt=heading("Saved inventory update");
+  try {
+    await receipt.waitFor();
+    await receipt.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  } finally { pending.resolve(); }
+  await page.getByText(/Updated · Revision 2 → 3/).first().waitFor();
   await receipt.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   const box=await receipt.boundingBox();
   assert.ok(box && box.y>65 && box.y<400,"Saved comparison should be visible after a refresh");

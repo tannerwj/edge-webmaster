@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ISSUES, STATES, type Difference, type Run, type Receipt, type Details, type Batch } from "../../../src/inventory/model";
 import { Link } from "../components/nav";
 import { pagePath,rootPath,useData,workspace } from "../sites/client";
@@ -70,7 +70,14 @@ export function Comparison({site,item,done}:{site:string;item:Batch|string;done:
     ...(saved ? {site_url:site,id:item} : item),offset,limit:10,state:state || undefined,
   });
   const run=data?.run;
-  return <section className="card" id="inventory-review">
+  const review=useRef<HTMLElement>(null);
+  const revealed=useRef(false);
+  useLayoutEffect(()=>{
+    if (revealed.current || (!run && !error)) return;
+    revealed.current=true;
+    review.current?.scrollIntoView({block:"start"});
+  },[run,error]);
+  return <section className="card" id="inventory-review" ref={review}>
     <div className="card-head"><h2>{saved ? "Saved inventory update" : "Inventory preview"}</h2>
       <select className="compact-select" value={state} aria-label="Inventory change filter" onChange={e=>{set(e.target.value);change(0);}}>
         <option value="">All observations</option>
