@@ -22,10 +22,14 @@ const registration = await fetch(server.registration_endpoint, {
 assert.equal(registration.status, 201);
 const { client_id } = await registration.json();
 const site_url = "https://raw.example.com/";
-for (const [scope, resource, access] of [
+for (const [scope, resource, access, setup, invalid] of [
   ["read", endpoint, "direct"], ["write", endpoint, "direct"], ["write", compatibilityEndpoint, "direct"],
   ["write", endpoint, "review"], ["write", endpoint, "2|" + site_url], ["read", endpoint, "2|" + site_url],
-  ["read", endpoint, ""], ["write", endpoint, "1|" + site_url],
+  ["read", endpoint, "", {}, true], ["write", endpoint, "1|" + site_url, {}, true],
+  ["write", endpoint, "review", { bing: "on" }, true],
+  ["read", endpoint, "2|" + site_url, { indexnow: "on" }, true],
+  ["write", endpoint, "2|" + site_url, { gsc: "domain" }, true],
+  ["write", endpoint, "2|" + site_url, { bing: "on", indexnow: "on" }],
 ]) {
   const pinned = access.includes("|");
   const direct = access === "direct";
@@ -42,12 +46,14 @@ for (const [scope, resource, access] of [
   const handle = html.match(/name="handle" value="([^"]+)"/)[1];
   const binding = consent.headers.getSetCookie().map(cookie => cookie.split(";")[0]).join("; ");
   assert.ok(html.includes('value="2|' + site_url + '"'));
-  const form = { handle, decision: "approve", scope, access };
+  assert.match(html, /Property setup/);
+  assert.match(html, /domain_cloudflare/);
+  const form = { handle, decision: "approve", scope, access, ...setup };
   const approved = await fetch(server.authorization_endpoint, {
     method: "POST", redirect: "manual", headers: { cookie: session + "; " + binding },
     body: new URLSearchParams(form),
   });
-  if (!access || access.startsWith("1|")) {
+  if (invalid) {
     assert.equal(approved.status, 400);
     continue;
   }
@@ -58,8 +64,8 @@ for (const [scope, resource, access] of [
   }) });
   assert.equal(issued.status, 200);
   const { access_token, refresh_token } = await issued.json();
-  const call = (method, params = {}) => fetch(resource, {
-    method: "POST", headers: { authorization: "Bearer " + access_token, "content-type": "application/json" },
+  const call = (method, params = {}, bearer = access_token) => fetch(resource, {
+    method: "POST", headers: { authorization: "Bearer " + bearer, "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
   const initialized = await call("initialize").then(r => r.json());
@@ -88,7 +94,17 @@ for (const [scope, resource, access] of [
   let awaiting;
   const dashboard = (name, args) => fetch(base + "/api/workspace/" + name, { method: "POST",
     headers: { cookie: session, "content-type": "application/json" }, body: JSON.stringify(args) }).then(r => r.json());
-  if (pinned && scope === "write") {
+  let preparedKey;
+  const prepare = async bearer => {
+    const result = await call("tools/call", { name: "indexnow_prepare_site", arguments: { site_url } }, bearer).then(r => r.json());
+    return result.result.structuredContent.key;
+  };
+  if (setup) {
+    assert.ok(tools.includes("bing_verify_site") && tools.includes("indexnow_prepare_site"));
+    assert.ok(!tools.includes("gsc_verify_site") && !tools.includes("bing_submit_urls"));
+    preparedKey = await prepare();
+    assert.ok(preparedKey);
+  } else if (pinned && scope === "write") {
     const action = async external_id => {
       const args = { site_url, operation: "gsc_submit_sitemap", external_id, reason: "New index", urls: [site_url + external_id + ".xml"] };
       const data = await call("tools/call", { name: "sites_propose_action", arguments: args }).then(r => r.json());
@@ -103,15 +119,17 @@ for (const [scope, resource, access] of [
     grant_type: "refresh_token", refresh_token, client_id, resource,
   }) });
   assert.equal(refresh.status, 200);
+  if (setup) assert.equal(await prepare((await refresh.json()).access_token), preparedKey);
   const inbox = base + "/api/agent-connections";
   assert.equal((await fetch(inbox)).status, 401);
   const { items } = await fetch(inbox, { headers: { cookie: session } }).then(r => r.json());
   assert.deepEqual(items[0].scope, [scope]);
   assert.equal(items[0].metadata.mode, pinned ? "site" : access);
+  assert.deepEqual(items[0].metadata.onboarding, setup ? { bing:true, indexnow:true } : undefined);
   if (pinned) assert.deepEqual(items[0].metadata.grants.sites, [site_url]);
   else assert.equal(items[0].metadata.grants, undefined);
   assert.equal((await fetch(inbox + "?id=" + items[0].id, { method: "DELETE", headers: { cookie: session } })).status, 200);
   assert.equal((await call("tools/list")).status, 401);
   if (awaiting) assert.equal((await dashboard("get_action", awaiting)).status, "withdrawn");
 }
-console.log("PASS OAuth discovery, PKCE consent, read/write catalog, sandbox access, listing and revocation");
+console.log("PASS OAuth discovery, PKCE consent, optional website setup across refresh, read/write catalog, sandbox access, listing and revocation");

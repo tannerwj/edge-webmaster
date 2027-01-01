@@ -28,7 +28,8 @@ function consentPage(body: string, headers?: Headers, status = 200) {
   main{margin:auto;max-width:28rem;padding:clamp(20px,5vw,32px);border:1px solid #73847965;border-radius:18px;background:light-dark(#fff,#18231e);box-shadow:0 12px 36px #0001;overflow-wrap:anywhere}
   h1{font-size:clamp(23px,6vw,30px);line-height:1.15;margin:0}p{margin:12px 0;color:light-dark(#56665f,#b7c8bf)}fieldset{padding:0;border:0;margin:20px 0}legend{font-weight:650;margin-bottom:8px}
   label{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:6px 0;border:1px solid #73847965;border-radius:9px;cursor:pointer}label:has(:checked){border-color:#3b9277;background:#3b927716}input{accent-color:#24705f}
-  select{width:100%;font:inherit;padding:10px;border-radius:9px;background:transparent;color:inherit}fieldset{min-width:0}small{display:block;margin:8px 0}
+  select,input[type=text]{width:100%;font:inherit;padding:10px;border:1px solid #73847965;border-radius:9px;background:transparent;color:inherit}fieldset{min-width:0}small{display:block;margin:8px 0}
+  form:not(:has(optgroup option:checked)):not(:has(.setup :checked:not([value=""]),.setup input[type=text]:not(:placeholder-shown))) .setup{display:none}
   .actions{display:flex;flex-wrap:wrap;gap:10px}button{font:inherit;font-weight:650;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer;border:1px solid #73847965}button[value=approve]{background:#24705f;border-color:#24705f;color:white}
   </style><main>${body}</main></html>`, { headers: output, status });
 }
@@ -50,11 +51,31 @@ const consentChoices = operation(function* (env: Env) {
 
 function consentSettings(form: FormData) {
   const access = form.get("access");
+  const account = str(form.get("ga4")).trim();
+  const gsc = str(form.get("gsc"));
+  const selected = { ...(gsc && { gsc }), ...(account && { ga4: account }),
+    ...(form.has("bing") && { bing: true }), ...(form.has("indexnow") && { indexnow: true }) };
+  const onboarding = Object.keys(selected).length ? selected : undefined;
+  if (onboarding && (access === "direct" || access === "review"))
+    throw new OpError("Select one website for property setup.");
   if (access === "direct" || access === "review") return { mode: access };
   const parts = str(access).split("|");
   if (parts.length !== 2) throw new OpError("Go back and choose the website or workspace access for this agent.");
-  return { mode: "site", site_url: parts[1], revision: Number(parts[0]) };
+  return { mode: "site", site_url: parts[1], revision: Number(parts[0]), onboarding };
 }
+
+const setupOptions = `<fieldset class="setup"><legend>Property setup · optional</legend>
+  <small>For Read and write on one website. Choose only missing properties. The agent can create, verify, link and collect reports for these services. Submissions still need your approval.</small>
+  <small>Search Console</small><select name="gsc" aria-label="Search Console property setup">
+    <option value="">Keep current access</option><option value="prefix">HTTPS prefix · this host</option>
+    <option value="domain">Domain · publish TXT separately</option>
+    <option value="domain_cloudflare">Domain · add Google TXT via Cloudflare</option></select>
+  <small>Domain access includes all protocols and subdomains. The Cloudflare option can add only Google’s verification record to this exact zone. It requires Zone Read and DNS Write.</small>
+  <label><input type="checkbox" name="bing">Bing Webmaster Tools</label>
+  <label><input type="checkbox" name="indexnow">IndexNow key file</label>
+  <small>Allow one new GA4 property and web stream by entering the parent account ID. Find it in <a href="/connections/google-analytics" target="_blank" rel="noopener noreferrer">Google Analytics 4 → Test connection</a>.</small>
+  <input type="text" name="ga4" inputmode="numeric" maxlength="22" pattern="[1-9][0-9]{0,21}" autocomplete="off" placeholder="GA4 account ID (optional)" aria-label="GA4 account ID">
+  </fieldset>`;
 
 const authorizeAgent = operation(function* (req: Request, api: OAuthHelpers, userId: string, env: Env) {
   if (req.method === "GET") {
@@ -67,6 +88,7 @@ const authorizeAgent = operation(function* (req: Request, api: OAuthHelpers, use
       ${yield* consentChoices(env)}
       <fieldset><legend>Permissions</legend><label><input type="radio" name="scope" value="read" checked> Read only</label>
       <label><input type="radio" name="scope" value="write"> Read and write</label></fieldset>
+      ${setupOptions}
       <p>Write lets the agent update workspace data. With direct tools it can also change connected services, submit URLs and spend approved budgets. Revoke connections in Agent access.</p>
       <div class="actions"><button name="decision" value="approve">Allow access</button><button name="decision" value="deny" formnovalidate>Cancel</button></div></form>`, transaction.headers);
   }
@@ -92,7 +114,7 @@ const submitConsent = operation(function* (req: Request, api: OAuthHelpers, user
   const name = client.clientName.slice(0, 100);
   const { redirectTo } = yield* platform(() => api.completeAuthorization({
     request, userId, scope: [scope],
-    metadata: { name, actor, redirectHost: client.redirectHost, mode: permission.mode, grants: permission.grants ?? undefined },
+    metadata: { name, actor, redirectHost: client.redirectHost, mode: permission.mode, grants: permission.grants ?? undefined, onboarding: permission.onboarding },
     props: { id: actor, name, ...storedPermission(permission) },
   }));
   headers.set("location", redirectTo);
@@ -110,9 +132,11 @@ const agentConnections = operation(function* (req: Request, api: OAuthHelpers, u
     const grant = yield* locateGrant(api, userId, g => g.id === id);
     yield* platform(() => api.revokeGrant(id, userId));
     if (isRecord(grant?.metadata) && typeof grant.metadata.actor === "string") {
-      yield* database(() => env.DB.prepare(
-        "UPDATE site_actions SET status='withdrawn',updated_at=unixepoch(),decision='Connection revoked.' WHERE actor=?1 AND status='pending'",
-      ).bind(grant.metadata.actor).run());
+      const actor = grant.metadata.actor;
+      yield* database(() => env.DB.batch([
+        env.DB.prepare("UPDATE site_actions SET status='withdrawn',updated_at=unixepoch(),decision='Connection revoked.' WHERE actor=?1 AND status='pending'").bind(actor),
+        env.DB.prepare("DELETE FROM site_provisioning WHERE actor=?1 AND state='prepared'").bind(actor),
+      ]));
     }
     return json({ ok: true });
   }

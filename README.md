@@ -25,6 +25,10 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Choose **Grant an agent access** from the overview and select **One website** to keep an agent on that host. A website writer can collect reports and prepare submissions. Use **Submissions** to review the exact provider, property and URLs before sending.
 
+For a site with missing properties, choose **Read and write → Property setup** and select the services to authorize. Ask the agent to follow the [site onboarding playbook](DEPLOY.md#onboard-a-website-from-an-agent). Search Console, Bing and IndexNow link after verification. GA4 links after the new web stream returns a measurement ID. Review sitemap submissions in the dashboard.
+
+Choose **Question style** in the site profile to tailor visibility questions for commerce, a catalog, media or an informational site. Try `sites.suggest_prompts({site_url, question_style: "media", titles: ["Great Expectations"], year: 2027})` to preview ideas without changing the site.
+
 Open [Sites → Priority inbox](docs/sites.md#start-with-the-priority-inbox) or ask an agent to run `return sites.inbox({})` in code mode. It can pick up its current claims and follow the top item's read-only call. Owner decisions have a separate view. [Run a read-only portfolio review](docs/daily-review.md) to combine the three leading items across up to 500 permitted sites.
 
 Ask a connected agent to run this read-only portfolio check in code mode.

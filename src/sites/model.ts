@@ -2,8 +2,16 @@ export type AccessMode = "site" | "review" | "direct";
 export const PROVIDERS = ["gsc", "ga4", "bing", "cloudflare", "indexnow", "clarity"] as const;
 export type Provider = typeof PROVIDERS[number];
 export type Properties = Partial<Record<Provider, string>>;
+export interface Onboarding {
+  gsc?: "domain" | "domain_cloudflare" | "prefix";
+  bing?: true;
+  ga4?: string;
+  indexnow?: true;
+}
+export const QUESTION_STYLES = ["commerce", "catalog", "media", "informational"] as const;
 
 export interface Profile {
+  question_style?: typeof QUESTION_STYLES[number];
   audience: string;
   offering: string;
   goal: string;

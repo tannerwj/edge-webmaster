@@ -3,7 +3,7 @@ import { operation, fail } from "../effects/program";
 import { googleReports, searchScope } from "../signals/google";
 import { findOpportunities, searchRows } from "../signals/search";
 import { cacheGet, cachePut } from "../creds";
-import { googleAccessToken, googleConfigured, googleFetch, googleReport, withGoogleReads, withGoogleSession } from "../google";
+import { GoogleApiError, googleAccessToken, googleConfigured, googleFetch, googleReport, withGoogleReads, withGoogleSession } from "../google";
 import { obj, SITE_URL, type ConnectorPack, type ToolCtx } from "../registry";
 import { clampInt, isRecord, OpError, str, strList } from "../util";
 
@@ -186,6 +186,17 @@ function verificationSite(value: unknown) {
   return { type: "SITE", identifier: url.href };
 }
 
+const addSite = operation(function* ({ env }: ToolCtx, args: Record<string, unknown>) {
+  const page = verificationSite(args.site_url);
+  const site_url = page.type === "INET_DOMAIN" ? "sc-domain:" + page.identifier : page.identifier;
+  const endpoint = API + "/sites/" + encodeURIComponent(site_url);
+  yield* googleFetch(env, endpoint, { method: "PUT" });
+  const status = yield* Effect.orElseSucceed(googleFetch(env, endpoint), () => null);
+  const permission_level = str(status?.permissionLevel) || null;
+  const state = permission_level === "siteOwner" ? "verified" : permission_level === "siteUnverifiedUser" ? "unverified" : "unknown";
+  return { site_url, added: true, permission_level, state };
+});
+
 function ownershipTool(action: "proof" | "verify"): ConnectorPack["tools"][number] {
   return {
     name: `gsc_${action === "proof" ? "get_verification_proof" : "verify_site"}`,
@@ -208,12 +219,41 @@ function ownershipTool(action: "proof" | "verify"): ConnectorPack["tools"][numbe
         return domain ? { type: "TXT", name: site.identifier, value: token }
           : { url: new URL(token, site.identifier).href, file_name: token, contents: `google-site-verification: ${token}` };
       }
-      yield* googleFetch(env, VERIFICATION + "/webResource?verificationMethod=" + verificationMethod, {
-        method: "POST", body: JSON.stringify({ site }),
-      });
       const property = domain ? "sc-domain:" + site.identifier : site.identifier;
-      yield* googleFetch(env, `${API}/sites/${encodeURIComponent(property)}`, { method: "PUT" });
-      return { site_url: property, verified: true };
+      const check = operation(function* () {
+        const result = yield* googleFetch(env, VERIFICATION + "/webResource?verificationMethod=" + verificationMethod, {
+          method: "POST", body: JSON.stringify({ site }),
+        });
+        if (!str(result.id)) return yield* fail("Google did not confirm ownership.");
+        yield* googleFetch(env, `${API}/sites/${encodeURIComponent(property)}`, { method: "PUT" });
+        return { site_url: property, verified: true, state: "verified" };
+      });
+      return yield* Effect.catch(check(), error => {
+        if (!(error instanceof GoogleApiError)) return Effect.fail(error);
+        const state = error.code === "proof_missing" ? domain ? "pending_dns" : "pending_file" : "failed";
+        return Effect.succeed({ site_url: property, verified: false, state, code: error.code, error: error.message });
+      });
+    }),
+  };
+}
+
+function sitemapWrite(action: "submit" | "delete"): ConnectorPack["tools"][number] {
+  const remove = action === "delete";
+  return {
+    name: "gsc_" + action + "_sitemap", namespace: "gsc", write: true, destructive: remove,
+    description: remove ? "Remove a sitemap from Search Console. Check the exact property and URL with list_sitemaps first." :
+      "Submit a sitemap URL to Google for a property.",
+    inputSchema: obj({ site_url: SITE_URL, sitemap_url: { type: "string" } }, ["site_url", "sitemap_url"]),
+    handler: operation(function* (ctx, args) {
+      const site_url = str(args.site_url);
+      const sitemap = str(args.sitemap_url);
+      verificationSite(site_url);
+      const url = URL.parse(sitemap);
+      if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password || url.hash)
+        return yield* fail("Provide the exact public HTTP or HTTPS sitemap URL without a fragment.");
+      yield* googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(site_url)}/sitemaps/${encodeURIComponent(sitemap)}`,
+        { method: remove ? "DELETE" : "PUT" });
+      return remove ? { site_url, removed: sitemap } : { site_url, submitted: sitemap };
     }),
   };
 }
@@ -253,12 +293,7 @@ export const gscPack: ConnectorPack = {
     {
       name: "gsc_add_site", namespace: "gsc", description: "Add a property to Search Console. Use the verification tools to prove ownership.",
       inputSchema: obj({ site_url: SITE_URL }, ["site_url"]), write: true,
-      handler: operation(function* ({ env }, args) {
-        verificationSite(args.site_url);
-        const site = str(args.site_url);
-        yield* googleFetch(env, `${API}/sites/${encodeURIComponent(site)}`, { method: "PUT" });
-        return { site_url: site, added: true };
-      }),
+      handler: addSite,
     },
     {
       name: "gsc_list_sites",
@@ -320,24 +355,8 @@ export const gscPack: ConnectorPack = {
           `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps/${encodeURIComponent(str(args.sitemap_url))}`,
         ),
     },
-    {
-      name: "gsc_submit_sitemap",
-      namespace: "gsc",
-      description: "Submit a sitemap URL to Google for a property.",
-      inputSchema: obj(
-        { site_url: SITE_URL, sitemap_url: { type: "string" } },
-        ["site_url", "sitemap_url"],
-      ),
-      write: true,
-      handler: operation(function* (ctx, args) {
-        yield* googleFetch(
-          ctx.env,
-          `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps/${encodeURIComponent(str(args.sitemap_url))}`,
-          { method: "PUT" },
-        );
-        return { submitted: str(args.sitemap_url), site_url: str(args.site_url) };
-      }),
-    },
+    sitemapWrite("submit"),
+    sitemapWrite("delete"),
     {
       name: "gsc_inspect_url",
       namespace: "gsc",

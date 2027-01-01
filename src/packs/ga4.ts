@@ -39,6 +39,7 @@ const matchingResources = operation(function* (env: Parameters<typeof googleFetc
     if (pageToken) url.searchParams.set("pageToken", pageToken);
     const data = yield* googleFetch(env, url.href);
     const rows = data[field];
+    if (rows !== undefined && !Array.isArray(rows)) return yield* fail("GA4 returned an unreadable resource list.");
     if (Array.isArray(rows)) found.push(...rows.filter(isRecord).filter(matches));
     pageToken = str(data.nextPageToken);
   } while (pageToken);
@@ -46,7 +47,7 @@ const matchingResources = operation(function* (env: Parameters<typeof googleFetc
   return found[0];
 });
 
-const createProperty = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+export const planProperty = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
   const account = str(args.account_id).replace(/^accounts\//, "");
   const displayName = str(args.display_name).trim();
   const timeZone = str(args.time_zone).trim();
@@ -57,17 +58,18 @@ const createProperty = operation(function* (env: Parameters<typeof googleFetch>[
   const endpoint = ADMIN + "/properties";
   const parent = "accounts/" + account;
   const existing = yield* matchingResources(env, endpoint + "?" + new URLSearchParams({ filter: "parent:" + parent }), "properties", row => row.displayName === displayName);
-  if (existing) {
-    if (existing.timeZone !== timeZone || existing.currencyCode !== currencyCode) return yield* fail("A property with that name has different settings. Choose a different name or use the existing property ID.");
-    return { property: existing, created: false };
-  }
-  const property = yield* googleFetch(env, endpoint, {
-    method: "POST", body: JSON.stringify({ parent, displayName, timeZone, currencyCode }),
-  });
-  return { property, created: true };
+  if (existing && (existing.timeZone !== timeZone || existing.currencyCode !== currencyCode))
+    return yield* fail("A property with that name has different settings. Choose a different name or use the existing property ID.");
+  const create = () => googleFetch(env, endpoint, { method: "POST", body: JSON.stringify({ parent, displayName, timeZone, currencyCode }) });
+  return { existing, create };
 });
 
-const createWebStream = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+const createProperty = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+  const { existing, create } = yield* planProperty(env, args);
+  return { property: existing ?? (yield* create()), created: !existing };
+});
+
+export const planWebStream = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
   const endpoint = `${ADMIN}/${propertyPath(args)}/dataStreams`;
   const url = URL.parse(str(args.site_url));
   const displayName = str(args.display_name).trim();
@@ -77,9 +79,15 @@ const createWebStream = operation(function* (env: Parameters<typeof googleFetch>
   const defaultUri = url.origin;
   const existing = yield* matchingResources(env, endpoint, "dataStreams", row =>
     row.type === "WEB_DATA_STREAM" && isRecord(row.webStreamData) && URL.parse(str(row.webStreamData.defaultUri))?.origin === defaultUri);
-  const stream = existing ?? (yield* googleFetch(env, endpoint, {
+  const create = () => googleFetch(env, endpoint, {
     method: "POST", body: JSON.stringify({ type: "WEB_DATA_STREAM", displayName, webStreamData: { defaultUri } }),
-  }));
+  });
+  return { existing, create };
+});
+
+const createWebStream = operation(function* (env: Parameters<typeof googleFetch>[0], args: Record<string, unknown>) {
+  const { existing, create } = yield* planWebStream(env, args);
+  const stream = existing ?? (yield* create());
   const measurementId = isRecord(stream.webStreamData) ? str(stream.webStreamData.measurementId) : "";
   if (!/^G-[A-Z0-9]+$/.test(measurementId)) return yield* fail("GA4 did not return a valid web measurement ID. Check the stream in Google Analytics.");
   return {
@@ -129,8 +137,12 @@ export const ga4Pack: ConnectorPack = {
     let count = 0;
     const items: string[] = [];
     const propertyIds: string[] = [];
+    const parents: string[] = [];
     for (const acct of accounts) {
-      const props = (acct as { propertySummaries?: unknown }).propertySummaries;
+      if (!isRecord(acct)) continue;
+      const id = /^accounts\/([1-9]\d{0,21})$/.exec(str(acct.account))?.[1];
+      if (id) parents.push((str(acct.displayName) || "Analytics") + " · account ID " + id);
+      const props = acct.propertySummaries;
       count += Array.isArray(props) ? props.length : 0;
       if (!Array.isArray(props)) continue;
       for (const prop of props) {
@@ -140,7 +152,7 @@ export const ga4Pack: ConnectorPack = {
         if (name && items.length < 100) items.push(name);
       }
     }
-    return { ok: true, detail: `${count} properties visible`, count, items, propertyIds };
+    return { ok: true, detail: `${count} properties visible`, count, items, propertyIds, detail_secondary: parents.join(" / ") };
   }),
   tools: [
     acquisitionTool,

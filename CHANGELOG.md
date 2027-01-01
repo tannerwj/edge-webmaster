@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 — 2027-01-01
+
+- Give a one-website writer permission to set up selected Search Console, Bing, GA4 and IndexNow properties. Existing grants keep their current scope. New links become available to the connection that verified or created them.
+- Choose separate DNS access or allow Edge Webmaster to publish only Google’s verification TXT in the matching Cloudflare zone. Follow the updated onboarding playbook and check readiness for owner steps, pending proofs and collection status.
+- Review sitemap and URL submissions in Submissions. Accepted Bing URL batches report their size and the previous quota. Direct writers can remove a Search Console sitemap.
+- Draft media, catalog and informational questions from profile topics or provide specific media titles and a release year. Commerce remains the default.
+
 ## 0.20.1 — 2026-12-29
 
 - Keep the last good search and analytics reports when Google sends an invalid response. Related queries share one token refresh and run up to three at a time. Read-only report queries retry once on HTTP 502, 503 or 504 when Google omits `Retry-After`.

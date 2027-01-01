@@ -22,7 +22,7 @@ cp -R "$root/src" "$root/migrations" "$root/wrangler.jsonc" "$fixture/"
 mkdir "$fixture/web"
 cp -R "$root/web/static" "$fixture/web/"
 cp "$root/web/public-info.ts" "$fixture/web/"
-cp "$root/tests/e2e/google-provider.mjs" "$fixture/src/"
+cp "$root/tests/e2e/google-provider.mjs" "$root/tests/e2e/onboarding-provider.mjs" "$fixture/src/"
 { echo 'import "./google-provider.mjs";'; cat "$root/src/index.ts"; } >"$fixture/src/index.ts"
 cd "$fixture"
 wrangler="$root/node_modules/.bin/wrangler"
@@ -87,6 +87,7 @@ for mode in code raw; do
       fi
     fi
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/inbox-load.mjs"
+    BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/onboarding.mjs"
   fi
   stop_worker
 done

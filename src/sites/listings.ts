@@ -92,6 +92,11 @@ const fetchRecords = operation(function* (ctx: ToolCtx, provider: Provider, page
 export const listing = operation(function* (ctx: ToolCtx, provider: Provider, page: number, offset: number): Steps<Listed> {
   const local = ctx.grants?.[provider] ?? [];
   const info = (status: DiscoverySource["status"], message: string) => ({ provider, status, message });
+  if (ctx.onboarding && Object.hasOwn(ctx.onboarding, provider)) {
+    const listings = local.map(property => ({ provider, property, evidence: "Linked through this grant",
+      stream: provider === "ga4" ? ctx.grants?.sites?.[0] : undefined }));
+    return { listings, info: info("scoped", "Only setup completed by this grant is shown. Check sites.readiness for next steps.") };
+  }
   if (ctx.grants && (!ctx.grants[provider] || local.length || ctx.grants.sites?.length)) {
     const listings = provider === "ga4" ? [] : local.map(property => ({ provider, property, evidence: "Grant only", uncertain: true }));
     return { listings, info: info("scoped", "Only explicit grants were considered. Confirm property links with an administrator.") };

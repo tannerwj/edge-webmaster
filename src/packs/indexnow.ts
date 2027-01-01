@@ -28,17 +28,27 @@ const sites = operation(function* (env: Env) {
   return rows.results.map(row => row.key.slice(dbPrefix.length));
 });
 
-const verifyFile = operation(function* (site: string, key: string) {
+export const verifyFile = operation(function* (site: string, key: string) {
   const failure = "Host the downloaded key file at the HTTPS site root, readable without a login or redirect, then retry.";
   const text = yield* Effect.orElseSucceed(request(site + key + ".txt", {}, res =>
     res.status === 200 ? readText(res, 256) : fail(failure), 8_000), () => "");
   if (text.trim() !== key) return yield* fail(failure);
 });
 
+export function indexKey(value: unknown) {
+  const key = str(value);
+  if (!/^[a-zA-Z0-9-]{8,128}$/.test(key)) throw new OpError("Use an IndexNow key of 8–128 letters, digits or dashes.");
+  return key;
+}
+
+export function keyFile(site: string, value?: unknown) {
+  const key = indexKey(value ?? randomToken("").replaceAll("_", "-"));
+  return { site_url: site, key, file_name: key + ".txt", file_contents: key };
+}
+
 export const configureIndexNow = operation(function* (env: Env, args: Record<string, unknown>) {
   const site = siteRoot(args.site_url);
-  const key = str(args.api_key);
-  if (!/^[a-zA-Z0-9-]{8,128}$/.test(key)) return yield* fail("Use an IndexNow key of 8–128 letters, digits or dashes.");
+  const key = indexKey(args.api_key);
   yield* verifyFile(site, key);
   yield* putCredential(env, prefix + site, key);
   return { ok: true, site };
@@ -87,12 +97,11 @@ export const indexNowPack: ConnectorPack = {
     {
       name: "indexnow_prepare_site", namespace: "indexnow", setup: true, write: true,
       description: "Prepare an IndexNow verification file. Publish it at the site's HTTPS root, then call indexnow.verify_site with the same key.",
-      inputSchema: obj({ site_url: siteField }, ["site_url"]),
+      inputSchema: obj({ site_url: siteField, api_key: { type: "string", description: "Optional existing key to publish." } }, ["site_url"]),
       handler: operation(function* ({ env }, args) {
         const site = siteRoot(args.site_url);
         if (yield* getCredential(env, prefix + site)) return { site_url: site, already_configured: true };
-        const key = randomToken("").replaceAll("_", "-");
-        return { site_url: site, key, file_name: key + ".txt", file_contents: key };
+        return keyFile(site, args.api_key);
       }),
     },
     {

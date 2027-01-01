@@ -1,6 +1,7 @@
 import { sourcePlan } from "../planning/query";
 import { GOALS } from "../planning/model";
 import { obj, type ToolDef } from "../registry";
+import { QUESTION_STYLES } from "../sites/model";
 import { siteTool } from "../sites/definition";
 import { getAnswer, listAnswers, recordAnswers, reviewAnswer, visibilityFilters } from "./answers";
 import { influenceGraph } from "./graph";
@@ -32,8 +33,9 @@ export const visibilityTools: ToolDef[] = [
     listApprovals, { offset: integer }),
   siteTool("run_approved", "Spend one approved API attempt on the saved question and model. Requires an explicit delegated approval. Always reuse the request ID when retrying.",
     runApproved, { approval_id: text, request_id: text }, ["approval_id", "request_id"], true),
-  siteTool("suggest_prompts", "Generate editable buyer questions from the audience, topics and competitors. No external requests.", promptIdeas),
-  siteTool("add_prompts", "Save 1–100 questions with optional topic, market, language and purchase intent (1–5). No provider calls.",
+  siteTool("suggest_prompts", "Draft questions from profile topics. Override question_style, add individual media titles or set the release year without modifying the profile. No external requests.", promptIdeas,
+    { question_style: { ...text, enum: QUESTION_STYLES }, titles: { ...list, maxItems: 12 }, year: { ...integer, minimum: 1900, maximum: 2200 } }),
+  siteTool("add_prompts", "Save 1–100 questions with optional topic, market, language and intent (1–5). No provider calls.",
     addPrompts, { prompts: { type: "array", items: prompt } }, ["prompts"], true),
   siteTool("list_prompts", "List tracked questions, answer counts and last run times.", listPrompts, { ...page, include_paused: bool, search: text }),
   siteTool("set_prompt_active", "Pause or resume a prompt while preserving its history.",

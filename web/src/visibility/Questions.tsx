@@ -13,12 +13,13 @@ type Saved = { added: number; duplicates: number };
 function Draft({ site, saved }: { site: Context; saved: () => void }) {
   const site_url = site.site_url;
   const { data, error, reload } = useData<Ideas>("suggest_prompts", { site_url });
+  const commerce = !site.profile.question_style || site.profile.question_style === "commerce";
   const empty = { question: "", topic: "", market: site.profile.market.slice(0, 120), intent: 3 };
   const [idea, setIdea] = useState<Idea>(empty);
   const { busy, status, submit } = useAction();
   return <section className="card">
-    <h2>Track buyer questions</h2>
-    <p className="muted">Use your customers’ wording. Group questions with the same market, language and intent.</p>
+    <h2>{commerce ? "Track buyer questions" : "Track audience questions"}</h2>
+    <p className="muted">Use your audience’s wording. Group questions with the same market, language and intent.</p>
     <form onSubmit={submit(async form => {
       const language = field(form, "language");
       const prompts = lines(idea.question).map(question => ({ ...idea, question, language }));
@@ -34,12 +35,12 @@ function Draft({ site, saved }: { site: Context; saved: () => void }) {
       }}><option value="">Start with a suggestion or write your own</option>
         {data.suggestions.map((p, i) => <option value={i} key={i}>{p.question}</option>)}</select>
         <small>{data.guidance}</small></label> : <Progress error={error} retry={reload} />}
-      <label>Questions, one per line<textarea name="questions" required rows={4} placeholder="Which tool works best for a small team?"
+      <label>Questions, one per line<textarea name="questions" required rows={4} placeholder={commerce ? "Which tool works best for a small team?" : "What would a visitor ask?"}
         value={idea.question} onChange={e => setIdea({ ...idea, question: e.target.value })} /></label>
       <div className="site-fields">
         <label>Topic<input maxLength={150} value={idea.topic} onChange={e => setIdea({ ...idea, topic: e.target.value })} /></label>
-        <label>Purchase intent<select value={idea.intent} onChange={e => setIdea({ ...idea, intent: Number(e.target.value) })}>
-          {["1 · Learning", "2 · Exploring", "3 · Evaluating", "4 · Comparing", "5 · Ready to buy"].map((v, i) =>
+        <label>{commerce ? "Purchase intent" : "Audience intent"}<select value={idea.intent} onChange={e => setIdea({ ...idea, intent: Number(e.target.value) })}>
+          {["1 · Learning", "2 · Exploring", "3 · Evaluating", "4 · Comparing", commerce ? "5 · Ready to buy" : "5 · Ready to act"].map((v, i) =>
             <option key={v} value={i + 1}>{v}</option>)}</select></label>
         <label>Market<input maxLength={120} value={idea.market} onChange={e => setIdea({ ...idea, market: e.target.value })} /></label>
         <label>Language<input name="language" maxLength={50} placeholder="e.g. English" /></label>

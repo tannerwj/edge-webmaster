@@ -1,7 +1,7 @@
 import * as Exit from "effect/Exit";
 import { HttpStatusError } from "../effects/http";
 import * as Cause from "effect/Cause";
-import * as Effect from "effect/Effect";
+import { planBingUrls } from "../packs/bing";
 import { operation, database, fail, withReceipt } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
@@ -9,7 +9,7 @@ import { getSite, type Args } from "../sites/store";
 import { choice, textField } from "../sites/validate";
 import { isRecord, nowSec, OpError } from "../util";
 import { checkActor, connection } from "./connections";
-import type { Action, Target } from "./model";
+import type { Action } from "./model";
 import { getAction, readAction } from "./store";
 import { checkChange, digest, providerInputs, target } from "./validate";
 
@@ -41,6 +41,10 @@ const reserve = operation(function* (ctx: ToolCtx, action: Action, note: string)
 
 function deliveryReceipt(outcome: Exit.Exit<unknown, unknown>) {
   if (Exit.isSuccess(outcome)) {
+    const value = outcome.value;
+    if (isRecord(value) && typeof value.quota_consumed === "number" && isRecord(value.quota_before))
+      return { status: "succeeded", receipt: "Bing accepted " + value.quota_consumed + " URL(s). Quota before submission was " +
+        value.quota_before.daily + " daily and " + value.quota_before.monthly + " monthly. Indexing is unconfirmed." };
     const received = isRecord(outcome.value) && outcome.value.status === 202;
     const receipt = received ? "HTTP 202 received. IndexNow key verification is pending." :
       "Provider accepted the submission. Indexing is unconfirmed.";
@@ -51,16 +55,6 @@ function deliveryReceipt(outcome: Exit.Exit<unknown, unknown>) {
   return { status: "uncertain", receipt: code +
     "Delivery could not be confirmed. Check the provider before resolving. No automatic retry." };
 }
-
-const checkQuota = operation(function* (service: Effect.Success<ReturnType<typeof connection>>, p: Target) {
-  if (p.operation !== "bing_submit_urls") return;
-  const tool = service.service.tools.find(t => t.name === "bing_get_url_submission_quota")!;
-  const data = yield* tool.handler({ env: service.bindings, tokenId: "dashboard", scope: "read" }, { site_url: p.property });
-  if (!isRecord(data) || typeof data.DailyQuota !== "number" || typeof data.MonthlyQuota !== "number")
-    return yield* fail("Bing did not confirm the remaining submission quota. Check the connection.");
-  if (Math.min(data.DailyQuota, data.MonthlyQuota) < p.urls.length)
-    return yield* fail("The request exceeds Bing's remaining submission quota. No URLs were sent.");
-});
 
 export const sendAction = operation(function* (ctx: ToolCtx, args: Args) {
   const { action, actor, site, credential_hash } = yield* review(ctx, args);
@@ -73,10 +67,12 @@ export const sendAction = operation(function* (ctx: ToolCtx, args: Args) {
   const expected = yield* digest({ ...action, ...p }, actor, service.version);
   if (expected !== action.digest || service.version !== credential_hash)
     return yield* fail("The connection or payload changed. Reject this request and prepare a new proposal.");
-  yield* checkQuota(service, p);
+  const inputs = providerInputs(p);
+  const send = p.operation === "bing_submit_urls" ? yield* planBingUrls(service.bindings, inputs) :
+    () => service.tool.handler({ env: service.bindings, tokenId: "dashboard", scope: "write" }, inputs);
   const done = yield* withReceipt(
     reserve(ctx, action, textField(args.note, "Approval note", 500)),
-    () => service.tool.handler({ env: service.bindings, tokenId: "dashboard", scope: "write" }, providerInputs(p)),
+    send,
     (id, outcome) => {
       const { status, receipt } = deliveryReceipt(outcome);
       return database(() => ctx.env.DB.prepare(

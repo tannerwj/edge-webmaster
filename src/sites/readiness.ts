@@ -3,6 +3,8 @@ import { withGoogleSession } from "../google";
 import { operation, database, type Steps } from "../effects/program";
 import { brandKey, brandList } from "../visibility/brands";
 import { PACKS } from "../packs";
+import { guidance, otherConnections } from "../provisioning/guidance";
+import { progress } from "../provisioning/state";
 import type { ToolCtx } from "../registry";
 import { SOURCES, type Source } from "../signals/model";
 import { permitted } from "../signals/store";
@@ -43,7 +45,9 @@ const integration = operation(function* (ctx: ToolCtx, site: Site, ns: Integrati
   const property = ns === "pagespeed" ? site.site_url : site.properties[ns] ?? null;
   const sources = (Object.keys(SOURCES) as Source[]).filter(s => SOURCES[s].provider === ns);
   const collected = results.filter(r => sources.includes(r.source) && r.captured);
-  const configured = pack.availableWithoutSetup || (yield* Effect.orElseSucceed(pack.credentialsPresent(ctx.env), () => false));
+  const configured = ns === "indexnow" || ns === "clarity" ? yield* database(() => ctx.env.DB.prepare(ns === "indexnow"
+    ? "SELECT 1 FROM settings WHERE key='cred:indexnow:' || ?1" : "SELECT 1 FROM site_clarity WHERE site_url=?1")
+    .bind(site.site_url).first()) : pack.availableWithoutSetup || (yield* Effect.orElseSucceed(pack.credentialsPresent(ctx.env), () => false));
   const state = !configured ? "connect" : !property ? "link" : collected.length ? "observed" : "collect";
   return { provider: ns, property, state, connection: pack.id, note: notes[state], sources,
     collected: collected.map(r => r.source), last_collection: Math.max(0, ...collected.map(r => r.captured!)) || null };
@@ -70,16 +74,18 @@ const readiness = operation(function* (ctx: ToolCtx, args: Args): Steps<Readines
 
 export const setupFor = operation(function* (ctx: ToolCtx, site: Site): Steps<Readiness> {
   const providers = ([...PROVIDERS, "pagespeed"] as const)
-    .filter(ns => !ctx.grants || ctx.grants[ns]);
+    .filter(ns => !ctx.grants || ctx.grants[ns] || (ctx.onboarding && Object.hasOwn(ctx.onboarding, ns)));
   const [results, counts] = yield* Effect.all([recent(ctx, site), coverage(ctx, site)], { concurrency: 4 });
   const integrations = yield* withGoogleSession(ctx.env,
     Effect.forEach(providers, ns => integration(ctx, site, ns, results), { concurrency: 4 }));
+  const rows = ctx.onboarding ? yield* progress(ctx.env, ctx.tokenId, site.site_url) : [];
+  for (const item of integrations) item.setup = guidance(ctx, site.site_url, item, rows);
   const fields = ["goal", "offering", "audience", "market"] as const;
-  const view = { site_url: site.site_url, missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
+  const view = { site_url: site.site_url, can_setup: Object.keys(ctx.onboarding ?? {}), missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
     can_link: ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"), can_collect: ctx.scope === "write", integrations };
-  return { ...view, next: tasks(view) };
+  return { ...view, owner_setup: ctx.mode === "site" ? otherConnections(integrations) : undefined, next: tasks(view) };
 });
 
 export const readinessTool = siteTool("readiness",
-  "Check local setup, allowed connections, report coverage, customer brief gaps, inventory and next steps. Uses stored state only. Permissions and live ownership may change.",
+  "Read setup permissions and next steps per integration. can_link covers manual remapping. can_setup providers auto-link after verification or stream creation. Uses stored state only.",
   readiness);

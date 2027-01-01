@@ -83,12 +83,17 @@ try {
   await page.getByRole("link", { name: "Grant an agent access" }).click();
   await page.getByRole("checkbox", { name: /GA4 · 321/ }).uncheck();
   assert.equal(await page.getByLabel("Website", { exact: true }).inputValue(), "https://studio.example.com/");
+  assert.equal(await page.getByText("Property setup · optional").count(), 0);
   await page.getByLabel("Token name").fill("Northwind operator");
   await page.getByRole("combobox", { name: "Permissions", exact: true }).selectOption("write");
+  const setup = page.getByRole("group", { name: "Property setup · optional" });
+  await setup.getByRole("checkbox", { name: "IndexNow" }).check();
+  assert.equal(await setup.getByRole("combobox").count(), 0);
   await page.getByRole("button", { name: "Create token", exact: true }).click();
   const issued = page.getByRole("listitem").filter({ hasText: "Northwind operator" });
   await issued.getByText(/One website · Read and write/).waitFor();
   assert.doesNotMatch(await issued.textContent(), /321/);
+  await issued.getByText("Property setup · IndexNow").waitFor();
   await issued.getByRole("button", { name: /Revoke/ }).click();
   await issued.waitFor({ state: "detached" });
   await inspect("website-access");

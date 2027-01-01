@@ -1,4 +1,4 @@
-import { accessLabels } from "../components/WebsiteAccess";
+import { accessLabels, SetupSummary, type WebsiteGrant } from "../components/WebsiteAccess";
 import { useEffect, useState } from "react";
 import { api, errText, type Connector } from "../api";
 import { CopyButton } from "../components/CopyButton";
@@ -7,7 +7,7 @@ interface Connection {
   id: string;
   clientId: string;
   scope: string[];
-  metadata: { mode?: keyof typeof accessLabels; name: string; grants?: Record<string, string[]>; redirectHost: string };
+  metadata: { mode?: keyof typeof accessLabels; name: string; grants?: Record<string, string[]>; redirectHost: string; onboarding?: WebsiteGrant["onboarding"] };
 }
 
 export function AgentConnections({ connectors }: { connectors: Connector[] }) {
@@ -44,7 +44,7 @@ export function AgentConnections({ connectors }: { connectors: Connector[] }) {
             <small>{metadata.grants ? Object.entries(metadata.grants).map(([ns, sites]) => {
               const name = connectors.find(connector => connector.namespace === ns)?.name ?? ns;
               return sites.length ? `${name} (${sites.join(", ")})` : name;
-            }).join(" · ") : "All connected tools"}</small></div>
+            }).join(" · ") : "All connected tools"}</small><SetupSummary setup={metadata.onboarding} /></div>
           <button type="button" className="danger" onClick={() => void revoke(id).catch(showError)}>Revoke</button>
         </li>)}
       </ul>

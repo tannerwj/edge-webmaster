@@ -1,7 +1,8 @@
 import { operation, database, fail } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import { getSite, type Args } from "../sites/store";
-import { integer, textField } from "../sites/validate";
+import { QUESTION_STYLES, type Profile } from "../sites/model";
+import { choice, integer, listField, textField } from "../sites/validate";
 import { nowSec } from "../util";
 import { promptFields } from "./prompt-fields";
 import type { Prompt } from "./model";
@@ -53,11 +54,8 @@ export const getPrompt = operation(function* (ctx: ToolCtx, site: string, id: un
   return row;
 });
 
-export const promptIdeas = operation(function* (ctx: ToolCtx, args: Args) {
-  const { profile: p, name } = yield* getSite(ctx, args);
+function commerceIdeas(p: Profile, topics: string[], market: string) {
   const audience = p.audience ? " for " + p.audience.slice(0, 120).replace(/[.?!]+$/, "") : "";
-  const market = p.market ? " in " + p.market.slice(0, 90) : "";
-  const topics = p.topics.length ? p.topics : [p.offering.slice(0, 90) || name];
   const prompts = topics.slice(0, 12).flatMap(topic => [
     { topic, intent: 5, question: `Which ${topic} would you recommend${audience}${market}, and why?` },
     { topic, intent: 4, question: `What does ${topic} actually cost${audience}${market}, including add-ons?` },
@@ -66,6 +64,50 @@ export const promptIdeas = operation(function* (ctx: ToolCtx, args: Args) {
   for (const brand of p.competitors) {
     prompts.push({ topic: "Alternatives", intent: 5, question: `What are the best alternatives to ${brand}${audience}${market}?` });
   }
+  return prompts;
+}
+
+function aboutTitle(topic: string, market: string) {
+  return [
+    { topic, intent: 1, question: `What is ${topic} based on?` },
+    { topic, intent: 2, question: `When does ${topic} release${market}?` },
+    { topic, intent: 3, question: `Where can I watch ${topic}${market}?` },
+    { topic, intent: 3, question: `Where can I read the original story behind ${topic}?` },
+  ];
+}
+
+function mediaIdeas(topics: string[], titles: string[], market: string, year: number) {
+  const plural = /\b(adaptations|films|movies|shows|series|novels|books|releases|remakes|dramas|thrillers|documentaries|comics|games)\b(?!\s+and\b)/i;
+  const categories = topics.filter(t => !titles.includes(t) && (titles.length || plural.test(t)));
+  const individual = titles.length ? titles : topics.filter(t => !categories.includes(t));
+  return [...individual.flatMap(t => aboutTitle(t, market)), ...categories.flatMap(topic => {
+    const group = plural.test(topic) ? topic : topic + " releases";
+    return [
+      { topic, intent: 2, question: `What ${group} are coming out in ${year}${market}?` },
+      { topic, intent: 3, question: `Where can I find the latest ${group}${market}?` },
+      { topic, intent: 1, question: `Which books inspired the latest ${group}?` },
+    ];
+  })];
+}
+
+export function suggestions(p: Profile, name: string, args: Args) {
+  const style = choice(args.question_style ?? p.question_style ?? "commerce", QUESTION_STYLES);
+  const market = p.market ? " in " + p.market.slice(0, 90) : "";
+  const topics = p.topics.length ? p.topics.slice(0, 12) : [p.offering.slice(0, 90) || name];
+  const year = integer(args.year ?? new Date().getUTCFullYear(), 1900, 2200, "Release year");
+  const titles = listField(args.titles, "Titles", 12);
+  if (style === "commerce") return commerceIdeas(p, topics, market);
+  if (style === "media") return mediaIdeas(topics, titles, market, year);
+  return topics.flatMap(topic => [
+    { topic, intent: 2, question: `Where can I find ${topic}${market}?` },
+    { topic, intent: 1, question: `Where can I read more about ${topic}?` },
+    { topic, intent: 2, question: style === "catalog" ? `What's new in ${topic} for ${year}?` : `What should a beginner know about ${topic}?` },
+  ]);
+}
+
+export const promptIdeas = operation(function* (ctx: ToolCtx, args: Args) {
+  const { profile: p, name } = yield* getSite(ctx, args);
+  const prompts = suggestions(p, name, args);
   return { suggestions: prompts.map(item => ({ ...item, market: p.market.slice(0, 120) })),
-    guidance: "These are editable question templates, not measured demand. Use actual customer wording and keep unbranded prompts separate from brand comparisons." };
+    guidance: "Edit these suggestions to match real audience questions. Confirm demand separately." };
 });

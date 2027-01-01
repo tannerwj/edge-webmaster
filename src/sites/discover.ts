@@ -11,7 +11,7 @@ import { choice, integer, listField, textField } from "./validate";
 
 const discover = operation(function* (ctx: ToolCtx, args: Args): Steps<Discovery> {
   if (ctx.grants && !ctx.grants.sites) return yield* fail("This agent does not have access to Sites.");
-  const available = PROVIDERS.filter(name => !ctx.grants || ctx.grants[name]);
+  const available = PROVIDERS.filter(name => !ctx.grants || ctx.grants[name] || (ctx.onboarding && Object.hasOwn(ctx.onboarding, name)));
   const providers = args.providers === undefined ? available :
     listField(args.providers, "providers", PROVIDERS.length).map(name => choice(name, available));
   const page = integer(args.cloudflare_page ?? 1, 1, 10000, "Cloudflare page");

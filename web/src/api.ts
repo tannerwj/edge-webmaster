@@ -80,6 +80,7 @@ export interface StatusBody {
 }
 
 export interface AgentToken {
+  onboarding?: import("../../src/sites/model").Onboarding;
   mode?: "direct" | "review" | "site";
   expires_at?: number | null;
   id: string;

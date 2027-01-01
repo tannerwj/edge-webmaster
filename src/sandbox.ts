@@ -8,11 +8,14 @@ import { PACKS } from "./packs";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { toolForProxy } from "./registry";
 import type { AccessMode, Env } from "./registry";
+import type { Onboarding } from "./sites/model";
 import { liveToolsFor } from "./runtime";
+import { setupHint } from "./provisioning/tools";
 import { tokenStillActive, trackCall } from "./store";
 import { isRecord } from "./util";
 
 interface SandboxProps {
+  onboarding?: Onboarding;
   agentName?: string;
   mode?: AccessMode;
   tokenId: string;
@@ -38,12 +41,13 @@ const dispatch = operation(function* (env: Env, props: SandboxProps, namespace: 
   const active = props.tokenId.startsWith("access:")
     ? { id: props.tokenId, scope: "read" as const, grants: null, mode: "direct" as const }
     : props.tokenId.startsWith("oauth:")
-      ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode }
+      ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode, onboarding: props.onboarding }
       : yield* tokenStillActive(env, props.tokenId);
   if (!active) return yield* fail("credential rejected");
-  const tools = yield* liveToolsFor(env, active.grants, active.mode);
+  const tools = yield* liveToolsFor(env, active.grants, active.mode, active);
   const tool = toolForProxy(tools, namespace, method);
-  if (!tool) return yield* fail("Unknown or unconfigured tool: " + namespace + "." + method + ". The connector may not be connected in setup.");
+  if (!tool) return yield* fail("Unknown or unconfigured tool: " + namespace + "." + method + ". " +
+    (setupHint(namespace + "_" + method) || "Check this grant and the connector in setup."));
   if (tool.write && active.scope !== "write") return yield* fail(tool.name + " requires write access. This connection is read-only.");
   return yield* tool.handler({ env, tokenId: active.id, agentName: props.agentName, scope: active.scope }, args ?? {});
 });
@@ -179,10 +183,21 @@ export const runExecute = operation(function* (env: Env, ctx: WaitCtx, code: str
   }));
   if (Result.isFailure(result)) return yield* failed("Error: " + publicMessage(result.failure, "Sandbox execution failed."));
   const r = parseOutcome(result.success);
+  return yield* finishExecution(env, ctx, r, auth, started);
+});
+
+const finishExecution = operation(function* (env: Env, ctx: WaitCtx, r: Outcome, auth: SandboxProps, started: number) {
+  const sensitive = r.toolCalls.some(tc => ["gsc_get_verification_proof", "gsc_publish_verification_txt", "bing_add_site", "indexnow_prepare_site", "indexnow_verify_site"].includes(tc.tool));
+  if (sensitive) r.logs = [];
   for (const tc of r.toolCalls) {
-    yield* trackCall(ctx, env, tc.tool, Date.now() - tc.ms, tc.error ?? null, auth.tokenId);
+    if (!/^[a-z0-9_]{1,80}$/.test(tc.tool)) continue;
+    yield* trackCall(ctx, env, tc.tool, Date.now() - tc.ms, tc.error && sensitive ? "Setup step failed." : tc.error ?? null, auth.tokenId);
   }
-  if (!r.ok) return yield* failed(`Error: ${r.error ?? "unknown error"}`);
+  if (!r.ok) {
+    const message = sensitive && !r.toolCalls.some(tc => tc.error === r.error) ? "Verification script failed. Check sites.readiness." : r.error;
+    yield* trackCall(ctx, env, "execute", started, "Execution failed.", auth.tokenId);
+    return { content: [{ type: "text", text: "Error: " + (message ?? "unknown error") }], isError: true };
+  }
   yield* trackCall(ctx, env, "execute", started, null, auth.tokenId);
   return executeResult(r);
 });

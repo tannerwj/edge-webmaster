@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { operation, program, type Program, cryptoIO, sha256Hex, fail, type Steps } from "./effects/program";
 import { getCredential, putCredential } from "./creds";
 import type { Env } from "./registry";
-import { b64url, isRecord, OpError, pemToBytes } from "./util";
+import { b64url, isRecord, OpError, pemToBytes, str } from "./util";
 
 export const GOOGLE_CREDENTIAL_KEYS = ["cred:google_oauth_tokens", "cred:google_oauth_client", "cred:google_service_account"] as const;
 
@@ -288,11 +288,40 @@ export const googleAccessToken = operation(function* (env: Env) {
   return yield* (scope?.env === env ? scope.token : loadToken(env));
 });
 
-function googleResponse(res: Response, allowEmpty: boolean) {
-  if (!res.ok) {
-    const detail = res.status === 403 ? ". Check provider permissions and quota." : "";
-    return Effect.fail(new HttpStatusError("Google API " + res.status + detail, res.status, res.headers.has("retry-after")));
+export class GoogleApiError extends HttpStatusError {
+  constructor(readonly code: string, message: string, res: Response) {
+    super("Google API " + res.status + ". " + message, res.status, res.headers.has("retry-after"));
   }
+}
+
+// Provider diagnostics may contain verification tokens or account IDs.
+function googleIssue(url: string, status: number, data: unknown) {
+  const error = isRecord(data) && isRecord(data.error) ? data.error : {};
+  const reasons = [error.errors, error.details].flatMap(list => Array.isArray(list) ? list.filter(isRecord).map(e => str(e.reason)) : []);
+  const has = (...values: string[]) => reasons.some(r => values.includes(r));
+  const verification = url.includes("/siteVerification/");
+  const analytics = url.startsWith("https://analyticsadmin.");
+  const api = verification ? "Site Verification" : analytics ? "Analytics Admin" : url.includes("analyticsdata.") ? "Analytics Data" : "Search Console";
+  const scope = verification ? "siteverification.verify_only" : analytics ? "analytics.edit" : api === "Analytics Data" ? "analytics.readonly" : "webmasters";
+  if (status === 401) return ["sign_in_required", "Reconnect Google in Connections."] as const;
+  if (status === 429 || has("quotaExceeded", "rateLimitExceeded", "dailyLimitExceeded", "userRateLimitExceeded"))
+    return ["quota", "Google quota exhausted. Wait before retrying."] as const;
+  if (has("SERVICE_DISABLED", "accessNotConfigured")) return ["api_disabled", "Enable the " + api + " API in the Google Cloud project."] as const;
+  if (has("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"))
+    return ["missing_scope", "Reconnect Google in Connections and allow " + scope + "."] as const;
+  if (status === 403) return ["permission_denied", "Check " + api + " access for the connected identity and the " + scope + " scope."] as const;
+  if (verification && status === 400 && (has("verificationFailed", "tokenNotFound") ||
+      /verification token (could not be found|was not found|is missing)|could not find (the |your )?verification token/i.test(str(error.message))))
+    return ["proof_missing", "Google could not confirm the published proof."] as const;
+  return ["provider_error", "Check the " + api + " request and provider status."] as const;
+}
+
+function googleResponse(res: Response, allowEmpty: boolean, url: string) {
+  if (!res.ok) return program(function* () {
+    const data = res.status === 400 || res.status === 403 ? yield* Effect.orElseSucceed(providerJson(res, "Google", 32 * 1024), () => null) : null;
+    const [code, detail] = googleIssue(url, res.status, data);
+    return yield* Effect.fail(new GoogleApiError(code, detail, res));
+  });
   return Effect.flatMap(providerJson(res, "Google", 24 * 1024 * 1024, allowEmpty), data =>
     isRecord(data) && !("error" in data) ? Effect.succeed(data) : fail("Google returned an invalid response."));
 }
@@ -303,7 +332,7 @@ const call = operation(function* (env: Env, url: string, init: RequestInit, repo
   headers.set("authorization", "Bearer " + token);
   headers.set("content-type", "application/json");
   const allowEmpty = init.method === "PUT" || init.method === "DELETE";
-  const fetch = request(url, { ...init, headers }, res => googleResponse(res, allowEmpty));
+  const fetch = request(url, { ...init, headers }, res => googleResponse(res, allowEmpty, url));
   if (!report) return yield* fetch;
   const scope = yield* Reads;
   const read = scope?.env === env ? scope.permits.withPermits(1)(fetch) : fetch;

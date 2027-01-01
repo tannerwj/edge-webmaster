@@ -1,3 +1,4 @@
+import { onboardingResponse } from "./onboarding-provider.mjs";
 const zone = "a".repeat(32);
 const ruleset = "b".repeat(32);
 const ruleId = "c".repeat(32);
@@ -64,6 +65,8 @@ let searchBlocks = [];
 // Imported only into the disposable local Worker by local.sh.
 globalThis.fetch = async (input, init) => {
   const url = new URL(input);
+  const onboard = onboardingResponse(url, init);
+  if (onboard) return onboard;
   if (init?.redirect === "error") throw new TypeError("Workers requires follow or manual redirects");
   if (url.href === "https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1&dimension1=URL")
     return clarityResponse(init);
@@ -128,7 +131,7 @@ globalThis.fetch = async (input, init) => {
       categories: { performance: { score: 0.69 } }, audits: { "largest-contentful-paint": { displayValue: "4.5 s" } },
     } });
   }
-  if (url.hostname === "analyticsdata.googleapis.com" && url.pathname.endsWith("/properties/321:runReport")) {
+  if (url.hostname === "analyticsdata.googleapis.com" && /\/properties\/(321|643):runReport$/.test(url.pathname)) {
     const req = JSON.parse(init.body);
     const expressions = req.dimensionFilter.andGroup?.expressions;
     const filter = req.dimensionFilter.filter ?? expressions?.[0]?.filter;
@@ -154,7 +157,7 @@ globalThis.fetch = async (input, init) => {
       { property: "properties/321", displayName: "Unrelated site name" },
       { property: "properties/322", displayName: "new.example.com" },
     ] }] });
-    return Response.json({ accountSummaries: [] });
+    return Response.json({ accountSummaries: [{account:"accounts/15",displayName:"Catalog"}] });
   }
   if (url.hostname === "analyticsadmin.googleapis.com" && url.pathname.endsWith("/properties/321/dataStreams")) {
     return Response.json({ dataStreams: [

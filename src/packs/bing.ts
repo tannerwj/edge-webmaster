@@ -47,7 +47,12 @@ const bingCall = operation(function* (env: Parameters<typeof getCredential>[0], 
     for (const [key, value] of quoted) params.set(key, JSON.parse(value) as string);
     if (quoted.length) res = yield* send();
   }
-  if (!res.ok) return yield* Effect.fail(new HttpStatusError(`Bing ${method} failed (HTTP ${res.status}). Check your key and site permissions.`, res.status));
+  if (!res.ok) {
+    const help = res.status === 401 ? "Reconnect the Bing Webmaster API key in Connections." :
+      res.status === 403 ? "The connected Bing account needs access to this site." :
+      res.status === 429 ? "Wait for Bing's quota to reset." : "Check the site URL and operation.";
+    return yield* Effect.fail(new HttpStatusError(`Bing ${method} failed (HTTP ${res.status}). ${help}`, res.status));
+  }
   const text = res.text;
   if (!text.trim() && body) return null;
   let data: unknown;
@@ -81,6 +86,24 @@ function bingUrl(value: unknown, allowQuery = false) {
   return url.href;
 }
 
+const bingSites = operation(function* (env: Parameters<typeof bingCall>[0]) {
+  const list = yield* bingCall(env, "GetUserSites");
+  if (!Array.isArray(list)) return yield* fail("Bing did not confirm the site list. Check the Webmaster API key.");
+  return list.filter(isRecord);
+});
+
+const addBingSite = operation(function* (env: Parameters<typeof bingCall>[0], siteUrl: string) {
+  const match = (item: Record<string, unknown>) => URL.parse(str(item.Url))?.href === siteUrl;
+  let site = (yield* bingSites(env)).find(match);
+  if (!site) {
+    yield* bingCall(env, "AddSite", undefined, { siteUrl });
+    site = (yield* bingSites(env)).find(match);
+  }
+  const code = str(site?.AuthenticationCode);
+  const proof = /^[a-f0-9]{32}$/i.test(code) ? `<meta name="msvalidate.01" content="${code}">` : null;
+  return { site_url: siteUrl, verified: site?.IsVerified === true, meta_tag: proof };
+});
+
 function bingWrite(name: string, method: string, description: string): ConnectorPack["tools"][number] {
   const sitemap = method === "SubmitFeed";
   return {
@@ -88,15 +111,11 @@ function bingWrite(name: string, method: string, description: string): Connector
     inputSchema: sitemap ? obj({ site_url: SITE_URL, sitemap_url: SITE_URL }, ["site_url", "sitemap_url"]) : obj({ site_url: SITE_URL }, ["site_url"]),
     handler: operation(function* ({ env }, args) {
       const siteUrl = bingUrl(args.site_url);
+      if (method === "AddSite") return yield* addBingSite(env, siteUrl);
       const body: Record<string, string> = sitemap ? { siteUrl, feedUrl: bingUrl(args.sitemap_url) } : { siteUrl };
       const result = yield* bingCall(env, method, undefined, body);
-      if (method === "VerifySite") return { site_url: siteUrl, verified: result === true };
-      if (method === "SubmitFeed") return { site_url: siteUrl, submitted: body.feedUrl };
-      const sites = yield* bingCall(env, "GetUserSites");
-      const site = Array.isArray(sites) ? sites.find(item => isRecord(item) && URL.parse(str(item.Url))?.href === siteUrl) : undefined;
-      const code = isRecord(site) ? str(site.AuthenticationCode) : "";
-      const proof = /^[a-f0-9]{32}$/i.test(code) ? `<meta name="msvalidate.01" content="${code}">` : null;
-      return { site_url: siteUrl, site: site ?? null, meta_tag: proof };
+      if (method === "VerifySite") return { site_url: siteUrl, verified: result === true, state: result === true ? "verified" : "pending_proof" };
+      return { site_url: siteUrl, submitted: body.feedUrl };
     }),
   };
 }
@@ -126,18 +145,32 @@ function bingRead(name: string, method: string, description: string, field: stri
   };
 }
 
+// Preflight before reserving a review. A rejected quota check leaves the action pending.
+export const planBingUrls = operation(function* (env: Parameters<typeof bingCall>[0], args: Record<string, unknown>) {
+  const siteUrl = bingUrl(args.site_url);
+  if (!Array.isArray(args.urls) || !args.urls.length || args.urls.length > 500)
+    return yield* fail("Submit between 1 and 500 URLs per request.");
+  const urlList = [...new Set(args.urls.map(url => propertyPage(siteUrl, url)))];
+  const data = yield* bingCall(env, "GetUrlSubmissionQuota", siteUrl);
+  if (!isRecord(data) || typeof data.DailyQuota !== "number" || typeof data.MonthlyQuota !== "number")
+    return yield* fail("Bing did not confirm the remaining submission quota. Check the connection.");
+  const daily = data.DailyQuota;
+  const monthly = data.MonthlyQuota;
+  if (Math.min(daily, monthly) < urlList.length)
+    return yield* fail("The request exceeds Bing's remaining submission quota. No URLs were sent.");
+  return operation(function* () {
+    yield* bingCall(env, "SubmitUrlBatch", undefined, { siteUrl, urlList });
+    return { site_url: siteUrl, submitted: urlList.length, quota_consumed: urlList.length, quota_before: { daily, monthly } };
+  });
+});
+
 const submitUrls: ConnectorPack["tools"][number] = {
   name: "bing_submit_urls", namespace: "bing", write: true,
-  description: "Submit one or up to 500 changed URLs from a verified Bing site. Check the site's URL submission quota first.",
+  description: "Check quota and submit up to 500 changed URLs from one verified Bing site. Returns the quota before submission and the count of accepted unique URLs.",
   inputSchema: obj({ site_url: SITE_URL, urls: { type: "array", items: pageSchema, minItems: 1, maxItems: 500 } }, ["site_url", "urls"]),
   handler: operation(function* ({ env }, args) {
-    const siteUrl = bingUrl(args.site_url);
-    if (!Array.isArray(args.urls) || !args.urls.length || args.urls.length > 500) {
-      return yield* fail("Submit between 1 and 500 URLs per request.");
-    }
-    const urlList = [...new Set(args.urls.map(url => propertyPage(siteUrl, url)))];
-    yield* bingCall(env, "SubmitUrlBatch", undefined, { siteUrl, urlList });
-    return { site_url: siteUrl, submitted: urlList.length };
+    const send = yield* planBingUrls(env, args);
+    return yield* send();
   }),
 };
 
@@ -315,7 +348,7 @@ export const bingPack: ConnectorPack = {
       description: "List every site verified in Bing Webmaster Tools for this API key.",
       inputSchema: obj(),
       write: false,
-      handler: (ctx) => bingCall(ctx.env, "GetUserSites"),
+      handler: (ctx) => Effect.map(bingSites(ctx.env), sites => sites.map(({ Url, IsVerified }) => ({ Url, IsVerified }))),
     },
     bingWrite("bing_add_site", "AddSite", "Register a site and return its verification data. Publish the proof before calling bing.verify_site."),
     bingWrite("bing_verify_site", "VerifySite", "Ask Bing to check the published verification proof."),

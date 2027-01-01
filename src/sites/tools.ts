@@ -25,7 +25,7 @@ import { SOURCES, REVIEW_STATES } from "../signals/model";
 import { brief, opportunity, reviewFinding } from "../signals/brief";
 import { getReport, refreshReports, reportHistory } from "../signals/store";
 import { obj, type ToolDef } from "../registry";
-import { CHANGE_KINDS, PROVIDERS } from "./model";
+import { CHANGE_KINDS, PROVIDERS, QUESTION_STYLES } from "./model";
 import { changesFor, getChange, getSite, listChanges, listSites, recordChange, saveSite } from "./store";
 
 const text = { type: "string" };
@@ -33,7 +33,7 @@ const strings = { type: "array", items: text };
 const source = { type: "string", enum: Object.keys(SOURCES) };
 const number = { type: "integer" };
 const profile = obj({
-  audience: text, offering: text, market: text, goal: text,
+  question_style: { type: "string", enum: QUESTION_STYLES }, audience: text, offering: text, market: text, goal: text,
   topics: strings, aliases: strings, competitors: strings, facts: strings,
 });
 const properties = obj(Object.fromEntries(PROVIDERS.map(ns => [ns, text])));

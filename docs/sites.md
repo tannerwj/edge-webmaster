@@ -13,17 +13,32 @@ For several websites, use the [portfolio import guide](start.md#start-with-a-bri
 
 | Access | Reads | Additional capabilities for a writer |
 | --- | --- | --- |
-| One website | A saved site's workspace, including inventory, research, changes and permitted reports. No raw provider methods. | Update this site's data and collect reports. No property changes, direct submissions or paid runs. |
+| One website | A saved site's workspace, including inventory, research, changes and permitted reports. No raw provider reads. | Update this site's data, collect reports and propose submissions. Optional setup for missing properties. No manual remapping, direct submissions or paid runs. |
 | Workspace and provider reads | Permitted sites plus raw provider reads. A shared domain property can include other hosts. | Update workspace data and collect reports. No property changes, direct submissions or paid runs. |
-| Direct tools | Permitted workspace data and provider reads. | Use connected provider writes and delegated paid runs within the grant. Only an unrestricted writer can set property links. |
+| Direct tools | Permitted workspace data and provider reads. | Use connected provider writes and delegated paid runs within the grant. Only an unrestricted writer can set links manually. |
 
 One website pins the current property IDs at consent. Changing the profile to another mapping never extends an existing grant to the new property. Reconnect to add it. An OAuth website grant includes all current links and PageSpeed. Use a token to select a subset. The workspace is shared, so another agent's notes, evidence and change history can include references to other sites. Provider report collection uses read quota.
 
 For a token created through the administrator API, send `mode: "site"` with `site_url`, the current `revision` and an optional `providers` array. Omit `grants` in this mode. Use `mode: "review"` for workspace access with raw provider reads. Legacy connections and token creation requests without a mode retain direct access within their existing scopes and grants.
 
+For [property setup](../DEPLOY.md#onboard-a-website-from-an-agent), add the optional `onboarding` object when issuing a one-website write token. For example, to grant setup for all four services on a site without links, send the current site revision and replace the parent Analytics account ID with your own.
+
+```json
+{
+  "name": "Site launch",
+  "mode": "site",
+  "scope": "write",
+  "site_url": "https://example.com/",
+  "revision": 1,
+  "onboarding": { "gsc": "domain", "bing": true, "ga4": "123456", "indexnow": true }
+}
+```
+
+Omit services that are already linked. For Search Console, `"prefix"` uses a file, `"domain"` gives the agent a TXT record and `"domain_cloudflare"` permits adding that TXT to the matching Cloudflare zone. Other grants do not acquire the new report access. Check `can_setup` for automatic links and `can_link` for manual changes. Use a fresh grant if the owner changes a mapping.
+
 **Find sites** checks selected providers on demand. Results distinguish exact origins, domain properties, parent zones, URL prefixes and GA4 web stream defaults. Confirm live hostnames and tags separately. Broad or ambiguous matches are left unselected. Each selected row needs a brand name. Up to twenty sites can be added per page. Existing sites are never overwritten and a failed row can be retried separately.
 
-Agents can call `sites.discover({})` for candidate sites, followed by `sites.readiness({site_url})` on each saved site. Discovery can spend read quota and checks up to ten Analytics properties per request. Use the returned cursors for more results. Individual property grants and limited site lists rely on declared grants instead of listing the whole account. Readiness checks saved state without contacting providers. A scoped writer can add a profile with no property links. Only an unrestricted writer or administrator can set property links. See [Google Analytics web streams](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams/list).
+Agents can call `sites.discover({})` for candidate sites, followed by `sites.readiness({site_url})` on each saved site. Discovery can spend read quota and checks up to ten Analytics properties per request. Use the returned cursors for more results. Individual property grants and limited site lists rely on declared grants instead of listing the whole account. Readiness checks saved state without contacting providers. A scoped writer can add a profile with no property links. Only an unrestricted writer or administrator can set links manually. A setup grant links verified properties automatically. See [Google Analytics web streams](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams/list).
 
 For review or direct access, the following example grants a hostname and its Search Console domain property. A site grant alone does not expose Google reports, even when someone has already saved them. A provider grant alone does not reveal the local site. An empty list grants every property in its namespace. Unrestricted credentials can access all sites and connected providers.
 

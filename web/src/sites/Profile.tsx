@@ -66,7 +66,7 @@ export function ProfileForm({ site, connectors }: { site?: Site; connectors: Con
         site_url: domain, name: data.get("name"), revision: site?.revision,
         properties,
         profile: {
-          offering: data.get("offering"), audience: data.get("audience"), market: data.get("market"), goal: data.get("goal"),
+          question_style: data.get("question_style"), offering: data.get("offering"), audience: data.get("audience"), market: data.get("market"), goal: data.get("goal"),
           ...Object.fromEntries(lists.map(([key]) => [key, lines(field(data, key))])),
         },
       });
@@ -85,6 +85,10 @@ export function ProfileForm({ site, connectors }: { site?: Site; connectors: Con
         <label>Who you serve<textarea name="audience" rows={3} maxLength={700} defaultValue={profile?.audience} placeholder="Your ideal customer and their needs" /></label>
         <label>Target market<input name="market" maxLength={200} defaultValue={profile?.market} placeholder="United States, English" /></label>
         <label>Primary goal<input name="goal" maxLength={500} defaultValue={profile?.goal} placeholder="Increase qualified signups" /></label>
+        <label>Question style<select name="question_style" defaultValue={profile?.question_style ?? "commerce"}>
+          <option value="commerce">Commerce</option><option value="catalog">Catalog</option>
+          <option value="media">Media and entertainment</option><option value="informational">Informational</option>
+        </select></label>
         {lists.map(([key, label, placeholder]) => <label key={key}>{label} · one per line
           <textarea rows={3} name={key} defaultValue={profile?.[key].join("\n")} placeholder={placeholder} />
         </label>)}

@@ -1,5 +1,18 @@
 import type { Provider } from "./model";
 
+export interface Guidance {
+  owner_action_required: boolean;
+  reason: string;
+  instructions: string;
+  method?: string;
+  path?: string;
+  scopes?: string[];
+  site_url?: string;
+  account_id?: string;
+  property_id?: string;
+  measurement_id?: string;
+}
+
 export interface Match {
   provider: Provider;
   property: string;
@@ -30,6 +43,7 @@ export interface Discovery {
 }
 
 export interface Integration {
+  setup?: Guidance;
   provider: Provider | "pagespeed";
   state: "connect" | "link" | "collect" | "observed";
   property: string | null;
@@ -41,6 +55,8 @@ export interface Integration {
 }
 
 export interface Readiness {
+  can_setup?: string[];
+  owner_setup?: Partial<Record<"cloudflare" | "clarity", Guidance>>;
   site_url: string;
   missing_context: string[];
   coverage: { pages: number; prompts: number; answers: number; unreviewed: number; changes: number };

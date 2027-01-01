@@ -4,6 +4,7 @@ import { GOOGLE_CREDENTIAL_KEYS } from "../google";
 import { PACKS } from "../packs";
 import type { Env, ToolCtx } from "../registry";
 import { tokenStillActive } from "../store";
+import { setupGrants } from "../provisioning/state";
 import { isRecord, nowSec } from "../util";
 import type { Service, Target } from "./model";
 
@@ -36,6 +37,7 @@ export const checkActor = operation(function* (ctx: ToolCtx, actor: string, p: T
   }
   const active = yield* tokenStillActive(ctx.env, actor);
   if (active?.scope !== "write") return yield* fail("The proposing token expired or was revoked.");
-  const allowed = (ns: string, key: string) => !active.grants || active.grants[ns]?.length === 0 || active.grants[ns]?.includes(key);
+  const grants = active.onboarding ? yield* setupGrants(ctx.env, actor, active.grants!, active.onboarding) : active.grants;
+  const allowed = (ns: string, key: string) => !grants || grants[ns]?.length === 0 || grants[ns]?.includes(key);
   if (!allowed("sites", p.site_url) || !allowed(p.provider, p.property)) return yield* fail("The proposing agent's grants have changed.");
 });

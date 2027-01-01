@@ -12,8 +12,8 @@ export const WORKFLOWS = {
     description: "Check existing claims, reserve one task and submit verifiable evidence for review.",
   },
   site_onboarding: {
-    title: "Check a site's setup",
-    description: "Find missing connections, verify property scope and plan the first useful baseline.",
+    title: "Set up a website",
+    description: "Check permissions, verify and link approved services, queue submissions and collect the first reports.",
   },
   url_investigation: {
     title: "Investigate a page",

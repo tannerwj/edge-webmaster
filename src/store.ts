@@ -2,10 +2,12 @@ import { background } from "./effects/worker";
 import { operation, database, sha256Hex, type Program, type Steps } from "./effects/program";
 import type { Grants } from "./grants";
 import type { AccessMode, Env } from "./registry";
+import type { Onboarding } from "./sites/model";
 import { restricted, storedPermission, type Permission } from "./policy";
 import { nowSec, randomToken } from "./util";
 
 export interface AgentToken {
+  onboarding?: Onboarding;
   mode?: AccessMode;
   policy?: unknown;
   grants?: Grants | null;

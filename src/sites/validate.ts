@@ -1,5 +1,5 @@
 import { isRecord, OpError, str } from "../util";
-import { PROVIDERS, type Properties, type Profile, type Provider } from "./model";
+import { PROVIDERS, QUESTION_STYLES, type Properties, type Profile, type Provider } from "./model";
 
 export function textField(value: unknown, label: string, max = 200, required = false) {
   if (value !== undefined && typeof value !== "string") throw new OpError(`${label} must be text.`);
@@ -83,6 +83,7 @@ export function propertiesFor(value: unknown, site: string): Properties {
 export function profileFor(value: unknown): Profile {
   if (!isRecord(value)) throw new OpError("Profile must be an object.");
   return {
+    question_style: choice(value.question_style ?? "commerce", QUESTION_STYLES),
     audience: textField(value.audience, "Audience", 700),
     offering: textField(value.offering, "Offering", 700),
     goal: textField(value.goal, "Goal", 500),

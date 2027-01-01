@@ -78,7 +78,10 @@ assert.equal((await result("bing_get_url_backlinks", { ...args, url: urls[0] }, 
 assert.equal((await result("bing_get_url_info", { ...args, url: urls[0] }, read)).Url, urls[0]);
 assert.equal((await rawCall("bing_submit_urls", { ...args, urls }, read)).status, 403);
 assert.match((await rawCall("bing_submit_urls", { ...args, urls: ["https://other.example.com/"] })).result.content[0].text, /within the Bing property/);
-assert.equal((await result("bing_submit_urls", { ...args, urls: [...urls, ...urls] })).submitted, 1);
+const submitted = await result("bing_submit_urls", { ...args, urls: [...urls, ...urls] });
+assert.equal(submitted.submitted, 1);
+assert.equal(submitted.quota_consumed, 1);
+assert.deepEqual(submitted.quota_before, { daily: 10, monthly: 50 });
 const sitemap_url = site + "sitemap.xml";
 await result("bing_submit_sitemap", { ...args, sitemap_url });
 assert.deepEqual((await result("bing_list_sitemaps", args, read)).result, [sitemap_url]);

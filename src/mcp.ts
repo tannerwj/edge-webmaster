@@ -12,13 +12,14 @@ import { getPlaybook, playbookCatalog, playbookTool } from "./playbooks";
 import { SEARCH_TOOL, catalogPage } from "./catalog";
 import { PACKS } from "./packs";
 import { liveToolsFor } from "./runtime";
+import { setupHint } from "./provisioning/tools";
 import { toolDeclarations, type Env, type ToolDef } from "./registry";
 import { EXECUTE_WALL_SECONDS, runExecute } from "./sandbox";
 import { accessEmail } from "./access";
 import { authenticateAgentToken, touchToken, trackCall, type AgentToken } from "./store";
 import { json, isRecord, OpError, str } from "./util";
 
-export const VERSION = "0.20.1";
+export const VERSION = "0.21.0";
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MODERN_VERSION = "2026-07-28";
 const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: VERSION };
@@ -101,7 +102,7 @@ function isCodeMode(env: Env): boolean {
 }
 
 const toolsList = operation(function* (env: Env, auth: AgentToken): Steps<Record<string, unknown>> {
-  const tools = yield* liveToolsFor(env, auth.grants, auth.mode);
+  const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
   const visible = tools.filter((t) => !t.write || auth.scope === "write");
   const standard = [SEARCH_TOOL, executeToolDef(visible), rawToolDef(feedbackTool), rawToolDef(playbookTool)];
   return { tools: isCodeMode(env) ? standard : [...standard, ...visible.map(rawToolDef)] };
@@ -109,7 +110,7 @@ const toolsList = operation(function* (env: Env, auth: AgentToken): Steps<Record
 
 function unavailable(auth: AgentToken, id: RpcId, name: string) {
   if (auth.mode === "site" || auth.mode === "review" || auth.grants)
-    return rpcError(id, -32602, `Tool unavailable for this connection: ${name}. Check search_tools for permitted actions.`);
+    return rpcError(id, -32602, `Tool unavailable for this connection: ${name}. ` + (setupHint(name) || "Check search_tools for permitted actions."));
   if (!PACKS.some(p => p.tools.some(t => t.name === name))) return rpcError(id, -32602, `Unknown tool: ${name}`);
   return json({ jsonrpc: "2.0", id, result: {
     content: [{ type: "text", text: `Error: ${name} belongs to a connector that is not connected on this deployment. Finish its setup first.` }],
@@ -122,7 +123,7 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
   const args = isRecord(params.arguments) ? params.arguments : {};
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
   if (name === "search_tools") {
-    const tools = yield* liveToolsFor(env, auth.grants, auth.mode);
+    const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
     const visible = tools.filter(t => !t.write || auth.scope === "write");
     try { return ok(catalogPage([...visible, feedbackTool, playbookTool], args)); }
     catch (error) {
@@ -131,9 +132,9 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
     }
   }
   if (name === "execute") {
-    return ok(yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode }));
+    return ok(yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode, onboarding: auth.onboarding }));
   }
-  const tools = yield* liveToolsFor(env, auth.grants, auth.mode);
+  const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
   const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
   if (!tool) return unavailable(auth, id, name);
   if (tool.write && tool !== feedbackTool && auth.scope !== "write") {
@@ -159,11 +160,12 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
   });
 });
 
-function simpleResult(body: RpcBody, { scope, mode }: AgentToken): unknown {
+function simpleResult(body: RpcBody, { scope, mode, onboarding }: AgentToken): unknown {
   const instructions = INSTRUCTIONS + (scope === "write"
     ? " This connection has read and write access to its permitted tools. Use search_tools to discover available write operations."
     : " This connection has read-only access to its permitted webmaster tools.") +
-    (mode === "site" ? " This agent uses one pinned website and its site reports. Direct connector tools and paid calls are unavailable." :
+    (onboarding ? " One website with setup enabled for " + Object.keys(onboarding).join(", ") + ". Start with sites.readiness and the site_onboarding playbook. Use sites.propose_action for owner review after all links are complete. Direct submissions and paid calls are unavailable." :
+      mode === "site" ? " This agent uses one pinned website and its site reports. Direct connector tools and paid calls are unavailable." :
       mode === "review" ? " Direct provider writes, property remapping and paid calls are unavailable." : "");
   switch (body.method) {
     case "initialize": {

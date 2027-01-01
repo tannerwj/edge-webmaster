@@ -1,4 +1,4 @@
-import { WebsiteAccess, accessLabels, type WebsiteGrant } from "../components/WebsiteAccess";
+import { SetupSummary, WebsiteAccess, accessLabels, type WebsiteGrant } from "../components/WebsiteAccess";
 import { AgentConnections } from "./AgentConnections";
 import { TokenGrants, type Selections } from "../components/TokenGrants";
 import { useCallback, useEffect, useState } from "react";
@@ -77,7 +77,10 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
           <form onSubmit={e => { e.preventDefault(); void create(); }}>
             <div className="setup-controls">
               <label>Token name<input placeholder="e.g. Search assistant" value={name} onChange={e => setName(e.target.value)} /></label>
-              <label>Permissions<select value={scope} onChange={e => setScope(e.target.value)}>
+              <label>Permissions<select value={scope} onChange={e => {
+                setScope(e.target.value);
+                if (website) setWebsite({ ...website, onboarding: undefined });
+              }}>
                 <option value="read">Read reports</option><option value="write">Read and write</option>
               </select></label>
               <label>Expires in<select value={days} onChange={e => setDays(Number(e.target.value))}>
@@ -88,12 +91,12 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
               {Object.entries(accessLabels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
             </select></label>
             <p className="small muted">{mode === "site"
-              ? "Only this site's workspace tools. Raw provider tools and paid runs are unavailable."
+              ? "This website's workspace and any setup you select below. No direct submissions or paid runs."
               : "Connector reads can include every host in a shared property. Choose One website for a single host."}</p>
             {scope === "write" && <p className="small">{mode === "direct"
               ? "Direct writers can change connected services, submit URLs and use delegated budgets within their grants."
-              : "Writers can update workspace data and collect reports. Provider changes require a separate approval."}</p>}
-            {mode === "site" ? <WebsiteAccess initial={initial} value={website} change={setWebsite} /> :
+              : "Writers can update workspace data, collect reports and queue submissions for review."}</p>}
+            {mode === "site" ? <WebsiteAccess initial={initial} value={website} change={setWebsite} write={scope === "write"} /> :
               <TokenGrants connectors={connectors} selected={selected} change={setSelected} />}
             <button disabled={creating || (mode === "site" ? !website : selected !== null && !Object.keys(selected).length)}>{creating ? "Creating…" : "Create token"}</button>
           </form>
@@ -119,6 +122,7 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
               {tokens.map(t => <li key={t.id}>
                 <div><strong>{t.name}</strong><small>{accessLabels[t.mode ?? "direct"]} · {t.scope === "write" ? "Read and write" : "Read reports"} · {t.expires_at ? `${t.expires_at * 1000 <= Date.now() ? "Expired" : "Expires"} ${fmtDate(t.expires_at)}` : "No expiry (existing token)"}</small>
                   <small>{t.grants ? Object.entries(t.grants).map(([ns, sites]) => ns + " · " + (sites.join(", ") || (t.mode === "site" ? "website only" : "all properties"))).join(" / ") : "All connectors"}</small>
+                  <SetupSummary setup={t.onboarding} />
                 </div>
                 <button type="button" className="danger" aria-label={`Revoke ${t.name}`} onClick={() => void revoke(t.id)}>Revoke</button>
               </li>)}
