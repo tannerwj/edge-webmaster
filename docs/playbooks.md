@@ -19,7 +19,7 @@ In **Sites**, open a website and find **Delegate a task**. Select a playbook and
 | `log_investigation` | Failed requests and crawler or referral signals from locally summarized server logs |
 | `traffic_investigation` | Affected paths, error timing and a follow-up window for HTTP traffic changes |
 | `release_review` | Confirmed release details, changed URLs and any owner review links |
-| `visibility_study` | Buyer questions and a balanced sampling plan |
+| `visibility_study` | Five audience questions from real site evidence and a repeatable sampling plan |
 | `bing_ai_review` | Matched changes in exported Bing AI citations and the URLs to investigate |
 | `answer_map` | The page answering a buyer’s question, observed search terms and missing firsthand evidence |
 | `source_review` | A shortlist of sources to verify, uncovered questions and an alternative under the same constraints |

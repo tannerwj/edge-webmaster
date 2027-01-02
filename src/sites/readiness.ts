@@ -5,6 +5,7 @@ import { operation, database, type Steps } from "../effects/program";
 import { brandKey, brandList } from "../visibility/brands";
 import { PACKS } from "../packs";
 import { guidance, otherConnections } from "../provisioning/guidance";
+import { checkDns } from "../provisioning/dns";
 import { progress } from "../provisioning/state";
 import type { ToolCtx } from "../registry";
 import { SOURCES, type Source } from "../signals/model";
@@ -70,7 +71,13 @@ function tasks(view: Omit<Readiness, "next">) {
 }
 
 const readiness = operation(function* (ctx: ToolCtx, args: Args): Steps<Readiness> {
-  return yield* setupFor(ctx, yield* getSite(ctx, args));
+  const view = yield* setupFor(ctx, yield* getSite(ctx, args));
+  const setup = view.integrations.find(i => i.provider === "gsc")?.setup;
+  if (setup?.dns) {
+    if (args.check_dns === true) yield* checkDns(ctx, view.site_url, setup);
+    else setup.instructions = "Cloudflare access is unchecked. Call sites.readiness with check_dns=true to test zone and record visibility. " + setup.instructions;
+  }
+  return view;
 });
 
 export const setupFor = operation(function* (ctx: ToolCtx, site: Site): Steps<Readiness> {
@@ -82,14 +89,16 @@ export const setupFor = operation(function* (ctx: ToolCtx, site: Site): Steps<Re
   const rows = ctx.onboarding ? yield* progress(ctx.env, ctx.tokenId, site.site_url) : [];
   for (const item of integrations) item.setup = guidance(ctx, site.site_url, item, rows);
   const fields = ["goal", "offering", "audience", "market"] as const;
+  const setup_grants = Object.keys(ctx.onboarding ?? {});
   const view = { site_url: site.site_url,
     can_submit: ctx.mode === "site" && ctx.scope === "write" ? permittedSubmissions(ctx.submissions, site.properties) : [],
     scope_note: ctx.grants ? "Integrations show only this grant's report and setup permissions. Reconnecting can hide links without removing them. Check owner_setup for providers outside this grant." : undefined,
-    can_setup: Object.keys(ctx.onboarding ?? {}), missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
+    setup_grants, can_setup: setup_grants.filter(ns => !rows.some(r => r.provider === ns && ["retired","linked","uncertain"].includes(r.state))),
+    missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
     can_link: ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"), can_collect: ctx.scope === "write", integrations };
   return { ...view, owner_setup: ctx.mode === "site" ? otherConnections(integrations) : undefined, next: tasks(view) };
 });
 
 export const readinessTool = siteTool("readiness",
-  "Read setup permissions and next steps per integration. can_link covers manual remapping. can_setup providers auto-link after verification or stream creation. can_submit lists immediate sites.submit_action operations. Other submissions require owner review via sites.propose_action. Uses stored state only.",
-  readiness);
+  "Read next steps. setup_grants lists permissions. can_setup excludes completed or retired setups. can_link covers manual remapping. can_submit permits immediate sites.submit_action. Otherwise use sites.propose_action. Local unless check_dns=true for approved Google TXT setup.",
+  readiness, { check_dns: { type: "boolean", description: "Check exact Cloudflare zone and TXT read access. Never writes DNS or returns records. Cannot confirm DNS Write." } });

@@ -44,8 +44,8 @@ export const WORKFLOWS = {
     description: "Check changed URLs, record evidence and prepare any justified submission for owner review.",
   },
   visibility_study: {
-    title: "Design a buyer question study",
-    description: "Choose commercial questions, fix a repeatable sampling plan and check what evidence is missing.",
+    title: "Measure AI answer visibility",
+    description: "Choose audience questions, set a repeatable sampling plan and check what evidence is missing.",
   },
   bing_ai_review: {
     title: "Trace Bing AI citations",

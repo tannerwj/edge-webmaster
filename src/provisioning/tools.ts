@@ -55,7 +55,7 @@ function scopedTool(pack: ConnectorPack, tool: ToolDef): ToolDef {
   const required = Array.isArray(schema.required) ? schema.required : [];
   const ga = tool.namespace === "ga4";
   const prepare = ["bing_add_site", "gsc_get_verification_proof", "gsc_publish_verification_txt", "indexnow_prepare_site"].includes(tool.name);
-  const external = { external_id: { type: "string", description: "Stable ID for identical retries of this step." } };
+  const external = { external_id: { type: "string", description: "Non-secret retry label. Reuse for this step including fallback from TXT publishing to proof retrieval. Never use proof values or keys." } };
   const properties = isRecord(schema.properties) ? schema.properties : {};
   const description = ga ? "Create once under the approved Analytics account. Only the property created by this grant can receive its web stream." : tool.description;
   return { ...tool, description: description + " One site only. Successful verification or stream creation links the new property automatically.",

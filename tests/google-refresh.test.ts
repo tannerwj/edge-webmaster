@@ -424,20 +424,39 @@ describe("Google report execution", () => {
     let other = stream(site_url+"path","55");
     let target = stream(site_url,"22");
     let report: object = {rowCount:0};
+    let history: object = {rowCount:0};
     let count = 0;
     const client: typeof fetch = async (url,init) => {
       if (url === "https://oauth2.googleapis.com/token") return Response.json({access_token:"test"});
       if (typeof url === "string" && url.startsWith("https://analyticsadmin.")) {
         return Response.json(url.includes("pageToken=more") ? {dataStreams:[target]} : {dataStreams:[other],nextPageToken:"more"});
       }
-      expect(url).toMatch(/321:runRealtimeReport$/);
       const request = JSON.parse(init?.body as string);
+      if (typeof url === "string" && url.endsWith("321:runReport")) {
+        expect(request.dimensionFilter.andGroup.expressions.map((x:{filter:{stringFilter:{value:string}}})=>x.filter.stringFilter.value)).toEqual(["22",new URL(site_url).hostname]);
+        expect(request.dateRanges[0].startDate).toBe("89daysAgo");
+        expect(request.limit).toBe("1");
+        expect(request.orderBys[0]).toEqual({dimension:{dimensionName:"dateHourMinute"},desc:true});
+        return Response.json(history);
+      }
+      expect(url).toMatch(/321:runRealtimeReport$/);
       expect(request.dimensionFilter.filter).toEqual({fieldName:"streamId",stringFilter:{matchType:"EXACT",value:"22"}});
       count++;
       return Response.json(report);
     };
     const check = () => Effect.runPromise(Effect.provideService(realtime(ctx.env,"321",site_url),HttpClient,client));
-    expect(await check()).toMatchObject({minutes:30,stream_id:"22",state:"no_recent_events",event_count:null});
+    expect(await check()).toMatchObject({minutes:30,stream_id:"22",state:"no_recent_events",event_count:null,
+      history:{state:"no_data",days:90,last_event_minute:null}});
+    const past = (host:string) => ({rowCount:3,metadata:{timeZone:"America/Denver"},rows:[{
+      dimensionValues:["22",host,"202612301107"].map(value=>({value})),metricValues:[{value:"1"}]}]});
+    history=past(new URL(site_url).hostname);
+    expect(await check()).toMatchObject({history:{state:"observed",last_event_minute:"2026-12-30T11:07",time_zone:"America/Denver"}});
+    history=past("private.example");
+    const mismatch=await check();
+    expect(mismatch.history?.state).toBe("unavailable");
+    expect(JSON.stringify(mismatch)).not.toContain("private.example");
+    history={rowCount:0,metadata:{subjectToThresholding:true}};
+    expect((await check()).history?.state).toBe("unavailable");
     report = {rows:[{dimensionValues:[{value:"99"}],metricValues:["3","5","2"].map(value=>({value}))}]};
     await expect(check()).rejects.toThrow(/did not confirm/);
     other = stream(site_url,"56");
@@ -445,7 +464,7 @@ describe("Google report execution", () => {
     other = stream("https://elsewhere.example.org/","57");
     target = stream("http://reports.example.org/","58");
     await expect(check()).rejects.toThrow(/No matching/);
-    expect(count).toBe(2);
+    expect(count).toBe(5);
     expect(db.prepare("SELECT * FROM site_reports").all()).toEqual([]);
   });
 

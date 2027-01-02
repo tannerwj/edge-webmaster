@@ -84,7 +84,7 @@ export const siteTools: ToolDef[] = [
     opportunity,{id:text},["id"]),
   siteTool("get_brief", "Read latest saved source summaries and ranked opportunities. Only returns evidence for the site's current mapping and your provider grants.",
     brief, { include_reviewed: { type: "boolean" }, limit: number }),
-  siteTool("realtime", "Read the last 30 minutes of GA4 activity for the unique web stream matching this site's exact HTTPS root. No archived report. Shared streams can include other hosts.",
+  siteTool("realtime", "Check 30 minutes of GA4 events for the matching web stream (may include other hosts). If quiet, query up to 90 days for the last reported minute on this exact host and stream. No data is inconclusive. Saves nothing.",
     operation(function* (ctx, args) {
       const site = yield* getSite(ctx, args);
       if (!site.properties.ga4) return yield* fail("Link GA4 and grant access for this website. Check sites.readiness.");

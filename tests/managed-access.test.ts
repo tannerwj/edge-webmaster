@@ -58,7 +58,8 @@ describe("website delegation", () => {
     expect(page.structuredContent.tools).toEqual([]);
     expect(page.structuredContent.unavailable[0]).toMatchObject({proxy:"ga4.create_property", available:false,
       required_grant:{mode:"site",scope:"write",parent_account_required:true}});
-    expect(page.content[1]?.text).toContain("parent Google Analytics account");
+    expect(page.content[0]?.text).toContain("parent Google Analytics account");
+    expect(JSON.parse(page.content[0]!.text)[0]).toMatchObject({available:false,requested_method:"ga4.create_property"});
     expect(catalogPage([], {namespace:"ga4"}).structuredContent.unavailable).toHaveLength(2);
     expect(catalogPage([], {namespace:"ga4",access:"read"}).structuredContent.unavailable).toEqual([]);
     expect(catalogPage([submissionTool("all")],{query:"sites.submit_action"}).structuredContent.unavailable).toEqual([]);

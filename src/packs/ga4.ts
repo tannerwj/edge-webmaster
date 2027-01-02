@@ -1,4 +1,5 @@
-import { operation, fail } from "../effects/program";
+import * as Effect from "effect/Effect";
+import { operation, fail, validate } from "../effects/program";
 import { acquisitionTool, analyticsTable } from "../signals/acquisition";
 import { googleConfigured, googleFetch, googleReport, withGoogleReads } from "../google";
 import { connectorReads, obj, type ConnectorPack, type Env, type ToolCtx } from "../registry";
@@ -109,6 +110,33 @@ const webStreams = operation(function* (env: Env, args: Record<string, unknown>)
   return { streams, next: str(data.nextPageToken) || null };
 });
 
+function exact(fieldName: string, value: string) {
+  return { filter: { fieldName, stringFilter: { matchType: "EXACT", value } } };
+}
+
+const lastActivity = operation(function* (env: Env, resource: string, stream: string, host: string) {
+  const dimensions = ["streamId", "hostName", "dateHourMinute"];
+  const data = yield* googleReport(env, DATA + "/" + resource + ":runReport", {
+    dimensions: dimensions.map(name => ({ name })), metrics: [{ name: "eventCount" }],
+    dateRanges: [{ startDate: "89daysAgo", endDate: "today" }],
+    dimensionFilter: { andGroup: { expressions: [exact("streamId", stream), exact("hostName", host)] } },
+    orderBys: [{ dimension: { dimensionName: "dateHourMinute" }, desc: true }], limit: "1",
+  });
+  return yield* validate(() => {
+    const row = analyticsTable(data, dimensions, 1, ["eventCount"]).rows[0];
+    const metadata = isRecord(data.metadata) ? data.metadata : {};
+    if (!row && !metadata.subjectToThresholding)
+      return { state: "no_data", last_event_minute: null };
+    const minute = str(row?.dateHourMinute);
+    const local = minute.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3T$4:$5");
+    const time_zone = str(metadata.timeZone);
+    if (row?.streamId !== stream || str(row.hostName).toLowerCase() !== host || !(Number(row.event_count) > 0) ||
+        !/^[a-zA-Z0-9_/+-]{1,64}$/.test(time_zone) || !/^\d{12}$/.test(minute) || !Number.isFinite(Date.parse(local + "Z")))
+      throw new OpError("Could not confirm GA4 history.");
+    return { state: "observed", last_event_minute: local, time_zone };
+  });
+});
+
 const activity = operation(function* (env: Env, property: string, site: string) {
   const resource = propertyPath({ property_id: property });
   const stream = yield* matchingResources(env, ADMIN + "/" + resource + "/dataStreams", "dataStreams", row =>
@@ -119,16 +147,23 @@ const activity = operation(function* (env: Env, property: string, site: string) 
   const measures = ["activeUsers", "eventCount", "screenPageViews"];
   const data = yield* googleReport(env, DATA + "/" + resource + ":runRealtimeReport", {
     dimensions: [{ name: "streamId" }], metrics: measures.map(name => ({ name })), limit: "1",
-    dimensionFilter: { filter: { fieldName: "streamId", stringFilter: { matchType: "EXACT", value: streamId } } },
+    dimensionFilter: exact("streamId", streamId),
   });
   const { rows, capped } = analyticsTable(data, ["streamId"], 1, measures);
   const row = rows[0];
   if (capped || (row && row.streamId !== streamId)) return yield* fail("GA4 did not confirm the requested stream. No counts returned.");
   const events = Number(row?.event_count ?? 0);
+  const history = events > 0 ? undefined : yield* Effect.orElseSucceed(lastActivity(env, resource, streamId, new URL(site).hostname),
+    () => ({ state: "unavailable", last_event_minute: null }));
+  const diagnostic = history?.state === "observed" && "time_zone" in history
+    ? "Last reported event on this host and stream at " + history.last_event_minute?.replace("T", " ") + " " + history.time_zone + ". The current tag is unconfirmed."
+    : history?.state === "no_data" ? "No events reported for this host and stream in 90 days. Processing can take 24–48 hours."
+    : "Could not confirm historical activity on this host. Retry later.";
   return { site_url: site, stream_id: streamId, minutes: 30, state: events > 0 ? "receiving" : "no_recent_events",
     active_users: row?.active_users ?? null, event_count: row?.event_count ?? null, page_views: row?.screen_page_views ?? null,
+    history: history && { ...history, days: 90 },
     note: events > 0 ? "GA4 received events on this stream. Shared tags can send events from other hosts." :
-      "No events visible on this stream in the last 30 minutes. Check a consented visit, the tag and any blockers, then retry in a few minutes." };
+      diagnostic + " Test a consented visit, check the tag and browser blockers, then retry in a few minutes." };
 });
 
 export function realtime(env: Env, property: string, site: string) {

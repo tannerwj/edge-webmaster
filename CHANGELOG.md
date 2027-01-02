@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0 — 2027-01-01
+
+- Put common site methods first in discovery. Explain unavailable setup and submission methods and scoped alternatives in the first text result. Keep blocked methods out of the callable catalog.
+- Check Cloudflare zone and record visibility on request without publishing. Separate outstanding setup from existing permissions and return retry labels on the original connection. Apply `0027_setup_retries.sql` before upgrading.
+- When GA4 Realtime is quiet, check the latest reported event minute for the exact hostname and stream over 90 days. Keep missing data and failed checks distinct.
+- Update onboarding, site check-in and visibility playbooks for agents that use their existing site data and task trackers.
+
 ## 0.24.0 — 2027-01-01
 
 - Match same-name OAuth connections by code, approval time, session start, latest tool result and assigned websites. Search, sort, rename and confirm the exact connection before revocation. Agents can report their own code using `search_tools`.

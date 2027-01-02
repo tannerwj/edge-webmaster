@@ -21,6 +21,8 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 ## Give an agent a site to manage
 
+[Give your agent a standing brief](docs/start.md#when-your-agent-already-knows-the-site). Start with `sites.list_sites`, `sites.readiness` and `sites.check_in`. Your agent can use the site repository, CMS and its own task history alongside provider reports. Importing inventory and tasks is optional.
+
 [Take a visual tour](docs/tour.md) or [start with your first site and agent](docs/start.md). Use **Sites → Import sites** to give your website agents a draft template and review up to 20 briefs, property mappings, page lists and sets of buyer questions together. Existing websites are skipped.
 
 When connecting an agent, choose a saved website, **New website** to enter a domain, or **Multiple websites** to combine saved hosts and new domains. Approval saves new sites. For an agent managing several websites, assign each exact host. New sites added later stay private until assigned. In **Agent access**, search for a domain, label or connection code and sort by activity or approval date. Ask the agent for `connection_code` from `search_tools` to identify a particular connection. Use **Manage websites** to label a connection and add, remove or edit one website at a time.

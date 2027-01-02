@@ -69,7 +69,7 @@ export function getPlaybook(name: string, args: Record<string, unknown>) {
 export const playbookTool: ToolDef = {
   name: "get_playbook",
   namespace: "playbook",
-  description: "List available workflows or retrieve one by name. Start with portfolio_review, site_check_in, release_review, visibility_study or recommendation_gaps.",
+  description: "List available workflows or retrieve one by name. Start with site_onboarding for a new domain or site_check_in for an existing site. Use visibility_study to sample AI answers.",
   inputSchema: obj({
     name: { type: "string", description: "Playbook name. Leave blank to list available playbooks." },
     site_url: { type: "string", description: "Saved HTTPS website. The performance_review and content_opportunities workflows take a Search Console property." },

@@ -12,6 +12,13 @@ export interface Guidance {
   account_id?: string;
   property_id?: string;
   measurement_id?: string;
+  external_id?: string;
+  dns?: {
+    zone: "unchecked" | "unavailable" | "confirmed";
+    records_read: "unchecked" | "unavailable" | "confirmed";
+    write: "unverified";
+    optional_method?: "gsc.publish_verification_txt";
+  };
 }
 
 export interface Match {
@@ -57,6 +64,7 @@ export interface Integration {
 
 export interface Readiness {
   can_setup?: string[];
+  setup_grants?: string[];
   can_submit?: Operation[];
   scope_note?: string;
   owner_setup?: Partial<Record<Provider, Guidance>>;

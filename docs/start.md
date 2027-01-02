@@ -2,6 +2,23 @@
 
 [Preview the workflow with sample websites](tour.md) or open **Sites** on your deployment. Choose one host that you control. Check where the live homepage lands first. `example.com` and `www.example.com` have separate workspaces.
 
+## When your agent already knows the site
+
+The repository, CMS, catalog and existing task tracker can stay where they are. Give the agent the appropriate [website access](sites.md#set-up-access). A saved domain lets it check provider permissions and links without copying your site inventory into Edge Webmaster.
+
+Here is a standing brief for an agent managing several websites.
+
+> Manage the websites assigned to you. Use each site's source of truth to decide what matters. Check search and AI visibility, investigate gaps and make improvements within your permissions. Verify the results against comparable periods and tell me weekly what changed, what worked and what you will check next. Ask me only for decisions you cannot make, new access or spending outside your budget.
+
+Use your existing agent's scheduling and reporting tools for that cadence. In MCP, call `search_tools` with an empty query for common methods. Start with this read-only snippet in `execute`.
+
+```js
+const { sites: assigned, next } = await sites.list_sites({})
+return { assigned, next }
+```
+
+Pass `next` as `after` to continue. For an assigned HTTPS root, use the top-level `get_playbook` with `name` set to `site_onboarding` for setup or `site_check_in` for ongoing work, and pass `site_url`. Pick only the steps that fit your goal. Use `sites.inspect_pages` to investigate selected URLs and `sites.realtime` to check Analytics. If the team already tracks work elsewhere, keep it there.
+
 ## Start with a brief
 
 If accounts are already connected, **Find sites** can read their property lists and suggest links. If you have site repositories or a list of domains, open **Import sites → Copy task for agent**. Give that task to the agents that know each website. You can also start with the JSON below. Replace the sample with your own information. Only the name and site URL are required.

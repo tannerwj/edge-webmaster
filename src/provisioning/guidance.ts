@@ -23,8 +23,14 @@ function connect({ provider, connection }: Pick<Integration, "provider" | "conne
     path, provider === "ga4" ? ["analytics.edit", "analytics.readonly"] : ["webmasters", "siteverification.verify_only"]);
 }
 
+function resumeId(provider: Service, row?: Progress) {
+  if (!row) return;
+  return (provider === "ga4" && row.property ? row.stream_external_id : row.external_id) ?? undefined;
+}
+
 function next(site: string, provider: Service, ctx: ToolCtx, row?: Progress): Guidance {
-  const common = { owner_action_required: false, reason: row?.state ?? "start", site_url: site };
+  const common = { owner_action_required: false, reason: row?.state ?? "start", site_url: site,
+    external_id: resumeId(provider, row) };
   if (row?.state === "retired" || row?.state === "uncertain")
     return owner(row.state, "Check the provider and site mapping before authorizing another setup. Do not repeat a creation with an uncertain outcome.", "/tokens");
   if (provider === "ga4") {
@@ -38,8 +44,9 @@ function next(site: string, provider: Service, ctx: ToolCtx, row?: Progress): Gu
   const domain = provider === "gsc" && ctx.onboarding?.gsc !== "prefix";
   if (domain && ctx.onboarding?.gsc === "domain_cloudflare")
     return { ...common, site_url: "sc-domain:" + new URL(site).hostname, scopes: ["Zone Read", "DNS Write"],
-      method: row ? "gsc.verify_site" : "gsc.publish_verification_txt",
-      instructions: "Publish Google's TXT via gsc.publish_verification_txt, then verify. If Cloudflare lacks access, use gsc.get_verification_proof with separate authorized DNS access." };
+      method: row ? "gsc.verify_site" : "gsc.get_verification_proof",
+      dns: { zone: "unchecked", records_read: "unchecked", write: "unverified" },
+      instructions: "If the TXT is already published, verify it. Otherwise use gsc.get_verification_proof with separate authorized DNS access. Reuse the same external_id for both methods, even after a failed publish." };
   const proof = { bing: "Bing homepage meta tag", gsc: domain ? "DNS TXT record" : "public verification file", indexnow: "IndexNow key file" }[provider];
   const prepare = { gsc: "gsc.get_verification_proof", bing: "bing.add_site", indexnow: "indexnow.prepare_site" }[provider];
   return { ...common, site_url: domain ? "sc-domain:" + new URL(site).hostname : site,
@@ -59,7 +66,8 @@ export function otherConnections(integrations: Integration[]) {
     const connection = provider === "cloudflare" ? "cloudflare-ai-crawl" : "microsoft-clarity";
     const step = connect({ provider, connection });
     steps[provider] = { ...step, reason: "outside_grant",
-      instructions: "Optional. Ask the owner to confirm the site link and report permission. If a connection is needed, follow these steps. " + step.instructions };
+      instructions: "Optional report access only. " + (provider === "cloudflare" ? "Google TXT permission is separate. See the GSC setup. " : "") +
+        "Ask the owner to confirm the site link and report permission. If a connection is needed, follow these steps. " + step.instructions };
   }
   return steps;
 }

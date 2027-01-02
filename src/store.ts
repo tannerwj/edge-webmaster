@@ -82,7 +82,7 @@ export function trackCall(
   return background(ctx, database(() => env.DB.prepare(
       "INSERT INTO mcp_calls (tool_name, started_at, duration_ms, success, error, token_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )
-      .bind(tool, Math.floor(startedAt / 1000), Date.now() - startedAt, error ? 0 : 1, error, tokenId)
+      .bind(tool, Math.floor(startedAt / 1000), Date.now() - startedAt, error ? 0 : 1, error?.split(" Expected external_id=")[0] ?? null, tokenId)
       .run()));
 }
 

@@ -6,15 +6,16 @@ import type { Args } from "../sites/store";
 import { textField } from "../sites/validate";
 import { isRecord } from "../util";
 import { publishTxt } from "./dns";
-import { advance, begin, receipt, type Receipt, type Target } from "./state";
+import { advance, begin, receipt, retryLabel, type Receipt, type Target } from "./state";
 
 const changed = "Setup changed. Refresh sites.readiness. Only the owner can change or approve an existing mapping.";
 const prepare = operation(function* (ctx: ToolCtx, t: Target, row: Receipt | null, args: Args, proof?: string) {
   const id = textField(args.external_id, "External ID", 180) || t.site;
   const signature = yield* sha256Hex(id);
-  const saved = row ?? (yield* begin(ctx, t, signature, proof)) ?? (yield* receipt(ctx, t.site, t.provider));
+  if (id === args.api_key || id.includes("google-site-verification=")) return yield* fail("Use a non-secret retry label for external_id.");
+  const saved = row ?? (yield* begin(ctx, t, signature, id, proof)) ?? (yield* receipt(ctx, t.site, t.provider));
   if (!saved || saved.state !== "prepared" || saved.credential !== t.credential) return yield* fail(changed);
-  if (saved.request !== signature) return yield* fail("Reuse the original external_id for this setup.");
+  if (saved.request !== signature) return yield* fail("Reuse the original external_id for this setup. The first preparation reserves it even if publishing fails." + retryLabel(saved.external_id));
   return saved;
 });
 
@@ -37,11 +38,12 @@ const verifyIndex = operation(function* (ctx: ToolCtx, t: Target, row: Receipt, 
 const requestProof = operation(function* (ctx: ToolCtx, t: Target, row: Receipt | null, tool: ToolDef, args: Args) {
   if (tool.name === "gsc_add_site") return yield* tool.handler(ctx, args);
   if (tool.name === "indexnow_prepare_site") return yield* prepareIndex(ctx, t, row, args);
+  if (row) yield* prepare(ctx, t, row, args);
   const proof = yield* tool.handler(ctx, args);
   if (t.provider === "bing" && (!isRecord(proof) || proof.verified || !proof.meta_tag))
     return yield* fail("Bing already verified this site or returned no proof. Ask the owner to check the Bing property.");
-  yield* prepare(ctx, t, row, args);
-  if (tool.name === "gsc_publish_verification_txt") return yield* publishTxt(ctx, t.site, proof);
+  const saved = row ?? (yield* prepare(ctx, t, row, args));
+  if (tool.name === "gsc_publish_verification_txt") return yield* publishTxt(ctx, t.site, proof, saved.external_id);
   return proof;
 });
 

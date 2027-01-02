@@ -35,7 +35,11 @@ describe("compact catalog", () => {
     expect(total).toBe(read.length);
     expect(next).toBe(5);
     expect(tools[0]).not.toHaveProperty("inputSchema");
-    expect(catalogPage(read, { offset: next, limit: 5 }).structuredContent.tools[0]?.name).toBe(read[5]?.name);
+    expect(tools.slice(0,3).map(t => t.proxy)).toEqual(["sites.list_sites","sites.readiness","sites.check_in"]);
+    const rest = catalogPage(read, { offset: next, limit: 5 }).structuredContent;
+    const names = [...tools, ...rest.tools].map(t => t.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(catalogPage(read, { limit: 10 }).structuredContent.tools.map(t => t.name).slice(0,names.length));
     expect(() => catalogPage(read, { offset: -1 })).toThrow();
     expect(() => catalogPage(read, { namespace: 1 })).toThrow();
     expect(() => catalogPage(read, { limit: 51 })).toThrow();

@@ -8,7 +8,7 @@ import type { ToolCtx } from "../registry";
 import type { Args } from "../sites/store";
 import { textField } from "../sites/validate";
 import { isRecord, str } from "../util";
-import { advance, begin, releaseCreation, type Receipt, type Target } from "./state";
+import { advance, begin, releaseCreation, retryLabel, type Receipt, type Target } from "./state";
 
 const uncertain = "GA4 creation is in progress or delivery is uncertain. Check Analytics Admin before retrying. The owner can confirm an existing property in the site profile.";
 
@@ -46,6 +46,8 @@ const record = operation(function* (ctx: ToolCtx, t: Target, stream: boolean, cl
 });
 
 const identify = operation(function* (ctx: ToolCtx, t: Target, row: Receipt | null, args: Args, stream: boolean) {
+  const expected = stream ? row?.stream_external_id : row?.external_id;
+  if (expected && !str(args.external_id).trim()) return yield* fail("Reuse the same external_id and settings." + retryLabel(expected));
   const external = textField(args.external_id, "Stable external_id", 180, true);
   const name = textField(args.display_name, "Display name", 100, true);
   const account = ctx.onboarding!.ga4!;
@@ -56,17 +58,19 @@ const identify = operation(function* (ctx: ToolCtx, t: Target, row: Receipt | nu
   const inputs = stream ? [id, t.site] : [account, str(args.time_zone).trim(), str(args.currency_code).trim().toUpperCase()];
   const signature = yield* sha256Hex(JSON.stringify([external, name, ...inputs]));
   const previous = stream ? row?.stream_request : row?.request;
-  if (previous && previous !== signature) return yield* fail("This setup already has a different request. Reuse the same external_id and settings.");
-  return signature;
+  if (previous && previous !== signature) return yield* fail("This setup already has a different request. Reuse the same external_id and settings." +
+    retryLabel(expected ?? null));
+  return { signature, external };
 });
 
 export const analytics = operation(function* (ctx: ToolCtx, t: Target, row: Receipt | null, args: Args, stream: boolean) {
-  const signature = yield* identify(ctx, t, row, args, stream);
+  const { signature, external } = yield* identify(ctx, t, row, args, stream);
   if (row?.state === "linked" || (!stream && row?.property)) return output(row, stream, false);
   if (stream ? row?.state !== "created" : row) return yield* fail(uncertain);
   const plan = yield* (stream ? planWebStream : planProperty)(ctx.env, args);
   if (plan.existing) return yield* fail("A matching GA4 resource already exists. Ask the owner to confirm its mapping. No link was added.");
-  const claim = stream ? advance(ctx, t, "created", { state: "streaming", stream_request: signature }) : begin(ctx, t, signature);
+  const claim = stream ? advance(ctx, t, "created", { state: "streaming", stream_request: signature, stream_external_id: external })
+    : begin(ctx, t, signature, external);
   const result = yield* withReceipt(claim, plan.create, (reserved, outcome) => record(ctx, t, stream, reserved, outcome));
   if (!result) return yield* fail(uncertain);
   return result;

@@ -57,11 +57,12 @@ export function onboardingResponse(url, init) {
     if (method === "DELETE" && path === google + "/sitemaps/" + root + "old-sitemap.xml") return ok();
     if (method === "GET" && path === google) return Response.json({permissionLevel:"siteUnverifiedUser"});
   }
-  if (url.hostname === "api.cloudflare.com" && new Headers(init.headers).get("authorization") === "Bearer dns-fixture") {
+  if (url.hostname === "api.cloudflare.com" && ["Bearer dns-fixture","Bearer zone-only"].includes(new Headers(init.headers).get("authorization"))) {
     const id = "f".repeat(32);
     const name = "dns.example.com";
     if (path === "/client/v4/zones" && url.searchParams.get("name") === name)
       return Response.json({success:true,result:[{name,id,status:"active"}]});
+    if (new Headers(init.headers).get("authorization") === "Bearer zone-only") return error("forbidden",403);
     if (path === "/client/v4/zones/" + id + "/dns_records") {
       if (method === "GET" && url.searchParams.get("name") === name && url.searchParams.get("type") === "TXT")
         return Response.json({result:[{name,type:"TXT",content:"unrelated-private-txt"},...txtRecord ? [txtRecord] : []]});
