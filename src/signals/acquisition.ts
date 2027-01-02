@@ -42,6 +42,14 @@ function unpackRow(row: unknown, names: string[], measures: string[]) {
   return item;
 }
 
+// Google can omit all zero-valued fields, even headers, for empty dimensionless totals.
+function emptyEnvelope(data: Record<string, unknown>, dimensions: string[], explicit: boolean) {
+  if (data.rowCount !== undefined) return data.rowCount === 0;
+  if (data.metricHeaders !== undefined || explicit) return true;
+  return !dimensions.length && data.kind === "analyticsData#runReport" && isRecord(data.metadata) &&
+    !!str(data.metadata.timeZone).trim() && /^[A-Z]{3}$/.test(str(data.metadata.currencyCode));
+}
+
 export function analyticsTable(data: Record<string, unknown>, names: string[], limit: number, measures = metrics) {
   const { rows, rowCount, metricHeaders, dimensionHeaders, metadata } = data;
   checkHeaders(metricHeaders, measures);
@@ -49,7 +57,7 @@ export function analyticsTable(data: Record<string, unknown>, names: string[], l
   if (rowCount !== undefined && (typeof rowCount !== "number" || !Number.isSafeInteger(rowCount) || rowCount < 0))
     throw malformed("row count");
   const empty = isRecord(metadata) && !!str(metadata.emptyReason).trim();
-  if (rows === undefined && (rowCount === 0 || (rowCount === undefined && (metricHeaders !== undefined || empty))))
+  if (rows === undefined && emptyEnvelope(data, names, empty))
     return { rows: [], capped: false };
   if (!Array.isArray(rows) || rows.length > limit || (empty && rows.length) ||
     (rowCount !== undefined && (rows.length > rowCount || (!rows.length && rowCount > 0)))) throw malformed("rows and count");

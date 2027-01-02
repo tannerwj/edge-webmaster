@@ -136,6 +136,10 @@ globalThis.fetch = async (input, init) => {
     const expressions = req.dimensionFilter.andGroup?.expressions;
     const filter = req.dimensionFilter.filter ?? expressions?.[0]?.filter;
     if (!filter || filter.fieldName !== "hostName" || filter.stringFilter.matchType !== "EXACT") throw new Error("Expected exact host filter");
+    if (url.pathname.endsWith("/643:runReport")) {
+      const empty = {kind:"analyticsData#runReport",metadata:{currencyCode:"USD",timeZone:"America/Denver"}};
+      return Response.json(req.dimensions.length ? {...empty,metricHeaders:req.metrics,dimensionHeaders:req.dimensions} : empty);
+    }
     const kind = req.dimensions[0]?.name;
     const row = (label, sessions, keyEvents) => ({
       dimensionValues: label ? [{ value: label }] : [], metricValues: [{ value: String(sessions) }, { value: String(keyEvents) }],

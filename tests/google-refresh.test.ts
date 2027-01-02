@@ -379,11 +379,17 @@ describe("Google report execution", () => {
     };
     const metricHeaders = [{ name: "sessions" }, { name: "keyEvents" }];
     const row = { metricValues: [{ value: "19" }, { value: "1.5" }] };
+    const totals = { kind:"analyticsData#runReport", metadata:{currencyCode:"USD",timeZone:"America/Denver"} };
     expect(await read({ metricHeaders })).toEqual({ rows: [], capped: false });
+    expect(await read(totals)).toEqual({rows:[],capped:false});
+    const dimensioned = analyticsRows(ctx, "321", "reports.example.org", range, ["sessionSource"], 1);
+    await expect(Effect.runPromise(Effect.provideService(dimensioned, HttpClient,
+      async () => Response.json(totals)))).rejects.toThrow(/rows and count/);
     expect(await read({ metricHeaders, rows: [row], rowCount: 2 })).toEqual({
       rows: [{ sessions: 19, key_events: 1.5 }], capped: true,
     });
     for (const body of [
+      { ...totals,rowCount:1 }, { ...totals,metadata:{} }, { ...totals,kind:"other" }, { metadata:totals.metadata },
       { rows: [], rowCount: 1 }, { rows: [row], rowCount: 0 }, { rowCount: "0" },
       { metricHeaders: [{}, {}] }, { metricHeaders: metricHeaders.toReversed(), rows: [row] },
       { rows: [row, row] }, {metadata:{emptyReason:"no events"},rows:[row]}, {metadata:{}}, {},

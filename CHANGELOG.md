@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1 — 2027-01-01
+
+- Recognize empty GA4 totals when Google returns only the report type, currency and time zone. The saved report records the date range and leaves metrics unknown. A missing row paired with a positive row count still fails validation.
+
 ## 0.23.0 — 2027-01-01
 
 - Add websites during consent or assign several to one connection. Use **Agent access → Manage websites** to name an OAuth connection, edit per-site permissions and withdraw access without replacing the token.

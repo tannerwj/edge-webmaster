@@ -250,6 +250,11 @@ for (const operation of ["gsc_submit_sitemap","bing_submit_sitemap","bing_submit
 }
 const refreshed = await writer.value("sites_refresh",{...site,sources:["search","analytics","bing","indexnow"]});
 assert.deepEqual(refreshed.results.filter(r=>r.error),[]);
+const firstAnalytics = refreshed.results.find(r=>r.source==="analytics").report;
+assert.equal(firstAnalytics.reporting.status,"no_data");
+assert.equal(firstAnalytics.metrics.sessions,null);
+assert.match(firstAnalytics.coverage,/24–48 hours/);
+console.log("PASS new GA4 metadata-only totals and empty dimension headers yield a dated no-data snapshot");
 await checkState("observed");
 const linkedGrant = { ...site, mode:"site", revision:linked.revision };
 for (const override of [{scope:"read"},{mode:"review"},{submissions:true},{submissions:"direct"},{preset:"invalid"},{preset:"managed",providers:["gsc"]}])
