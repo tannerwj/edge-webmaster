@@ -118,6 +118,18 @@ async function waitForRelease(check) {
   throw Error("The new revision did not pass the live check within 90s.");
 }
 
+// The account also protects workers.dev. Limit service access to this disposable name.
+async function probeAccess(dir, name, domain, cleanup) {
+  const access = (...args) => cf(dir, "zero-trust", "access", ...args);
+  const token = await access("service-tokens", "create", "--name", name, "--duration", "1h");
+  cleanup.push(() => access("service-tokens", "delete", token.id, "--force"));
+  const policy = { name, decision:"non_identity", precedence:1, include:[{ service_token:{ token_id:token.id } }] };
+  const app = await access("applications", "create", "--body",
+    JSON.stringify({ name, type:"self_hosted", domain, policies:[policy] }));
+  cleanup.unshift(() => access("applications", "delete", app.id, "--force"));
+  return { "CF-Access-Client-Id":token.client_id, "CF-Access-Client-Secret":token.client_secret };
+}
+
 // Access protects staging. The temporary Worker accepts no target URL or request data.
 // It can only compare the staged revision and signed assets and return a status code.
 async function verifyStaging(root) {
@@ -143,15 +155,21 @@ async function verifyStaging(root) {
   await cf(dir,...args,"--dry-run");
   if (dry) return;
   console.log("Verifying staging with",name);
+  const cleanup = [() => cf(dir,"workers","delete",name,"--force")];
   try {
     const result = await cf(dir,...args);
     const origin = result.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/)?.[0];
     if (!origin?.startsWith("https://"+name+".")) throw Error("Check temporary verification URL.");
-    await waitForRelease(async () => (await fetch(origin, { headers:{authorization:"Bearer "+key}, redirect:"manual",
+    const auth = await probeAccess(dir,name,new URL(origin).hostname,cleanup);
+    await waitForRelease(async () => (await fetch(origin, { headers:{...auth, authorization:"Bearer "+key}, redirect:"manual",
       signal:AbortSignal.timeout(5000) })).status === 204);
     console.log("Staging revision and", Object.keys(files).length, "assets verified.");
   } finally {
-    await cf(dir,"workers","delete",name,"--force");
+    const failures = [];
+    for (const remove of cleanup) {
+      try { await remove(); } catch (error) { failures.push(error); }
+    }
+    if (failures.length) throw new AggregateError(failures,"Check cleanup for "+name);
   }
 }
 
