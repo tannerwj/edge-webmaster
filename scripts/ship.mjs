@@ -156,6 +156,7 @@ async function verifyStaging(root) {
   if (dry) return;
   console.log("Verifying staging with",name);
   const cleanup = [() => cf(dir,"workers","delete",name,"--force")];
+  const failures = [];
   try {
     const result = await cf(dir,...args);
     const origin = result.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/)?.[0];
@@ -164,13 +165,11 @@ async function verifyStaging(root) {
     await waitForRelease(async () => (await fetch(origin, { headers:{...auth, authorization:"Bearer "+key}, redirect:"manual",
       signal:AbortSignal.timeout(5000) })).status === 204);
     console.log("Staging revision and", Object.keys(files).length, "assets verified.");
-  } finally {
-    const failures = [];
-    for (const remove of cleanup) {
-      try { await remove(); } catch (error) { failures.push(error); }
-    }
-    if (failures.length) throw new AggregateError(failures,"Check cleanup for "+name);
+  } catch (error) { failures.push(error); }
+  for (const remove of cleanup) {
+    try { await remove(); } catch (error) { failures.push(error); }
   }
+  if (failures.length) throw new AggregateError(failures, "Staging verification or cleanup failed for "+name);
 }
 
 await checkTree();
