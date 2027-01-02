@@ -4,7 +4,7 @@ import { choice, integer, textField } from "./sites/validate";
 
 export const SEARCH_TOOL = {
   name: "search_tools",
-  description: "Discover permitted methods by keyword, full raw name or exact namespace.method. Full results include schemas. Use detail=summary to browse, optionally filter by namespace or access. Use structuredContent.next as offset until null. Empty query lists available methods. Check unavailable for setup or submission permissions when searching by namespace or exact name.",
+  description: "Discover permitted methods by keyword, full raw name or exact namespace.method. Full results include schemas. Use detail=summary to browse, optionally filter by namespace or access. Use structuredContent.next as offset until null. Empty query lists available methods. Check unavailable for site alternatives and required permissions when searching by namespace or exact name.",
   inputSchema: obj({
     query: { type: "string", maxLength: 250 },
     namespace: { type: "string", description: "Optional, e.g. sites or gsc." },
@@ -38,7 +38,7 @@ export function catalogPage(tools: ToolDef[], args: Record<string, unknown>) {
   const found = searchTools(visible, query, visible.length);
   const items = found.slice(offset, offset + limit).map(t => entry(t, detail === "full"));
   const next = offset + limit < found.length ? offset + limit : null;
-  const unavailable = offset || access === "read" ? [] : unavailableMethods(tools, query, namespace);
+  const unavailable = offset ? [] : unavailableMethods(tools, query, namespace, access);
   const content = [{ type: "text", text: JSON.stringify(items) }];
   if (unavailable.length) content.push({ type: "text", text: JSON.stringify({ unavailable }) });
   return {

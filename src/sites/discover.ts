@@ -9,9 +9,21 @@ import { PROVIDERS } from "./model";
 import type { Args } from "./store";
 import { choice, integer, listField, textField } from "./validate";
 
+function grantProviders(ctx: ToolCtx) {
+  return PROVIDERS.filter(name => !ctx.grants || ctx.grants[name] || ctx.onboarding?.[name as keyof typeof ctx.onboarding] ||
+    [...ctx.websiteAccess?.values() ?? []].some(p => p.grants[name]));
+}
+
+function pinnedMatches(site: string, pins: Record<string,string[]>, providers: typeof PROVIDERS[number][]) {
+  const listings = providers.flatMap(provider => (pins[provider] ?? []).map(property => ({
+    provider, property, stream: provider === "ga4" ? site : undefined, evidence: "Assigned website link",
+  })));
+  return matchSites(listings, [site]).get(site)!;
+}
+
 const discover = operation(function* (ctx: ToolCtx, args: Args): Steps<Discovery> {
   if (ctx.grants && !ctx.grants.sites) return yield* fail("This agent does not have access to Sites.");
-  const available = PROVIDERS.filter(name => !ctx.grants || ctx.grants[name] || (ctx.onboarding && Object.hasOwn(ctx.onboarding, name)));
+  const available = grantProviders(ctx);
   const providers = args.providers === undefined ? available :
     listField(args.providers, "providers", PROVIDERS.length).map(name => choice(name, available));
   const page = integer(args.cloudflare_page ?? 1, 1, 10000, "Cloudflare page");
@@ -21,6 +33,7 @@ const discover = operation(function* (ctx: ToolCtx, args: Args): Steps<Discovery
   const reports = yield* withGoogleSession(ctx.env,
     Effect.forEach(providers, ns => listing(ctx, ns, page, offset), { concurrency: 4 }));
   const matches = matchSites(reports.flatMap(r => r.listings), ctx.grants?.sites);
+  for (const [site, { grants: pins }] of ctx.websiteAccess ?? []) matches.set(site, pinnedMatches(site, pins, providers));
   const keys = [...matches.keys()].filter(root => root > after).sort();
   const roots = keys.slice(0, limit);
   const { results } = yield* database(() => ctx.env.DB.prepare(

@@ -1,6 +1,5 @@
-import { database, operation, type Steps } from "../effects/program";
+import { database, operation } from "../effects/program";
 import { GOOGLE_CREDENTIAL_KEYS } from "../google";
-import type { Grants } from "../grants";
 import type { Env, ToolCtx } from "../registry";
 import type { Onboarding } from "../sites/model";
 
@@ -28,16 +27,6 @@ export const progress = operation(function* (env: Env, actor: string, site: stri
   ).bind(site, actor).all<Progress>())).results;
 });
 
-// The consent stays immutable. Only this actor's completed receipts extend
-// its pinned reports, and the normal site mapping check still applies.
-export const setupGrants = operation(function* (env: Env, actor: string, pins: Grants, setup: Onboarding): Steps<Grants> {
-  const grants = { ...pins };
-  for (const row of yield* progress(env, actor, pins.sites![0]!)) {
-    if (setup[row.provider] && row.state === "linked" && row.property) grants[row.provider] = [row.property];
-  }
-  return grants;
-});
-
 export const receipt = operation(function* (ctx: ToolCtx, site: string, provider: Service) {
   return yield* database(() => ctx.env.DB.prepare(
     "SELECT * FROM site_provisioning WHERE site_url=?1 AND actor=?2 AND provider=?3",
@@ -52,12 +41,13 @@ const vacant = `EXISTS (SELECT 1 FROM sites WHERE site_url=?1 AND json_type(prop
 // reservation or link. Reconnecting a provider invalidates an in-flight proof.
 function unchanged(start: number) {
   return `(?3='indexnow' OR (SELECT json_group_array(json_array(key,value)) FROM
-    (SELECT key,value FROM settings WHERE key IN (SELECT value FROM json_each(?${start})) ORDER BY key))=?${start+1})`;
+    (SELECT key,value FROM settings WHERE key IN (SELECT value FROM json_each(?${start})) ORDER BY key))=?${start+1})
+    AND coalesce((SELECT version FROM agent_websites WHERE actor=?2),0)=?${start+2}`;
 }
 
 function snapshot(ctx: ToolCtx, t: Target) {
   return [JSON.stringify(t.provider === "bing" ? ["cred:bing"] : GOOGLE_CREDENTIAL_KEYS),
-    JSON.stringify([...(ctx.env.credentialSnapshot ?? [])])];
+    JSON.stringify([...(ctx.env.credentialSnapshot ?? [])]), ctx.websiteVersion ?? 0];
 }
 
 export interface Target {

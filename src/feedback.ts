@@ -2,6 +2,7 @@ import { operation, database, fail } from "./effects/program";
 import { nowSec, OpError, str } from "./util";
 import type { Env, ToolDef } from "./registry";
 
+const bodyLimit = 16_000;
 const types = ["bug", "feature", "praise", "question"];
 const impacts = ["blocked", "worked_around", "completed"];
 const detailsFields = {
@@ -21,7 +22,7 @@ export const feedbackTool: ToolDef = {
       note: { type: "string", maxLength: 200, description: "A short note. Use this by itself for a question." },
       type: { type: "string", enum: types },
       title: { type: "string", maxLength: 200 },
-      body: { type: "string", maxLength: 4000 },
+      body: { type: "string", maxLength: bodyLimit, description: "Up to 16,000 characters. Plain text with headings, lists and line breaks is welcome." },
       ...Object.fromEntries(Object.entries(detailsFields).map(([key, description]) =>
         [key, { type: "string", maxLength: 1000, description }])),
       impact: { type: "string", enum: impacts },
@@ -46,7 +47,7 @@ function parseFeedback(args: Record<string, unknown>) {
   const type = note ? "question" : str(args.type);
   const title = note || field(args, "title", 200);
   if (!types.includes(type) || !title) throw new OpError("Supply a note or choose a type and enter a title.");
-  const body = field(args, "body", 4000);
+  const body = field(args, "body", bodyLimit);
   const details = Object.fromEntries(Object.keys(detailsFields).map(key => [key, field(args, key, 1000)]).filter(([, value]) => value));
   const impact = field(args, "impact", 32);
   if (impact && !impacts.includes(impact)) throw new OpError("Choose blocked, worked_around or completed for impact.");

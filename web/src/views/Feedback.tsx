@@ -56,7 +56,9 @@ export function Feedback() {
       <form onSubmit={e => { e.preventDefault(); void send(e.currentTarget); }}>
         <label>Type<select name="type"><option value="bug">Bug</option><option value="feature">Feature</option><option value="praise">Praise</option><option value="question">Question</option></select></label>
         <label>Title<input name="title" maxLength={200} required /></label>
-        <label>Details (optional)<textarea name="body" maxLength={4000} /></label>
+        <label>Details (optional)<textarea name="body" rows={5} maxLength={16000} />
+          <small>Up to 16,000 characters. Headings and line breaks are preserved.</small>
+        </label>
         <details><summary>Add structured details</summary>
           <label>Task<textarea name="task" maxLength={1000} /></label>
           <label>Expected result<textarea name="expected" maxLength={1000} /></label>

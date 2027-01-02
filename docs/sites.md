@@ -9,19 +9,36 @@ For several websites, use the [portfolio import guide](start.md#start-with-a-bri
 1. Connect providers under **Connections** and test them.
 2. Open **Sites** and add a site. Confirm the actual hostname and brand name, including whether the live site uses `www`. Save known aliases, competitor names, customer needs, topics and supported facts. Enter a measurable goal.
 3. Link the exact Search Console property, GA4 ID, Bing property, IndexNow root and Cloudflare zone you have verified. Leave unknown properties blank. A domain property or parent zone may span several hosts. Site reports use the selected hostname where the provider supports it. Direct provider grants cover the full granted property.
-4. From a site's overview, select **Grant an agent access**. Choose **One website**. Keep **Manage this site** for automatic setup and submissions or choose **Manage with submission review**, **Read only** or **Custom access**. For OAuth, open the MCP URL in the client and select the hostname during sign-in. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
+4. From a site's overview, select **Grant an agent access**. Choose **Selected websites**. Keep **Manage this site** for automatic setup and submissions or choose **Manage with submission review**, **Read only** or **Custom access**. For OAuth, open the MCP URL in the client and select the hostname during sign-in. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
 
 | Access | Reads | Additional capabilities for a writer |
 | --- | --- | --- |
-| One website | A saved site's workspace, including inventory, research, changes and permitted reports. No raw provider reads. | Update this site's data and collect reports. Managed access includes setup for missing services and sends for permitted links. No manual remapping or paid runs. |
+| Selected websites | Each assigned website’s workspace, including inventory, research, changes and permitted reports. No raw provider reads. | Update this site's data and collect reports. Managed access includes setup for missing services and sends for permitted links. No manual remapping or paid runs. |
 | Workspace and provider reads | Permitted sites plus raw provider reads. A shared domain property can include other hosts. | Update workspace data and collect reports. No property changes, direct submissions or paid runs. |
 | Direct tools | Permitted workspace data and provider reads. | Use connected provider writes and delegated paid runs within the grant. Only an unrestricted writer can set links manually. |
 
-One website pins the current property IDs at consent. Changing the profile to another mapping never extends an existing grant to the new property. Reconnect to add it. An OAuth website grant includes all current links and PageSpeed. Use a token to select a subset. The workspace is shared, so another agent's notes, evidence and change history can include references to other sites. Provider report collection uses read quota.
+Each selected website pins the current property IDs at consent. Changing a mapping does not extend a grant to a new property. Edit the website in **Agent access → Manage websites** to confirm the replacement. A restricted agent can read its permitted reports and setup history. Workspace notes and evidence can mention other websites. Provider reads use quota.
+
+Choose **New website** during OAuth consent to save and assign an exact domain. **Multiple websites** combines checked websites with new domains entered one per line. The selected permissions and GA4 parent apply to all of them. For one operator with different roles, use **Manage websites** after approval. For example, a publishing agent can manage one host, require review on a second and only read reports on a third. Give each independent agent a separate connection and optionally label it to make revocation easy. Removing a website retains the saved site and reports. Read-only consent cannot be upgraded without reconnecting.
+
+Start with `sites.list_sites({})`. Check each host’s `access` value and then call `sites.readiness({site_url})` for each exact root. The catalog covers the whole assignment. Permission is checked per domain. `sites.realtime({site_url})` returns counts for the uniquely matching GA4 stream over the last 30 minutes. A quiet stream does not establish that tracking is broken. A saved GA4 report with `reporting.status: "no_data"` is an empty result. Compare `end_date` with `as_of` and `included_on` before expecting today's traffic.
 
 For a token created through the administrator API, send `mode: "site"` with `site_url`, the current `revision` and an optional `providers` array. Omit `grants` in this mode. Use `mode: "review"` for workspace access with raw provider reads. Legacy connections and token creation requests without a mode retain direct access within their existing scopes and grants.
 
 For the new website default, send `scope: "write"`, `preset: "managed"` and the numeric parent account as a string in `analytics_account` if GA4 is wanted. `preset: "review"` retains setup but queues submissions. Both presets pin the current links. The authenticated dashboard endpoint `GET /api/google/analytics-accounts` lists available account names and IDs. A missing or blank account skips GA4.
+
+For several sites, send an array of `websites` under `mode: "site"`. Each entry specifies its own website settings, with `revision: 0` reserved for creating a new website. An existing domain with revision zero is rejected. Only an administrator may change assignments. Fetch the version and website list from `GET /api/tokens` or `GET /api/agent-connections`. Where `assignment` is absent, use version zero and the original website. Send the complete replacement list to `PATCH /api/tokens/{id}` or `PATCH /api/agent-connections?id={id}`. Use `keep: true` to preserve an existing site's exact permission. Omitted sites lose access. On a stale version, reload before editing.
+
+```json
+{
+  "version": 0,
+  "websites": [
+    { "site_url": "https://editorial.example.com/", "keep": true },
+    { "site_url": "catalog.example.com", "revision": 0, "scope": "write", "preset": "managed", "analytics_account": "123" },
+    { "site_url": "archive.example.com", "revision": 3, "scope": "read" }
+  ]
+}
+```
 
 For custom access omit the preset. Set `submissions` to `"all"` or `"sitemaps"` to delegate sends. Omitting it preserves review. For [property setup](../DEPLOY.md#onboard-a-website-from-an-agent), add the optional `onboarding` object when issuing a one-website write token. For example, to grant setup for all four services on a site without links, send the current site revision and replace the parent Analytics account ID with your own.
 

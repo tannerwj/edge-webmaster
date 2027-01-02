@@ -79,7 +79,16 @@ export interface StatusBody {
   connectors: Connector[];
 }
 
+export interface WebsitePermission {
+  scope: string;
+  grants: Record<string, string[]>;
+  onboarding?: import("../../src/sites/model").Onboarding;
+  submissions?: import("../../src/sites/model").SubmissionAccess;
+}
+export type WebsiteAssignment = { label?: string; version: number; websites: WebsitePermission[] };
+
 export interface AgentToken {
+  assignment?: WebsiteAssignment;
   onboarding?: import("../../src/sites/model").Onboarding;
   submissions?: import("../../src/sites/model").SubmissionAccess;
   mode?: "direct" | "review" | "site";

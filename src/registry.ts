@@ -25,6 +25,8 @@ export interface ToolCtx {
   submissions?: SubmissionAccess;
   requestOrigin?: string;
   grants?: Record<string, string[]> | null;
+  websiteVersion?: number;
+  websiteAccess?: ReadonlyMap<string, { grants: Record<string, string[]>; scope: "read" | "write" }>;
   env: Env;
   tokenId: string;
   scope: "read" | "write";
@@ -41,6 +43,11 @@ export interface ToolDef {
   destructive?: boolean;
   unrestricted?: boolean;
   handler: (ctx: ToolCtx, args: Record<string, unknown>) => Program<unknown>;
+}
+
+export function connectorReads(namespace: string) {
+  return (method: string, description: string, inputSchema: ToolDef["inputSchema"], handler: ToolDef["handler"]): ToolDef =>
+    ({ name: namespace + "_" + method, namespace, description, inputSchema, handler, write: false });
 }
 
 export interface SetupField {

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleApi } from "../src/api";
 import { HttpClient } from "../src/effects/http";
 import { inspectPages } from "../src/pages/checks";
+import { dnsProof } from "../src/packs/gsc-proof";
+import { realtime } from "../src/packs/ga4";
 import { gscPack } from "../src/packs/gsc";
 import { cachePut, getCredential, putCredential } from "../src/creds";
 import { sessionCookieValue } from "../src/prefs";
@@ -60,6 +62,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   invalidateGoogleTokenCache();
   db.close();
@@ -96,6 +99,31 @@ async function testConnection(client: typeof fetch) {
   expect(res.status).toBe(200);
   return res.json();
 }
+
+describe("public verification diagnostics", () => {
+  it("identifies propagation without forwarding any record or token to the caller", async () => {
+    const name = "reports.example.org";
+    const txt = (data:string) => ({type:16,name:name+".",data});
+    const expected = "google-site-verification=private";
+    const lookup = (body:object) => {
+      const client: typeof fetch = async (url,init) => {
+        expect(url).toBe("https://dns.google/resolve?name="+name+"&type=TXT");
+        expect(new Headers(init?.headers).has("authorization")).toBe(false);
+        return Response.json(body);
+      };
+      return Effect.runPromise(Effect.provideService(dnsProof(name,Effect.succeed(expected)),HttpClient,client));
+    };
+    const good = await lookup({Status:0,Answer:[txt('"google-site-verification=" "private"'),txt("private mail settings")]});
+    expect(good).toMatchObject({status:"matches",proof_found:true,txt_count:2,google_txt_count:1});
+    expect(JSON.stringify(good)).not.toContain("private");
+    const wrong = await lookup({Status:0,Answer:[txt(expected+"-other"),{...txt(expected),name:"different.example.org."}]});
+    expect(wrong).toMatchObject({status:"mismatch",proof_found:false,txt_count:1});
+    expect(JSON.stringify(wrong)).not.toContain("private");
+    expect(await lookup({Status:3})).toMatchObject({status:"missing",proof_found:false,txt_count:0});
+    for (const body of [{Status:2},{Status:0,Answer:{}},{Status:0,TC:true},{}])
+      expect(await lookup(body)).toMatchObject({status:"unknown",proof_found:null});
+  });
+});
 
 describe("Google connection checks", () => {
   it("keeps a newer sign-in when an earlier check fails after reconnecting", async () => {
@@ -358,8 +386,73 @@ describe("Google report execution", () => {
     for (const body of [
       { rows: [], rowCount: 1 }, { rows: [row], rowCount: 0 }, { rowCount: "0" },
       { metricHeaders: [{}, {}] }, { metricHeaders: metricHeaders.toReversed(), rows: [row] },
-      { rows: [row, row] },
+      { rows: [row, row] }, {metadata:{emptyReason:"no events"},rows:[row]}, {metadata:{}}, {},
+      {rows:[{metricValues:[{value:"-1"},{value:"0"}]}]},
     ]) await expect(read(body)).rejects.toThrow(/invalid report/);
+  });
+
+  it("archives a valid empty envelope, exposes the Pacific cutoff and keeps it on malformed retries", async () => {
+    vi.setSystemTime(new Date("2027-01-02T00:09:28Z"));
+    let reply: object = {kind:"analyticsData#runReport", metadata:{emptyReason:"private reason"}};
+    const client: typeof fetch = async url => Response.json(
+      url === "https://oauth2.googleapis.com/token" ? { access_token:"fixture" } : reply);
+    const read = async () => (await Effect.runPromise(Effect.provideService(
+      refreshReports(ctx,{site_url,sources:["analytics"]}),HttpClient,client))).results[0]!;
+    const result = await read();
+    expect(result.report).toMatchObject({
+      metrics:{sessions:null,key_events:null,ai_sessions:null,ai_key_events:null},
+      reporting:{status:"no_data", end_date:"2026-12-29",as_of:"2027-01-01",included_on:"2027-01-04"},
+    });
+    expect(result.report?.coverage).toContain("24–48 hours");
+    expect(JSON.stringify(result)).not.toContain("private");
+    const saved = () => db.prepare("SELECT * FROM site_reports WHERE source='analytics'").get();
+    const prior = saved();
+    expect(prior).toBeDefined();
+    reply = {metadata:{emptyReason:"reason"},rowCount:5};
+    expect((await read()).error).toContain("rows and count");
+    expect(saved()).toEqual(prior);
+  });
+
+  it("limits Realtime to a unique, exact GA4 web stream across pages and rejects mismatched counts", async () => {
+    const stream = (uri: string, id: string) => ({name:"properties/321/dataStreams/"+id,type:"WEB_DATA_STREAM",webStreamData:{defaultUri:uri}});
+    let other = stream(site_url+"path","55");
+    let target = stream(site_url,"22");
+    let report: object = {rowCount:0};
+    let count = 0;
+    const client: typeof fetch = async (url,init) => {
+      if (url === "https://oauth2.googleapis.com/token") return Response.json({access_token:"test"});
+      if (typeof url === "string" && url.startsWith("https://analyticsadmin.")) {
+        return Response.json(url.includes("pageToken=more") ? {dataStreams:[target]} : {dataStreams:[other],nextPageToken:"more"});
+      }
+      expect(url).toMatch(/321:runRealtimeReport$/);
+      const request = JSON.parse(init?.body as string);
+      expect(request.dimensionFilter.filter).toEqual({fieldName:"streamId",stringFilter:{matchType:"EXACT",value:"22"}});
+      count++;
+      return Response.json(report);
+    };
+    const check = () => Effect.runPromise(Effect.provideService(realtime(ctx.env,"321",site_url),HttpClient,client));
+    expect(await check()).toMatchObject({minutes:30,stream_id:"22",state:"no_recent_events",event_count:null});
+    report = {rows:[{dimensionValues:[{value:"99"}],metricValues:["3","5","2"].map(value=>({value}))}]};
+    await expect(check()).rejects.toThrow(/did not confirm/);
+    other = stream(site_url,"56");
+    await expect(check()).rejects.toThrow(/Several matching/);
+    other = stream("https://elsewhere.example.org/","57");
+    target = stream("http://reports.example.org/","58");
+    await expect(check()).rejects.toThrow(/No matching/);
+    expect(count).toBe(2);
+    expect(db.prepare("SELECT * FROM site_reports").all()).toEqual([]);
+  });
+
+  it("preserves existing monitor rules and restricts defaults to the granted reports", async () => {
+    const method = (name:string,args:Record<string,unknown>) => Effect.runPromise(
+      watchTools.find(t=>t.name==="sites_"+name)!.handler(ctx,{site_url,...args}));
+    await method("set_monitor",{source:"search",every_days:11,rule:{metric:"clicks",condition:"below",threshold:9}});
+    ctx.grants = {sites:[site_url],gsc:["sc-domain:example.org"]};
+    expect(await method("setup_monitors",{})).toMatchObject({created:[],preserved:["search"]});
+    ctx.grants.pagespeed = [];
+    expect(await method("setup_monitors",{})).toMatchObject({created:["speed"],preserved:["search"]});
+    const stored = db.prepare("SELECT source,every_days,rule FROM site_monitors ORDER BY source").all();
+    expect(stored).toEqual([{source:"search",every_days:11,rule:expect.stringContaining("threshold")},{source:"speed",every_days:7,rule:null}]);
   });
 
   it("runs the other source even when GA4 has malformed metrics", async () => {

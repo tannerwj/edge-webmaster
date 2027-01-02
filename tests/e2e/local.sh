@@ -88,6 +88,7 @@ for mode in code raw; do
     fi
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/inbox-load.mjs"
     BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/onboarding.mjs"
+    BASE="$base" SETUP_TOKEN=local-probe node "$root/tests/e2e/website-grants.mjs"
     if [[ -n "${CHROME_BIN:-}" ]]; then
       BASE="$base" SETUP_TOKEN=local-probe CHROME_BIN="$(command -v "$CHROME_BIN")" node "$root/tests/e2e/consent-ui.mjs"
     fi

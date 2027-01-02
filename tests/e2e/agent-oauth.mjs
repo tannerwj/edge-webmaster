@@ -133,7 +133,8 @@ for (const [scope, resource, access, setup, invalid] of [
     grant_type: "refresh_token", refresh_token, client_id, resource,
   }) });
   assert.equal(refresh.status, 200);
-  if (setup) assert.equal(await prepare((await refresh.json()).access_token), preparedKey);
+  const renewed = (await refresh.json()).access_token;
+  if (setup) assert.equal(await prepare(renewed), preparedKey);
   const inbox = base + "/api/agent-connections";
   assert.equal((await fetch(inbox)).status, 401);
   const { items } = await fetch(inbox, { headers: { cookie: session } }).then(r => r.json());
@@ -144,6 +145,24 @@ for (const [scope, resource, access, setup, invalid] of [
   assert.equal(items[0].metadata.submissions,setup?.level==="managed" ? "all" : setup?.submissions);
   if (pinned) assert.deepEqual(items[0].metadata.grants.sites, [site_url]);
   else assert.equal(items[0].metadata.grants, undefined);
+  if (setup && setup.level === "managed") {
+    const other = "https://oauth-new.example.com/";
+    const edit = (version,websites) => fetch(inbox+"?id="+items[0].id,{method:"PATCH",
+      headers:{cookie:session,"content-type":"application/json"},body:JSON.stringify({version,websites})});
+    const added = await edit(0,[{site_url,keep:true},{site_url:other,revision:0,scope:"read"}]);
+    assert.equal(added.status,200);
+    const agentSites = async bearer => (await call("tools/call",{name:"sites_list_sites",arguments:{}},bearer)
+      .then(r=>r.json())).result.structuredContent.sites.map(s=>s.site_url);
+    assert.deepEqual(await agentSites(renewed),[site_url,other]);
+    assert.equal(await prepare(renewed),preparedKey);
+    const narrowed = await edit(1,[{site_url:other,keep:true}]);
+    assert.equal(narrowed.status,200);
+    assert.deepEqual(await agentSites(renewed),[other]);
+    assert.deepEqual(await agentSites(access_token),[other]);
+    const denied = await call("tools/call",{name:"sites_get_context",arguments:{site_url}},renewed).then(r=>r.json());
+    assert.equal(denied.result.isError,true);
+    if (awaiting) assert.equal((await dashboard("get_action", awaiting)).status,"withdrawn");
+  }
   assert.equal((await fetch(inbox + "?id=" + items[0].id, { method: "DELETE", headers: { cookie: session } })).status, 200);
   assert.equal((await call("tools/list")).status, 401);
   if (awaiting) assert.equal((await dashboard("get_action", awaiting)).status, "withdrawn");

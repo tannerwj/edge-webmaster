@@ -10,7 +10,7 @@ import { configureIndexNow, disconnectIndexNow, submitIndexNow } from "./packs/i
 import { liveToolsFor } from "./runtime";
 import { workspaceRequest } from "./sites/api";
 import { analyticsChoices } from "./agent-accounts";
-import { permissionFor } from "./policy";
+import { connectionPlan, editWebsites } from "./agent-websites";
 import { deleteCredential, getCredential, putCredential } from "./creds";
 import {
   exchangeGoogleCode,
@@ -24,7 +24,7 @@ import {
 import { PACKS } from "./packs";
 import { type Identity, getTheme, isTheme, resolveIdentity, sessionCookieValue, setTheme } from "./prefs";
 import type { Env } from "./registry";
-import { audit, createAgentToken, listAgentTokens, revokeAgentToken } from "./store";
+import { audit, createAgentToken, listAgentTokens, revokeAgentToken, tokenStillActive } from "./store";
 import { json, isRecord, nowSec, OpError, randomToken, str, timingSafeEqual } from "./util";
 
 const saveGoogleOAuthClient = operation(function* (env: Env, body: Record<string, unknown>): Steps<Response | null> {
@@ -282,19 +282,20 @@ const routeTokens = operation(function* (req: Request, env: Env, ctx: ExecutionC
     const body = yield* readObject(req);
     const name = str(body.name).trim() || "agent";
     if (name.length > 100) return json({ error: "Use a token name up to 100 characters." }, 400);
-    const check = yield* Effect.result(permissionFor(env, body));
-    if (Result.isFailure(check)) {
-      if (check.failure instanceof OpError) return json({ error: check.failure.message }, 400);
-      return yield* Effect.fail(check.failure);
-    }
-    const permission = check.success;
+    const plan = yield* connectionPlan(env, body);
     const expiresAt = tokenLifetime(body.expires_in_days);
     if (expiresAt === null) return json({ error: "Token lifetime must be between 1 and 365 days." }, 400);
-    const created = yield* createAgentToken(env, name, permission, expiresAt);
-    yield* audit(ctx, env, "setup-ui", "token.create", `${name}:${permission.scope}:${permission.mode}`);
+    const created = yield* createAgentToken(env, name, plan, expiresAt);
+    yield* audit(ctx, env, "setup-ui", "token.create", `${name}:${plan.primary.scope}:${plan.primary.mode}`);
     return json({ token: created.token, record: created.record });
   }
   const match = path.match(/^\/api\/tokens\/([A-Za-z0-9_-]+)$/);
+  if (match && req.method === "PATCH") {
+    const active = yield* tokenStillActive(env, match[1]!);
+    if (!active) return json({ error: "This token has expired or was revoked." }, 404);
+    const updated = yield* editWebsites(env, active.id, active, yield* readObject(req));
+    return json(updated);
+  }
   if (match && req.method === "DELETE") {
     yield* revokeAgentToken(env, match[1] ?? "");
     yield* audit(ctx, env, "setup-ui", "token.revoke", match[1] ?? "");

@@ -16,6 +16,7 @@ import { tokenStillActive, trackCall } from "./store";
 import { isRecord } from "./util";
 
 interface SandboxProps {
+  readOnly?: boolean;
   onboarding?: Onboarding;
   submissions?: SubmissionAccess;
   requestOrigin?: string;
@@ -51,8 +52,10 @@ const dispatch = operation(function* (env: Env, props: SandboxProps, namespace: 
   const tool = toolForProxy(tools, namespace, method);
   if (!tool) return yield* fail("Unknown or unconfigured tool: " + namespace + "." + method + ". " +
     (setupHint(namespace + "_" + method) || "Check this grant and the connector in setup."));
-  if (tool.write && active.scope !== "write") return yield* fail(tool.name + " requires write access. This connection is read-only.");
-  return yield* tool.handler({ env, tokenId: active.id, agentName: props.agentName, scope: active.scope, requestOrigin: props.requestOrigin }, args ?? {});
+  const scope = props.scope === "read" ? "read" : active.scope;
+  if (tool.write && props.readOnly) return yield* fail(tool.name + " is a write. Remove read_only to request changes.");
+  if (tool.write && scope !== "write") return yield* fail(tool.name + " requires write access. This connection is read-only.");
+  return yield* tool.handler({ env, tokenId: active.id, agentName: props.agentName, scope, requestOrigin: props.requestOrigin }, args ?? {});
 });
 
 const BOOTSTRAP = `
@@ -155,7 +158,7 @@ export const runExecute = operation(function* (env: Env, ctx: WaitCtx, code: str
     return { content: [{ type: "text", text }], isError: true };
   });
   const interrupted = operation(function* (cause: unknown, starting: boolean = false) {
-    const response = executionError(cause, starting);
+    const response = executionError(cause, starting, auth.scope === "read" || auth.readOnly);
     const { code, reference } = response.structuredContent;
     yield* trackCall(ctx, env, "execute", started, code + " " + reference, auth.tokenId);
     return response;
@@ -205,7 +208,8 @@ const finishExecution = operation(function* (env: Env, ctx: WaitCtx, r: Outcome,
   if (!r.ok) {
     const message = sensitive && !r.toolCalls.some(tc => tc.error === r.error) ? "Verification script failed. Check sites.readiness." : r.error;
     yield* trackCall(ctx, env, "execute", started, "Execution failed.", auth.tokenId);
-    return { content: [{ type: "text", text: "Error: " + (message ?? "unknown error") }], isError: true };
+    return { content: [{ type: "text", text: "Error: " + (message ?? "unknown error") }], isError: true,
+      structuredContent: { code: "script_failed", retryable: false, retry_policy: "inspect_error", execution_state: "started" } };
   }
   yield* trackCall(ctx, env, "execute", started, null, auth.tokenId);
   return executeResult(r);

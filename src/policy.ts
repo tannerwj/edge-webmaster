@@ -1,8 +1,7 @@
-import { operation, fail, type Steps } from "./effects/program";
 import { validGrants, type Grants } from "./grants";
-import type { AccessMode, Env } from "./registry";
+import type { AccessMode } from "./registry";
 import { PROVIDERS, SUBMISSION_LEVELS, type Onboarding, type Properties, type SubmissionAccess } from "./sites/model";
-import { getSite, type Args } from "./sites/store";
+import type { Args } from "./sites/store";
 import { choice, integer, listField } from "./sites/validate";
 import { isRecord, OpError } from "./util";
 
@@ -23,11 +22,12 @@ function validSetup(value: unknown): value is Onboarding {
   });
 }
 
-const pinnedSite = operation(function* (env: Env, args: Args) {
-  if (args.grants != null) return yield* fail("A website connection takes its links from the saved site.");
-  const site = yield* getSite({ env, tokenId: "dashboard", scope: "read" }, args);
-  if (site.revision !== integer(args.revision, 1, 1e9, "Site revision"))
-    return yield* fail("The site changed. Reload its profile before granting access.");
+export interface Website { site_url: string; revision: number; properties: Properties }
+
+function pinnedSite(site: Website, args: Args) {
+  if (args.grants != null) throw new OpError("A website connection takes its links from the saved site.");
+  if (site.revision !== integer(args.revision, 0, 1e9, "Site revision"))
+    throw new OpError("The site changed. Reload its profile before granting access.");
   const keys = [...PROVIDERS, "pagespeed"] as const;
   const allowed = args.providers === undefined ? [...Object.keys(site.properties), "pagespeed"] :
     listField(args.providers, "providers", keys.length, 32);
@@ -36,11 +36,11 @@ const pinnedSite = operation(function* (env: Env, args: Args) {
     const provider = choice(value, keys);
     if (provider === "pagespeed") { grants.pagespeed = []; continue; }
     const link = site.properties[provider];
-    if (!link) return yield* fail("Grant only providers linked to this site.");
+    if (!link) throw new OpError("Grant only providers linked to this site.");
     grants[provider] = [link];
   }
   return { grants, links: site.properties };
-});
+}
 
 function setupSettings(links: Properties, args: Args) {
   let { onboarding, submissions } = args;
@@ -58,22 +58,23 @@ function setupSettings(links: Properties, args: Args) {
     submissions: submissions === undefined ? undefined : choice(submissions, SUBMISSION_LEVELS) };
 }
 
-export const permissionFor = operation(function* (env: Env, args: Args): Steps<Permission> {
+export function permissionFor(args: Args, site?: Website): Permission {
   const scope = choice(args.scope ?? "read", ["read", "write"] as const);
   const mode = choice(args.mode ?? "direct", ["direct", "review", "site"] as const);
   const setup = ["onboarding", "submissions", "preset", "analytics_account"].some(key => args[key] !== undefined);
   if (setup && (scope !== "write" || mode !== "site"))
-    return yield* fail("Property setup and submission permissions require write access to one saved website.");
+    throw new OpError("Property setup and submission permissions require write access to one saved website.");
   if (mode === "site") {
-    const { grants, links } = yield* pinnedSite(env, args);
+    if (!site) throw new OpError("Choose a saved website or enter a new domain.");
+    const { grants, links } = pinnedSite(site, args);
     return { scope, mode, grants, ...setupSettings(links, args) };
   }
   if (args.site_url != null || args.providers != null || args.revision != null)
-    return yield* fail("Select website access to limit this agent to a saved site.");
+    throw new OpError("Select website access to limit this agent to a saved site.");
   const grants = args.grants ?? null;
-  if (grants !== null && !validGrants(grants)) return yield* fail("Check the connector selection and property identifiers.");
+  if (grants !== null && !validGrants(grants)) throw new OpError("Check the connector selection and property identifiers.");
   return { scope, grants, mode };
-});
+}
 
 function pinned(grants: Grants | null) {
   return grants?.sites?.length === 1 &&

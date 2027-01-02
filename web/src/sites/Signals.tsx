@@ -8,6 +8,7 @@ import { CopyButton } from "../components/CopyButton";
 import { fmtDate, type Connector } from "../api";
 import { SOURCES, type Brief, type ReportData, type RefreshResult, type Source, type Summary } from "../../../src/signals/model";
 import { reason, rootPath, useData, workspace } from "./client";
+import { useAction } from "./shared";
 import { DataTable, MetricsRow, Trend } from "./Numbers";
 
 function Sources({ site_url, sources, connectors, changed }: {
@@ -16,6 +17,7 @@ function Sources({ site_url, sources, connectors, changed }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const configured = (src: Source) => src === "bing_ai" || SOURCES[src].provider === "sites" || connectors.some(c => c.namespace === SOURCES[src].provider && c.configured && (src !== "vitals" || c.credentials_present));
+  const realtime = useAction();
   const target = new URLSearchParams(location.search).get("source");
   const defaults = sources.filter(s => s === target && configured(s));
   const [checked, select] = useState(defaults.length ? defaults : sources.filter(s => configured(s) && ["search", "google_ai", "analytics", "bing", "crawl"].includes(s)));
@@ -38,9 +40,19 @@ function Sources({ site_url, sources, connectors, changed }: {
     </fieldset>
     <div className="row"><button onClick={() => void run()} disabled={!checked.length || busy}>
       {busy ? "Collecting…" : `Refresh selected (${checked.length})`}</button>
+      {sources.includes("analytics") && configured("analytics") && <button className="ghost" disabled={realtime.busy}
+        onClick={() => realtime.run(async () => {
+          const result = await workspace<{ active_users: number | null; event_count: number | null; page_views: number | null; note: string }>(
+            "realtime", { site_url });
+          const counts = result.event_count === null ? "" :
+            `Active users ${result.active_users} · Events ${result.event_count} · Page views ${result.page_views}. `;
+          return `GA4 · Last 30 minutes at ${new Date().toLocaleTimeString()}. ${counts}${result.note}`;
+        })}>{realtime.busy ? "Checking…" : "Check GA4 Realtime"}</button>}
       <Link href="/connections">Manage connections</Link>
       <Link href={rootPath(site_url,"pages/logs")}>Read server logs →</Link>
     </div>
+    {realtime.status}
+    {checked.includes("analytics") && <small>Acquisition reports end three days back. Use GA4 Realtime to check a recent visit.</small>}
     {checked.includes("bing_ai") && <small>Uses the latest <Link href={rootPath(site_url,"visibility/bing")}>Bing AI imports</Link> for this property.</small>}
     {checked.includes("friction") && <small>Clarity exports are shared across agents for the UTC day. Only public URLs in your page inventory are included.</small>}
     {checked.includes("logs") && <small>Uses the most recent imported UTC day. Confirm the date and sample coverage.</small>}
@@ -87,6 +99,7 @@ function ReportDetail({ site_url, source }: { site_url: string; source: Source }
 
 export function Signals({ site_url, connectors }: { site_url: string; connectors: Connector[] }) {
   const { data, error, reload } = useData<Brief>("get_brief", { site_url });
+  const suggested = useAction();
   const [source, setSource] = useState<Source>();
   const [results, setResults] = useState<RefreshResult[]>([]);
   const deepLink = new URLSearchParams(location.search).get("source");
@@ -99,8 +112,8 @@ export function Signals({ site_url, connectors }: { site_url: string; connectors
     reload();
   }
   return <>
-    <Sources site_url={site_url} sources={data.available} connectors={connectors} changed={changed} />
-    <Monitoring data={data} reload={reload} changed={changed} />
+    <Sources key={site_url} site_url={site_url} sources={data.available} connectors={connectors} changed={changed} />
+    <Monitoring data={data} reload={reload} changed={changed} suggested={suggested} />
     {results.length > 0 && <div className="card" role="status">
       <strong>Saved {success.length} of {results.length} reports</strong>
       {results.filter(r => r.error).map(r => <p className="result-bad" key={r.source}>{SOURCES[r.source].name} · {r.error}</p>)}

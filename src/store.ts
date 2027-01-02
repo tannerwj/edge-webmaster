@@ -3,7 +3,8 @@ import { operation, database, sha256Hex, type Program, type Steps } from "./effe
 import type { Grants } from "./grants";
 import type { AccessMode, Env } from "./registry";
 import type { Onboarding, SubmissionAccess } from "./sites/model";
-import { restricted, storedPermission, type Permission } from "./policy";
+import { assignmentStatements, assignments, type ConnectionPlan } from "./agent-websites";
+import { restricted, storedPermission } from "./policy";
 import { nowSec, randomToken } from "./util";
 
 export interface AgentToken {
@@ -17,17 +18,19 @@ export interface AgentToken {
   scope: "read" | "write";
 }
 
-export const createAgentToken = operation(function* (env: Env, name: string, permission: Permission, expiresAt: number): Steps<{ token: string; record: AgentToken & { expires_at: number } }> {
+export const createAgentToken = operation(function* (env: Env, name: string, plan: ConnectionPlan, expiresAt: number) {
+  const permission = plan.primary;
   const token = randomToken("ew_");
   const { scope, grants, policy } = storedPermission(permission);
   const id = randomToken("tok_").slice(0, 16);
   const tokenHash = yield* sha256Hex(token);
-  yield* database(() => env.DB.prepare(
+  yield* database(() => env.DB.batch([...assignmentStatements(env, id, plan), env.DB.prepare(
     "INSERT INTO agent_tokens (id, name, token_hash, scope, created_at, grants, expires_at, policy) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
   )
     .bind(id, name, tokenHash, scope, nowSec(), JSON.stringify(grants), expiresAt, policy && JSON.stringify(policy))
-    .run());
-  return { token, record: { id, name, ...permission, expires_at: expiresAt } };
+  ]));
+  const assignment = plan.websites.length > 1 ? { version: 1, websites: plan.websites } : undefined;
+  return { token, record: { id, name, ...permission, assignment, expires_at: expiresAt } };
 });
 
 export const authenticateAgentToken = operation(function* (env: Env, raw: string): Steps<AgentToken | null> {
@@ -56,10 +59,11 @@ export const listAgentTokens = operation(function* (env: Env): Steps<Record<stri
   const res = yield* database(() => env.DB.prepare(
     "SELECT id, name, scope, grants, policy, created_at, last_used_at, expires_at FROM agent_tokens ORDER BY created_at DESC",
   ).all<Record<string, unknown>>());
+  const changes = yield* assignments(env, res.results.map(row => String(row.id)));
   return res.results.map(({ policy, ...row }) => {
     const grants = typeof row.grants === "string" ? JSON.parse(row.grants) : null;
     const settings = typeof policy === "string" ? restricted(JSON.parse(policy)) : { mode: "direct" };
-    return { ...row, grants, ...settings };
+    return { ...row, grants, ...settings, assignment: changes.get(String(row.id)) };
   });
 });
 

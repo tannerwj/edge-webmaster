@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SOURCES, type Brief, type RefreshResult, type Source } from "../../../src/signals/model";
+import { MONITOR_DAYS, SOURCES, type Brief, type RefreshResult, type Source } from "../../../src/signals/model";
 import { conditionsFor, isRate, TARGETS, type Condition, type Watch } from "../../../src/signals/monitoring";
 import { CopyButton } from "../components/CopyButton";
 import { field, workspace } from "./client";
@@ -56,7 +56,7 @@ function MonitorEditor({ data, source, change, reload }: {
     <div className="site-fields">
       <label>Report to monitor<select value={source} onChange={e => change(e.target.value as Source)}>
         {data.available.map(k => <option key={k} value={k}>{SOURCES[k].name}</option>)}</select></label>
-      <label>Collect every (days)<input name="days" key={source} min={1} max={90} required type="number" defaultValue={current?.every_days ?? 1} /></label>
+      <label>Collect every (days)<input name="days" key={source} min={1} max={90} required type="number" defaultValue={current?.every_days ?? MONITOR_DAYS[source] ?? 1} /></label>
       <RuleFields source={source} watch={current} key={source + "-rule"} />
     </div>
     <button disabled={busy}>{current ? "Update monitor" : "Add monitor"}</button>
@@ -71,7 +71,8 @@ function MonitorEditor({ data, source, change, reload }: {
 
 const labels = { off: "No alert", clear: "Within target", triggered: "Alert", unknown: "Awaiting data" };
 
-export function Monitoring({ data, changed, reload }: {
+export function Monitoring({ data, changed, reload, suggested }: {
+  suggested: ReturnType<typeof useAction>;
   data: Brief; changed: (results: RefreshResult[]) => void; reload: () => void;
 }) {
   const { busy, run, status } = useAction();
@@ -79,12 +80,26 @@ export function Monitoring({ data, changed, reload }: {
   const [edit, setEdit] = useState(false);
   const due = data.watches.filter(w => w.due);
   const site_url = data.site_url;
+  const missing = data.available.filter(s => MONITOR_DAYS[s] && !data.watches.some(w => w.source === s));
+  const group = (days: number) => missing.filter(s => MONITOR_DAYS[s] === days).map(s => SOURCES[s].name).join(", ");
   const task = `Read sites.get_brief({site_url:"${site_url}"}). Check the collection plan. Use sites.refresh_due({site_url:"${site_url}"}) for due reports only. Repeat if reached_limit is true. Summarize failures and triggered thresholds. Never call paid answer APIs or change a website.`;
   return <section className="card">
     <div className="card-head"><h2>Report monitoring</h2>
       <button className="ghost btn-small" onClick={() => setEdit(!edit)}>{edit ? "Close editor" : "Manage monitors"}</button>
     </div>
     <p className="small muted">Set how often reports are due and which changes should appear in Opportunities. Collection starts when you or an agent requests it. Time periods use UTC days.</p>
+    {!!missing.length && <div className="suggestion">
+      <div><strong>Recommended monitors</strong>
+        {group(1) && <small>Daily · {group(1)}</small>}
+        {group(7) && <small>Weekly · {group(7)}</small>}
+      </div>
+      <button type="button" className="ghost btn-small" disabled={busy || suggested.busy} onClick={() => suggested.run(async () => {
+        await workspace("setup_monitors", { site_url });
+        reload();
+        return "Collection plan saved. Existing monitors and alerts are unchanged.";
+      })}>Add recommended ({missing.length})</button>
+    </div>}
+    {suggested.status}
     {data.watches.map(w => <div className="suggestion" key={w.id}>
       <div><strong>{SOURCES[w.source].name}</strong> · {w.every_days === 1 ? "Daily" : "Every " + w.every_days + " days"}
         <small>{ruleText(w)} · {w.due ? "Due now" : "Next check " + when(w.due_at)}</small>

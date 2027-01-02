@@ -21,8 +21,10 @@ export function consentPage(body: string, headers?: Headers, status = 200) {
   h1{font-size:clamp(23px,6vw,30px);line-height:1.15;margin:0}p{margin:10px 0;color:light-dark(#56665f,#b7c8bf)}
   fieldset{padding:0;border:0;margin:16px 0;min-width:0}legend{font-weight:650;margin-bottom:6px;padding:0}
   label{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}input{accent-color:#24705f}
-  select,input[type=text]{width:100%;font:inherit;min-height:44px;padding:8px 10px;border:1px solid #73847985;border-radius:9px;background:transparent;color:inherit;text-overflow:ellipsis}small{display:block;margin:8px 0;font-size:14px}
-  .site,.all,.standard,.custom,.analytics,.review,.send,.dns,.choose,.new-bing,.new-index,.missing{display:none}
+  select,textarea,input[type=text]{width:100%;font:inherit;min-height:44px;padding:8px 10px;border:1px solid #73847985;border-radius:9px;background:transparent;color:inherit;text-overflow:ellipsis}small{display:block;margin:8px 0;font-size:14px}
+  textarea{display:block;resize:vertical}.checklist{max-height:12rem;overflow-y:auto}.checklist label{padding:6px 0}
+  form:has([value=new]:checked) .new-domain,form:has([value=multiple]:checked) .several{display:block}
+  .new-domain,.several,.site,.all,.standard,.custom,.analytics,.review,.send,.dns,.choose,.new-bing,.new-index,.missing{display:none}
   form:has(.website:checked) .site,form:has(.workspace:checked) .all,form:has(.preset:checked) .standard,form:has(.manual:checked) .custom,
   form:has(.needs-ga4:checked) .analytics,form:has(.needs-gsc:checked) .dns,form:has([value=managed]:checked) .send,form:has([value=review].preset:checked) .review{display:block}
   form:has(.needs-bing:checked) .new-bing,form:has(.needs-indexnow:checked) .new-index{display:flex}
@@ -46,7 +48,7 @@ function parentAccount({ accounts, notice }: AnalyticsChoices, custom = false) {
     ${accounts.map(a => `<option value="${a.id}">${escape(a.name)} · ${a.id}</option>`).join("")}
     <option value=""${custom ? " selected" : ""}>Skip GA4</option></select>
     <small class="choose">Choose one account or skip GA4 to continue.</small>
-    <small class="ga4-note">Allows one GA4 property and web stream. Tracking is installed separately.</small>`;
+    <small class="ga4-note">Allows one GA4 property and web stream per website. Tracking is installed separately.</small>`;
 }
 
 const customOptions = (analytics: AnalyticsChoices) => `<div class="custom"><fieldset class="missing"><legend>Property setup</legend>
@@ -93,8 +95,12 @@ function siteOption(site: Website, selected: boolean) {
   const missing = ["ga4", "gsc", "bing", "indexnow"].filter(key => !links[key]);
   const classes = ["website", ...missing.map(key => "needs-" + key)];
   if (missing.length) classes.push("missing-setup");
-  const html = `<option value="${site.revision}|${escape(site.site_url)}" class="${classes.join(" ")}"${selected ? " selected" : ""}>${escape(new URL(site.site_url).hostname)}</option>`;
-  return { html, needsAnalytics: !links.ga4 };
+  const value = site.revision + "|" + escape(site.site_url);
+  const label = escape(new URL(site.site_url).hostname);
+  return {
+    html: `<option value="${value}" class="${classes.join(" ")}"${selected ? " selected" : ""}>${label}</option>`,
+    box: `<label><input type="checkbox" name="selected" value="${value}">${label}</label>`,
+  };
 }
 
 export const consentChoices = operation(function* (env: Env, readOnly: boolean) {
@@ -102,11 +108,22 @@ export const consentChoices = operation(function* (env: Env, readOnly: boolean) 
     "SELECT site_url,revision,properties FROM sites ORDER BY site_url LIMIT 1001"
   ).all<Website>());
   const sites = results.slice(0, 1000).map(site => siteOption(site, results.length === 1));
-  const analytics = !readOnly && sites.some(option => option.needsAnalytics) ? yield* analyticsChoices(env) : { accounts: [] };
+  const analytics = readOnly ? { accounts: [] } : yield* analyticsChoices(env);
+  const setup = "website needs-ga4 needs-gsc needs-bing needs-indexnow missing-setup";
   return `<fieldset><legend>Website</legend><select required name="access" aria-label="Website">
     <option value="">Choose a website…</option>
+    <option class="${setup}" value="new"${sites.length ? "" : " selected"}>New website…</option>
+    <option class="${setup}" value="multiple">Multiple websites…</option>
     ${sites.length ? '<optgroup label="One website">' + sites.map(option => option.html).join("") + '</optgroup>' : ""}
-    <option class="workspace" value="review">All sites · provider reads</option><option class="workspace" value="direct">All sites · direct tools</option></select>
+    <optgroup label="Workspace access"><option class="workspace" value="review">All sites · provider reads</option><option class="workspace" value="direct">All sites · direct tools</option></optgroup></select>
+    <div class="new-domain"><label for="domain">New website domain</label>
+      <input type="text" name="domain" id="domain" placeholder="example.com" autocapitalize="none" autocomplete="off">
+      <small>Approval saves this website and grants access only to this domain.</small></div>
+    <div class="several"><small>Choose the sites this agent manages. You can change access for each site later in Agent access.</small>
+      <div class="checklist">${sites.map(s => s.box).join("")}</div>
+      <label for="domains">New domains · one per line</label>
+      <textarea id="domains" name="domains" rows="2" placeholder="example.com" autocapitalize="none" autocomplete="off"></textarea>
+      <small>New domains will be saved on approval. The settings below apply to every selected site. Setup only applies to missing links.</small></div>
     ${results.length > 1000 ? "<small>For sites beyond this list, create a website token in the dashboard.</small>" : ""}
     </fieldset>${readOnly ? '<input type="hidden" name="scope" value="read"><p>Read only</p>' : accessLevel(analytics)}`;
 });
@@ -119,20 +136,33 @@ function custom(form: FormData) {
   return { onboarding: Object.keys(selected).length ? selected : undefined, submissions: str(form.get("submissions")) || undefined };
 }
 
+function savedSite(value: unknown) {
+  const parts = str(value).split("|");
+  if (parts.length !== 2 || !/^[1-9]\d*$/.test(parts[0]!)) throw new OpError("Go back and choose a website.");
+  return { site_url: parts[1], revision: Number(parts[0]) };
+}
+
+function siteSettings(form: FormData, level: unknown) {
+  if (level === "read") return { scope: "read" };
+  if (level === "managed" || level === "review")
+    return { scope: "write", preset: level, analytics_account: str(form.get("parent")).trim() };
+  if (level && level !== "custom") throw new OpError("Choose a valid website permission.");
+  return { scope: level === "custom" ? "write" : form.get("scope"), ...custom(form) };
+}
+
 export function consentSettings(form: FormData) {
   const access = form.get("access");
-  const scope = form.get("scope");
   const level = form.get("level");
   if (access === "direct" || access === "review") {
     if (!level && Object.values(custom(form)).some(Boolean)) throw new OpError("Select one website for property setup or delegated submissions.");
-    return { mode: access, scope };
+    return { mode: access, scope: form.get("scope") };
   }
-  const parts = str(access).split("|");
-  if (parts.length !== 2) throw new OpError("Go back and choose the website or workspace access for this agent.");
-  const site = { mode: "site", site_url: parts[1], revision: Number(parts[0]) };
-  if (level === "read") return { ...site, scope: "read" };
-  if (level === "managed" || level === "review")
-    return { ...site, scope: "write", preset: level, analytics_account: str(form.get("parent")).trim() };
-  if (level && level !== "custom") throw new OpError("Choose a valid website permission.");
-  return { ...site, scope: level === "custom" ? "write" : scope, ...custom(form) };
+  const settings = siteSettings(form, level);
+  if (access === "multiple") {
+    const added = str(form.get("domains")).split(/\s+/).filter(Boolean).map(site_url => ({ site_url, revision: 0 }));
+    const selected = [...form.getAll("selected").map(savedSite), ...added];
+    return { mode: "site", scope: settings.scope, websites: selected.map(site => ({ ...site, ...settings })) };
+  }
+  const site = access === "new" ? { site_url: str(form.get("domain")).trim(), revision: 0 } : savedSite(access);
+  return { mode: "site", ...settings, ...site };
 }

@@ -33,7 +33,7 @@ function next(site: string, provider: Service, ctx: ToolCtx, row?: Progress): Gu
       return { ...common, instructions: "Creation is in progress or interrupted. Recheck readiness, then have the owner check Analytics Admin if unchanged." };
     if (row?.property) return { ...common, account_id, property_id: row.property, method: "ga4.create_web_stream",
       instructions: "Use this property's ID and the exact site root. Return the measurement ID. Tracking requires separate site authorization." };
-    return { ...common, account_id, method: "ga4.create_property", instructions: "Use the approved account, display name, IANA time zone, currency code and a stable external_id." };
+    return { ...common, account_id, method: "ga4.create_property", instructions: "Use this exact site_url, the approved account, display name, IANA time zone, currency code and a stable external_id." };
   }
   const domain = provider === "gsc" && ctx.onboarding?.gsc !== "prefix";
   if (domain && ctx.onboarding?.gsc === "domain_cloudflare")
@@ -52,7 +52,7 @@ export function otherConnections(integrations: Integration[]) {
   const steps: Partial<Record<Provider, Guidance>> = {};
   for (const provider of ["gsc", "ga4", "bing", "indexnow"] as const) {
     if (!integrations.some(item => item.provider === provider))
-      steps[provider] = owner("outside_grant", setupInstructions(provider), provider === "ga4" ? "/connections/google-analytics" : "/tokens");
+      steps[provider] = owner("outside_grant", setupInstructions(provider), "/tokens");
   }
   for (const provider of ["cloudflare", "clarity"] as const) {
     if (integrations.some(item => item.provider === provider)) continue;

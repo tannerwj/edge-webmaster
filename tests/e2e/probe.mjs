@@ -165,6 +165,9 @@ const feedback = await rpc({ jsonrpc: "2.0", id: 9, method: "tools/call",
 const saved = feedback.data.result?.structuredContent;
 const sendFeedback = async (args) => (await rpc({ jsonrpc: "2.0", id: 10, method: "tools/call",
   params: { name: "feedback_submit", arguments: args } })).data.result;
+const longReport = {type:"feature",title:"Onboarding follow-up",body:"Scope\n"+"A".repeat(15994)};
+check("long structured feedback fits up to 16,000 characters", (await sendFeedback(longReport)).structuredContent?.id > 0 &&
+  (await sendFeedback({...longReport,body:longReport.body+"."})).isError === true);
 const quick = await sendFeedback({ note: "Synthetic quick note" });
 check("a note alone returns a receipt", quick.structuredContent?.id > 0);
 const report = { type: "bug", title: "Synthetic structured report (" + MODE + ")", task: "Find a report", expected: "A report",

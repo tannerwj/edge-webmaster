@@ -30,6 +30,17 @@ describe("website delegation", () => {
     expect(consent({ ...hidden, level:"managed", access:"direct" })).toEqual({ mode:"direct", scope:"read" });
     expect(() => consent({ level:"unknown" })).toThrow();
   });
+  it("keeps hidden domain inputs out of single and multi-website consent", () => {
+    const options = { level:"managed", domain:"fresh.example.org", selected:"3|"+root, domains:"new.example.org\r\ntwo.example.org " };
+    expect(consent({ ...options, access:"new" })).toEqual({
+      mode:"site", scope:"write", site_url:options.domain, revision:0, preset:"managed", analytics_account:"" });
+    const result = consent({ ...options, access:"multiple", level:"read" });
+    expect(result).toEqual({ mode:"site",scope:"read",websites:[
+      {site_url:root,revision:3,scope:"read"}, {site_url:"new.example.org",revision:0,scope:"read"},
+      {site_url:"two.example.org",revision:0,scope:"read"},
+    ] });
+    expect(consent(options)).not.toHaveProperty("websites");
+  });
   it("does not grant submissions to existing connections or malformed policies", () => {
     expect(restricted(storedPermission(permission).policy)).toEqual(permission);
     expect(restricted({ ...permission, submissions:undefined })).not.toHaveProperty("submissions");
@@ -51,6 +62,11 @@ describe("website delegation", () => {
     expect(catalogPage([], {namespace:"ga4"}).structuredContent.unavailable).toHaveLength(2);
     expect(catalogPage([], {namespace:"ga4",access:"read"}).structuredContent.unavailable).toEqual([]);
     expect(catalogPage([submissionTool("all")],{query:"sites.submit_action"}).structuredContent.unavailable).toEqual([]);
+    for (const [query,alternative] of [["ga4.run_realtime_report","sites.realtime"],["bing.get_url_info","sites.inspect_pages"],["gsc.inspect_url","sites.inspect_pages"]]) {
+      const denied = catalogPage([],{query,access:"read"}).structuredContent;
+      expect(denied.tools).toEqual([]);
+      expect(denied.unavailable[0]).toMatchObject({available:false,alternative,required_grant:{scope:"read",mode:"direct"}});
+    }
     expect(catalogPage([],{query:"ga4.unknown"}).structuredContent.unavailable).toEqual([]);
   });
 });
@@ -59,6 +75,11 @@ describe("execution failures", () => {
   it("provides a reference and conservative retry guidance without echoing provider errors", () => {
     const reply = executionError(new BindingError("platform", new Error("private diagnostics")));
     expect(reply.structuredContent).toMatchObject({code:"sandbox_execution_failed",execution_state:"unknown"});
+    expect(reply.structuredContent).toMatchObject({retryable:false,retry_policy:"check_receipts_first"});
+    for (const failure of [executionError(new Error(),true),executionError(new OpError("Timeout"),false,true)]) {
+      expect(failure.structuredContent).toMatchObject({retryable:true,retry_policy:"retry_once"});
+    }
+    expect(executionError(new SyntaxError(),true,true).structuredContent).toMatchObject({retryable:false,retry_policy:"fix_code"});
     expect(reply.content[0]?.text).toContain(reply.structuredContent.reference);
     expect(reply.content[0]?.text).toContain("read-only batch");
     expect(reply.content[0]?.text).toContain("sites.get_action");

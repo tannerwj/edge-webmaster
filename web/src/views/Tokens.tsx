@@ -1,27 +1,24 @@
-import { SetupSummary, WebsiteAccess, accessLabels, type WebsiteGrant } from "../components/WebsiteAccess";
+import { AssignedWebsites } from "../components/AssignedWebsites";
+import { needsWebsite, websiteSettings, WebsiteAccess, accessLabels, type WebsiteGrant } from "../components/WebsiteAccess";
 import { AgentConnections } from "./AgentConnections";
 import { TokenGrants, type Selections } from "../components/TokenGrants";
 import { useCallback, useEffect, useState } from "react";
 import { api, errText, fmtDate, type AgentToken, type Connector } from "../api";
 import { CopyButton } from "../components/CopyButton";
-function websiteSettings({ site_url, revision, analytics_account, ...choices }: WebsiteGrant, level: string) {
-  if (level === "managed" || level === "review") return { site_url, revision, analytics_account, preset: level };
-  return { site_url, revision, ...choices };
-}
 
 export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connectors: Connector[] }) {
   const initial = new URLSearchParams(location.search).get("site") ?? "";
   const [mode, setMode] = useState("site");
-  const [website, setWebsite] = useState<WebsiteGrant | null>(null);
+  const [sites, setSites] = useState<(WebsiteGrant | null)[]>([null]);
+  const [generation, setGeneration] = useState(0);
   const [days, setDays] = useState(90);
   const [creating, setCreating] = useState(false);
   const [tokens, setTokens] = useState<AgentToken[]>([]);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Selections | null>(null);
   const [level, setLevel] = useState("managed");
-  const managed = level === "managed" || level === "review";
   const scope = level === "read" ? "read" : "write";
-  const incomplete = mode === "site" && (!website || (managed && (website.analytics_account === undefined || website.analytics_account === "choose")));
+  const incomplete = mode === "site" && sites.some(site => needsWebsite(site, level));
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +35,7 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
   const create = async () => {
     if (creating || incomplete) return;
     setRawToken(null);
-    const access = mode === "site" ? website && websiteSettings(website, level) : {
+    const access = mode === "site" ? { websites: sites.map(site => websiteSettings(site!, level)) } : {
       grants: selected && Object.fromEntries(Object.entries(selected).map(([ns, text]) => [ns, text.split(/\n/).map(s => s.trim()).filter(Boolean)])),
     };
     setCreating(true);
@@ -51,6 +48,7 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
         setRawToken(data.token);
         setError(null);
         setName("");
+        if (mode === "site") { setSites([null]); setGeneration(v => v + 1); }
         void load();
       } else {
         setRawToken(null);
@@ -87,7 +85,7 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
               <label>Token name<input placeholder="e.g. Search assistant" value={name} onChange={e => setName(e.target.value)} /></label>
               <label>Permissions<select value={level} onChange={e => {
                 setLevel(e.target.value);
-                if (website) setWebsite({ ...website, onboarding: undefined, submissions: undefined });
+                setSites(list => list.map(site => site && { ...site, onboarding: undefined, submissions: undefined }));
               }}>
                 {mode === "site" && <><option value="managed">Manage this site</option>
                   <option value="review">Manage with submission review</option></>}
@@ -97,14 +95,21 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
                 {[1, 7, 30, 90, 180, 365].map(day => <option key={day} value={day}>{day} {day === 1 ? "day" : "days"}</option>)}
               </select></label>
             </div>
-            <label>Agent access<select value={mode} onChange={e => { setWebsite(null); setMode(e.target.value); setLevel(e.target.value === "site" ? "managed" : "read"); }}>
-              {Object.entries(accessLabels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+            <label>Agent access<select value={mode} onChange={e => { setSites([null]); setMode(e.target.value); setLevel(e.target.value === "site" ? "managed" : "read"); }}>
+              {Object.entries(accessLabels).map(([key, title]) => <option key={key} value={key}>{key === "site" ? "Selected websites" : title}</option>)}
             </select></label>
-            {mode !== "site" && <p className="small muted">Connector reads can include every host in a shared property. Choose One website for a single host.</p>}
+            {mode !== "site" && <p className="small muted">Connector reads can include every host in a shared property. Choose Selected websites for exact hosts.</p>}
             {mode !== "site" && scope === "write" && <p className="small">{mode === "direct"
               ? "Direct writers can change connected services, submit URLs and use delegated budgets within their grants."
               : "Writers can update workspace data, collect reports and queue submissions for review."}</p>}
-            {mode === "site" ? <WebsiteAccess initial={initial} value={website} change={setWebsite} level={level} /> :
+            {mode === "site" ? <div key={generation}>
+              {sites.map((site, index) => <WebsiteAccess key={index} initial={index === 0 ? initial : ""}
+                value={site} change={next => setSites(list => list.map((s,i) => index === i ? next : s))} level={level}
+                exclude={sites.flatMap((s,i) => i !== index && s ? [s.site_url] : [])} />)}
+              <div className="row">
+                <button type="button" disabled={incomplete} onClick={() => setSites(list => [...list, null])}>Add another website</button>
+                {sites.length > 1 && <button type="button" onClick={() => setSites(list => list.slice(0,-1))}>Remove last website</button>}
+              </div></div> :
               <TokenGrants connectors={connectors} selected={selected} change={setSelected} />}
             <button disabled={creating || incomplete || (mode !== "site" && selected !== null && !Object.keys(selected).length)}>{creating ? "Creating…" : "Create token"}</button>
           </form>
@@ -128,9 +133,12 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
           {tokens.length > 0 ? (
             <ul className="token-list">
               {tokens.map(t => <li key={t.id}>
-                <div><strong>{t.name}</strong><small>{accessLabels[t.mode ?? "direct"]} · {t.scope === "write" ? "Read and write" : "Read reports"} · {t.expires_at ? `${t.expires_at * 1000 <= Date.now() ? "Expired" : "Expires"} ${fmtDate(t.expires_at)}` : "No expiry (existing token)"}</small>
-                  <small>{t.grants ? Object.entries(t.grants).map(([ns, sites]) => ns + " · " + (sites.join(", ") || (t.mode === "site" ? "website only" : "all properties"))).join(" / ") : "All connectors"}</small>
-                  <SetupSummary setup={t.onboarding} submissions={t.submissions} />
+                <div><strong>{t.name}</strong><small>{t.assignment ? t.assignment.websites.length + " assigned" :
+                    accessLabels[t.mode ?? "direct"] + (t.scope === "write" ? " · Read and write" : " · Read reports")} · {t.expires_at ? `${t.expires_at * 1000 <= Date.now() ? "Expired" : "Expires"} ${fmtDate(t.expires_at)}` : "No expiry (existing token)"}</small>
+                  {t.mode === "site" ? <AssignedWebsites url={"/api/tokens/" + t.id} writable={t.scope === "write"} original={t}
+                    expired={!!t.expires_at && t.expires_at * 1000 <= Date.now()} assignment={t.assignment}
+                    update={next => setTokens(list => list.map(token => token.id === t.id ? { ...token, assignment: next } : token))} /> :
+                    <small>{t.grants ? Object.entries(t.grants).map(([ns, links]) => ns + " · " + (links.join(", ") || "all properties")).join(" / ") : "All connectors"}</small>}
                 </div>
                 <button type="button" className="danger" aria-label={`Revoke ${t.name}`} onClick={() => void revoke(t.id)}>Revoke</button>
               </li>)}

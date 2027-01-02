@@ -1,10 +1,11 @@
 import * as Effect from "effect/Effect";
-import { operation, fail } from "../effects/program";
+import { dnsProof } from "./gsc-proof";
+import { operation, fail, program } from "../effects/program";
 import { googleReports, searchScope } from "../signals/google";
 import { findOpportunities, searchRows } from "../signals/search";
 import { cacheGet, cachePut } from "../creds";
 import { GoogleApiError, googleAccessToken, googleConfigured, googleFetch, googleReport, withGoogleReads, withGoogleSession } from "../google";
-import { obj, SITE_URL, type ConnectorPack, type ToolCtx } from "../registry";
+import { connectorReads, obj, SITE_URL, type ConnectorPack, type ToolCtx } from "../registry";
 import { clampInt, isRecord, OpError, str, strList } from "../util";
 
 const API = "https://www.googleapis.com/webmasters/v3";
@@ -85,7 +86,7 @@ const queryAnalytics = operation(function* (ctx: ToolCtx, args: Record<string, u
     }
     const data = yield* googleReport(
       ctx.env,
-      `${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`,
+      sitePath(site) + "/searchAnalytics/query",
       body,
       token,
     );
@@ -130,7 +131,7 @@ const performanceReview = operation(function* (ctx: ToolCtx, args: Record<string
     queryAnalytics(ctx, { ...base, start_date: isoDaysAgo(days * 2 + 1), end_date: isoDaysAgo(days + 2) }),
     queryAnalytics(ctx, { ...base, ...range, dimensions: ["query"], row_limit: 2500 }),
     queryAnalytics(ctx, { ...base, ...range, dimensions: ["page"], row_limit: 10 }),
-    googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(site)}/sitemaps`),
+    googleFetch(ctx.env, sitePath(site) + "/sitemaps"),
   ], { concurrency: 3 });
   const cur = totals(current.rows);
   const prev = totals(previous.rows);
@@ -189,7 +190,7 @@ function verificationSite(value: unknown) {
 const addSite = operation(function* ({ env }: ToolCtx, args: Record<string, unknown>) {
   const page = verificationSite(args.site_url);
   const site_url = page.type === "INET_DOMAIN" ? "sc-domain:" + page.identifier : page.identifier;
-  const endpoint = API + "/sites/" + encodeURIComponent(site_url);
+  const endpoint = sitePath(site_url);
   yield* googleFetch(env, endpoint, { method: "PUT" });
   const status = yield* Effect.orElseSucceed(googleFetch(env, endpoint), () => null);
   const permission_level = str(status?.permissionLevel) || null;
@@ -201,18 +202,18 @@ function ownershipTool(action: "proof" | "verify"): ConnectorPack["tools"][numbe
   return {
     name: `gsc_${action === "proof" ? "get_verification_proof" : "verify_site"}`,
     namespace: "gsc",
-    description: action === "proof" ? "Get the DNS TXT record or public file needed to prove Search Console ownership." : "Ask Google to check the published ownership proof and add the property to Search Console.",
+    description: action === "proof" ? "Get the DNS TXT record or public file needed to prove Search Console ownership." : "Ask Google to verify and add the property. For pending_dns, check diagnostic.proof_found from an independent public DNS lookup. TXT values stay private.",
     inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
     write: true,
     handler: operation(function* ({ env }, args) {
       const site = verificationSite(args.site_url);
       const domain = site.type === "INET_DOMAIN";
       const verificationMethod = domain ? "DNS_TXT" : "FILE";
+      const proof = Effect.map(googleFetch(env, VERIFICATION + "/token", {
+        method: "POST", body: JSON.stringify({ site, verificationMethod }),
+      }), result => str(result.token));
       if (action === "proof") {
-        const result = yield* googleFetch(env, VERIFICATION + "/token", {
-          method: "POST", body: JSON.stringify({ site, verificationMethod }),
-        });
-        const token = str(result.token);
+        const token = yield* proof;
         if (!token || (!domain && !/^google[a-z0-9]+\.html$/i.test(token))) {
           return yield* fail("Google did not return a usable verification proof.");
         }
@@ -225,13 +226,16 @@ function ownershipTool(action: "proof" | "verify"): ConnectorPack["tools"][numbe
           method: "POST", body: JSON.stringify({ site }),
         });
         if (!str(result.id)) return yield* fail("Google did not confirm ownership.");
-        yield* googleFetch(env, `${API}/sites/${encodeURIComponent(property)}`, { method: "PUT" });
+        yield* googleFetch(env, sitePath(property), { method: "PUT" });
         return { site_url: property, verified: true, state: "verified" };
       });
       return yield* Effect.catch(check(), error => {
         if (!(error instanceof GoogleApiError)) return Effect.fail(error);
         const state = error.code === "proof_missing" ? domain ? "pending_dns" : "pending_file" : "failed";
-        return Effect.succeed({ site_url: property, verified: false, state, code: error.code, error: error.message });
+        return program(function* () {
+          const diagnostic = state === "pending_dns" ? yield* dnsProof(site.identifier, proof) : undefined;
+          return { site_url: property, verified: false, state, code: error.code, error: error.message, diagnostic };
+        });
       });
     }),
   };
@@ -251,12 +255,17 @@ function sitemapWrite(action: "submit" | "delete"): ConnectorPack["tools"][numbe
       const url = URL.parse(sitemap);
       if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password || url.hash)
         return yield* fail("Provide the exact public HTTP or HTTPS sitemap URL without a fragment.");
-      yield* googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(site_url)}/sitemaps/${encodeURIComponent(sitemap)}`,
+      yield* googleFetch(ctx.env, sitePath(site_url) + "/sitemaps/" + encodeURIComponent(sitemap),
         { method: remove ? "DELETE" : "PUT" });
       return remove ? { site_url, removed: sitemap } : { site_url, submitted: sitemap };
     }),
   };
 }
+
+const read = connectorReads("gsc");
+const property = obj({ site_url: SITE_URL }, ["site_url"]);
+const sitePath = (site: unknown) => API + "/sites/" + encodeURIComponent(str(site));
+const text = { type: "string" };
 
 export const gscPack: ConnectorPack = {
   id: "google-search-console",
@@ -295,101 +304,35 @@ export const gscPack: ConnectorPack = {
       inputSchema: obj({ site_url: SITE_URL }, ["site_url"]), write: true,
       handler: addSite,
     },
-    {
-      name: "gsc_list_sites",
-      namespace: "gsc",
-      description: "List every Search Console property the Google connection can access, with permission levels.",
-      inputSchema: obj(),
-      write: false,
-      handler: (ctx) => googleFetch(ctx.env, `${API}/sites`),
-    },
-    {
-      name: "gsc_get_site",
-      namespace: "gsc",
-      description: "Get one Search Console property and your permission level on it.",
-      inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
-      write: false,
-      handler: (ctx, args) => googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(str(args.site_url))}`),
-    },
-    {
-      name: "gsc_query_search_analytics",
-      namespace: "gsc",
-      description:
-        "Query clicks, impressions, CTR and position. Dimensions: query, page, country, device, date, searchAppearance. Bounded server-side pagination up to 50,000 rows.",
-      inputSchema: obj(
-        {
-          site_url: SITE_URL,
-          start_date: { type: "string", description: "YYYY-MM-DD (default 30 days ago)" },
-          end_date: { type: "string", description: "YYYY-MM-DD (default 2 days ago)" },
-          dimensions: { type: "array", items: { type: "string" } },
-          search_type: { type: "string", enum: ["web", "image", "video", "news", "discover", "googleNews", "webMultimodal"] },
-          scope: { type: "string", enum: ["overall", "generativeAi"], description: "Google AI features omit queries and position." },
-          row_limit: { type: "number", description: "1-50000, default 1000" },
-          filters: { type: "array", items: { type: "object" }, description: "dimensionFilterGroups filters" },
-          data_state: { type: "string", enum: ["final", "all"] },
-        },
-        ["site_url"],
-      ),
-      write: false,
-      handler: queryAnalytics,
-    },
-    {
-      name: "gsc_list_sitemaps",
-      namespace: "gsc",
-      description: "List submitted sitemaps for a property.",
-      inputSchema: obj({ site_url: SITE_URL }, ["site_url"]),
-      write: false,
-      handler: (ctx, args) => googleFetch(ctx.env, `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps`),
-    },
-    {
-      name: "gsc_get_sitemap",
-      namespace: "gsc",
-      description: "Get one submitted sitemap's status and errors.",
-      inputSchema: obj(
-        { site_url: SITE_URL, sitemap_url: { type: "string" } },
-        ["site_url", "sitemap_url"],
-      ),
-      write: false,
-      handler: (ctx, args) => googleFetch(
-          ctx.env,
-          `${API}/sites/${encodeURIComponent(str(args.site_url))}/sitemaps/${encodeURIComponent(str(args.sitemap_url))}`,
-        ),
-    },
+    read("list_sites", "List every Search Console property the Google connection can access, with permission levels.",
+      obj(), ctx => googleFetch(ctx.env, API + "/sites")),
+    read("get_site", "Get one Search Console property and your permission level on it.",
+      property, (ctx, args) => googleFetch(ctx.env, sitePath(args.site_url))),
+    read("query_search_analytics", "Query clicks, impressions, CTR and position. Use query, page, country, device, date or searchAppearance. Up to 50,000 rows.",
+      obj({
+        site_url: SITE_URL,
+        start_date: { ...text, description: "YYYY-MM-DD (default 30 days ago)" },
+        end_date: { ...text, description: "YYYY-MM-DD (default 2 days ago)" },
+        dimensions: { type: "array", items: text },
+        search_type: { ...text, enum: ["web", "image", "video", "news", "discover", "googleNews", "webMultimodal"] },
+        scope: { ...text, enum: ["overall", "generativeAi"], description: "Google AI features omit queries and position." },
+        row_limit: { type: "number", description: "1-50000, default 1000" },
+        filters: { type: "array", items: { type: "object" }, description: "dimensionFilterGroups filters" },
+        data_state: { ...text, enum: ["final", "all"] },
+      }, ["site_url"]), queryAnalytics),
+    read("list_sitemaps", "List submitted sitemaps for a property.",
+      property, (ctx, args) => googleFetch(ctx.env, sitePath(args.site_url) + "/sitemaps")),
+    read("get_sitemap", "Get one submitted sitemap's status and errors.",
+      obj({ site_url: SITE_URL, sitemap_url: text }, ["site_url", "sitemap_url"]),
+      (ctx, args) => googleFetch(ctx.env, sitePath(args.site_url) + "/sitemaps/" + encodeURIComponent(str(args.sitemap_url)))),
     sitemapWrite("submit"),
     sitemapWrite("delete"),
-    {
-      name: "gsc_inspect_url",
-      namespace: "gsc",
-      description: "Inspect the indexed version of one URL: index status, coverage, canonical, mobile usability.",
-      inputSchema: obj(
-        { site_url: SITE_URL, url: { type: "string" } },
-        ["site_url", "url"],
-      ),
-      write: false,
-      handler: (ctx, args) => inspectUrl(ctx, str(args.site_url), str(args.url)),
-    },
-    {
-      name: "gsc_batch_inspect",
-      namespace: "gsc",
-      description: "Inspect up to 10 URLs in one call and return a compact per-URL verdict summary.",
-      inputSchema: obj(
-        { site_url: SITE_URL, urls: { type: "array", items: { type: "string" } } },
-        ["site_url", "urls"],
-      ),
-      write: false,
-      handler: inspectBatch,
-    },
-    {
-      name: "gsc_performance_review",
-      namespace: "gsc",
-      description:
-        "Composite review: current vs previous period totals with deltas, top queries, top pages and sitemap status for one property.",
-      inputSchema: obj(
-        { site_url: SITE_URL, days: { type: "number", description: "7-90, default 28" } },
-        ["site_url"],
-      ),
-      write: false,
-      handler: (ctx, args) => withGoogleReads(ctx.env, performanceReview(ctx, args)),
-    },
+    read("inspect_url", "Inspect the indexed version of one URL for index status, coverage, canonical and mobile usability.",
+      obj({ site_url: SITE_URL, url: text }, ["site_url", "url"]), (ctx, args) => inspectUrl(ctx, str(args.site_url), str(args.url))),
+    read("batch_inspect", "Inspect up to 10 URLs in one call and return a compact per-URL verdict summary.",
+      obj({ site_url: SITE_URL, urls: { type: "array", items: text } }, ["site_url", "urls"]), inspectBatch),
+    read("performance_review", "Compare period totals, top queries, top pages and sitemap status for one property.",
+      obj({ site_url: SITE_URL, days: { type: "number", description: "7-90, default 28" } }, ["site_url"]),
+      (ctx, args) => withGoogleReads(ctx.env, performanceReview(ctx, args))),
   ],
 };

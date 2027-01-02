@@ -1,4 +1,5 @@
-import { operation } from "../effects/program";
+import { realtime } from "../packs/ga4";
+import { operation, fail } from "../effects/program";
 import { applySetup,planSetup } from "../onboarding/setup";
 import { inboxTool } from "../inbox/read";
 import { logTools } from "../logs/tools";
@@ -76,13 +77,19 @@ export const siteTools: ToolDef[] = [
   ...watchTools,
   {
     name: "sites_list_sites", namespace: "sites", write: false,
-    description: "List saved websites and permitted provider mappings. Use next as after to continue.",
+    description: "List saved websites and permitted provider mappings. Website grants include access (read or write) per host. Check sites.readiness for allowed operations. Use next as after to continue.",
     inputSchema: obj({ after: text, limit: number }), handler: listSites,
   },
   siteTool("get_opportunity","Get a finding by id with its latest accessible source summary, review, revision and any linked task. Older findings can leave the current brief.",
     opportunity,{id:text},["id"]),
   siteTool("get_brief", "Read latest saved source summaries and ranked opportunities. Only returns evidence for the site's current mapping and your provider grants.",
     brief, { include_reviewed: { type: "boolean" }, limit: number }),
+  siteTool("realtime", "Read the last 30 minutes of GA4 activity for the unique web stream matching this site's exact HTTPS root. No archived report. Shared streams can include other hosts.",
+    operation(function* (ctx, args) {
+      const site = yield* getSite(ctx, args);
+      if (!site.properties.ga4) return yield* fail("Link GA4 and grant access for this website. Check sites.readiness.");
+      return yield* realtime(ctx.env, site.properties.ga4, site.site_url);
+    })),
   siteTool("refresh", "Collect and save selected reports. Read-only at providers, one snapshot per UTC day per source. Inspect results for individual failures.",
     refreshReports, { sources: { type: "array", items: source } }, ["sources"], true),
   siteTool("report_history", "List saved daily snapshots, newest first. Use before (YYYY-MM-DD) for earlier dates.",

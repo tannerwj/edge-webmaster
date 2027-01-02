@@ -56,7 +56,7 @@ export function getPlaybook(name: string, args: Record<string, unknown>) {
   const playbook = playbooks.find(item => item.name === name);
   if (!playbook) throw new OpError("Choose a listed playbook.");
   const label = `${playbook.name} v${playbook.revision}`;
-  const review = `At the end, briefly note what helped, what was missing, or what you changed in this workflow. If the user authorizes sharing that feedback, use feedback_submit with "${label}" in the title, the relevant step, and the suggested change. Keep credentials, raw reports and tool arguments out of feedback.`;
+  const review = `At the end, briefly note what helped, what was missing, or what you changed in this workflow. If the user authorizes sharing that feedback, use feedback_submit with "${label}" in the title, the relevant step, and the suggested change. The body accepts 16,000 characters with headings and line breaks. Keep credentials, raw reports and tool arguments out of feedback.`;
   return {
     name,
     title: playbook.title,

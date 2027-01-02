@@ -27,8 +27,13 @@ function visibleProperties(ctx: ToolCtx, properties: Properties): Properties {
   return Object.fromEntries(Object.entries(properties).filter(([ns, id]) => canUse(ctx, ns, id)));
 }
 
+function siteContext(ctx: ToolCtx, site: string) {
+  const access = ctx.websiteAccess?.get(site);
+  return access ? { ...ctx, grants: access.grants, scope: access.scope } : ctx;
+}
+
 function parseSite(ctx: ToolCtx, row: SiteRow): Site {
-  return { ...row, profile: JSON.parse(row.profile), properties: visibleProperties(ctx, JSON.parse(row.properties)) };
+  return { ...row, profile: JSON.parse(row.profile), properties: visibleProperties(siteContext(ctx, row.site_url), JSON.parse(row.properties)) };
 }
 
 export const getSite = operation(function* (ctx: ToolCtx, args: Args): Steps<Site> {
@@ -47,9 +52,10 @@ export const listSites = operation(function* (ctx: ToolCtx, args: Args) {
      WHERE site_url > ?1 AND (?2 IS NULL OR site_url IN (SELECT value FROM json_each(?2))) ORDER BY site_url LIMIT ?3`,
   ).bind(str(args.after), permitted.length ? JSON.stringify(permitted) : null, limit + 1)
     .all<SiteSummary & { properties: string }>());
-  const sites = results.slice(0, limit).map(row => ({
-    ...row, properties: visibleProperties(ctx, JSON.parse(row.properties)),
-  }));
+  const sites = results.slice(0, limit).map(row => {
+    const view = siteContext(ctx, row.site_url);
+    return { ...row, ...(ctx.mode === "site" && { access: view.scope }), properties: visibleProperties(view, JSON.parse(row.properties)) };
+  });
   return { sites, next: results.length > limit ? sites.at(-1)?.site_url : null };
 });
 

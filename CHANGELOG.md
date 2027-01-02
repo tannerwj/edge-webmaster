@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0 — 2027-01-01
+
+- Add websites during consent or assign several to one connection. Use **Agent access → Manage websites** to name an OAuth connection, edit per-site permissions and withdraw access without replacing the token.
+- Check GA4 Realtime for the matching web stream and see when a date enters acquisition reports. Empty reports include a reporting window and a next step. Malformed reports leave saved data intact.
+- Add daily search, Analytics and Bing monitors plus weekly IndexNow and mobile speed monitors in one step. Existing intervals and rules stay in place. Collection runs on request.
+- See redacted TXT diagnostics for pending Google verification, discover scoped alternatives for direct provider checks, and use `execute` with `read_only: true` for batches that can safely retry an interruption.
+- Submit structured feedback with up to 16,000 characters in the body.
+- Apply migration `0025_agent_websites.sql` before deploying. See [rollback guidance](DEPLOY.md#updates-and-rollback) before reverting a release with edited connections.
+
 ## 0.22.0 — 2027-01-01
 
 - New one-website connections default to **Manage this site**. Set up missing services and send sitemaps and changed URLs without a second approval. Choose submission review, read-only or custom access instead when needed. Existing grants keep their permissions.

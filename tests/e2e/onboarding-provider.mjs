@@ -1,5 +1,6 @@
 // Only imported by the isolated test Worker. All other traffic stays in the existing fixture.
 let registered = false;
+let stream;
 let txtRecord;
 const diagnostics = ["cache","present","mismatch","redirect"].map(name=>"https://"+name+".example.com/");
 const proofs = diagnostics.map(Url=>({Url, AuthenticationCode:"B".repeat(32)}));
@@ -13,6 +14,19 @@ export function onboardingResponse(url, init) {
   const path = decodeURIComponent(url.pathname);
   const ok = () => new Response(null, { status: 204 });
   const error = (reason, status) => Response.json({error: {message: "private diagnostic", errors:[{reason}]}}, {status});
+  if (url.hostname === "dns.google") {
+    if (url.searchParams.get("name") !== "pending.example.com" || url.searchParams.get("type") !== "TXT" ||
+        url.href.includes("proof") || new Headers(init.headers).has("authorization")) return error("blocked",403);
+    const values = ['"google-site-verification=proof-fixture"', '"google-site-verification=other"', '"unrelated-private-txt"'];
+    return Response.json({Status:0,Answer:values.map(data=>({name:"pending.example.com.",type:16,data}))});
+  }
+  if (url.hostname === "analyticsdata.googleapis.com" && path === "/v1beta/properties/643:runRealtimeReport") {
+    const filter = body.dimensionFilter?.filter;
+    if (filter?.fieldName !== "streamId" || filter.stringFilter.matchType !== "EXACT" || filter.stringFilter.value !== "901")
+      return error("unexpectedStream",400);
+    return Response.json({rowCount:1,dimensionHeaders:body.dimensions,metricHeaders:body.metrics,
+      rows:[{dimensionValues:[{value:"901"}],metricValues:["2","11","5"].map(value=>({value}))}]});
+  }
   if (diagnostics.includes(url.href)) {
     if (init.redirect!=="manual" || new Headers(init.headers).has("authorization")) return error("blocked",403);
     if (url.hostname.startsWith("redirect.")) return Response.redirect("https://example.com/");
@@ -67,9 +81,11 @@ export function onboardingResponse(url, init) {
       if (body.displayName === "Catalog") return Response.json({name:"properties/643", ...body});
     }
     if (path === "/v1beta/properties/643/dataStreams") {
-      if (method === "GET") return Response.json({});
-      if (body.webStreamData?.defaultUri === "https://setup.example.com")
-        return Response.json({name:"properties/643/dataStreams/901", webStreamData:{...body.webStreamData,measurementId:"G-CATALOG"}});
+      if (method === "GET") return Response.json(stream ? {dataStreams:[stream]} : {});
+      if (body.webStreamData?.defaultUri === "https://setup.example.com") {
+        stream = {name:"properties/643/dataStreams/901",type:"WEB_DATA_STREAM",webStreamData:{...body.webStreamData,measurementId:"G-CATALOG"}};
+        return Response.json(stream);
+      }
     }
   }
   if (url.hostname === "ssl.bing.com" && url.searchParams.get("apikey") === "bing-setup") {

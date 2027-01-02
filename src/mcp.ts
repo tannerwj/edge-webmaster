@@ -19,7 +19,7 @@ import { accessEmail } from "./access";
 import { authenticateAgentToken, touchToken, trackCall, type AgentToken } from "./store";
 import { json, isRecord, OpError, str } from "./util";
 
-export const VERSION = "0.22.0";
+export const VERSION = "0.23.0";
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MODERN_VERSION = "2026-07-28";
 const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: VERSION };
@@ -50,7 +50,10 @@ function executeToolDef(tools: ToolDef[]): Record<string, unknown> {
       (decls ? `Available tools:\n\`\`\`ts\n${decls}\n\`\`\`` : "No connectors are connected yet, so no namespace tools are available. Ask the owner to finish setup."),
     inputSchema: {
       type: "object",
-      properties: { code: { type: "string", description: "JS statements using the listed connector namespaces and console." } },
+      properties: {
+        code: { type: "string", description: "JS statements using the listed connector namespaces and console." },
+        read_only: { type: "boolean", description: "Reject all writes in this batch. Interrupted reads can be retried once when retryable is true." },
+      },
       required: ["code"],
     },
     annotations: { readOnlyHint: !tools.some(tool => tool.write), destructiveHint: tools.some(tool => tool.destructive) },
@@ -97,15 +100,13 @@ function checkProtocol(req: Request, body: RpcBody): Response | null {
   return null;
 }
 
-function isCodeMode(env: Env): boolean {
-  return (env.MCP_MODE ?? "code") !== "raw";
-}
+const visibleTools = (env: Env, auth: AgentToken) =>
+  Effect.map(liveToolsFor(env, auth.grants, auth.mode, auth), tools => tools.filter(t => !t.write || auth.scope === "write"));
 
 const toolsList = operation(function* (env: Env, auth: AgentToken): Steps<Record<string, unknown>> {
-  const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
-  const visible = tools.filter((t) => !t.write || auth.scope === "write");
+  const visible = yield* visibleTools(env, auth);
   const standard = [SEARCH_TOOL, executeToolDef(visible), rawToolDef(feedbackTool), rawToolDef(playbookTool)];
-  return { tools: isCodeMode(env) ? standard : [...standard, ...visible.map(rawToolDef)] };
+  return { tools: env.MCP_MODE === "raw" ? [...standard, ...visible.map(rawToolDef)] : standard };
 });
 
 function unavailable(auth: AgentToken, id: RpcId, name: string) {
@@ -118,22 +119,26 @@ function unavailable(auth: AgentToken, id: RpcId, name: string) {
   } });
 }
 
+const execute = operation(function* (env: Env, ctx: ExecutionContext, auth: AgentToken, id: RpcId, args: Record<string, unknown>, requestOrigin: string) {
+  if (args.read_only !== undefined && typeof args.read_only !== "boolean") return rpcError(id, -32602, "read_only must be a boolean.");
+  const result = yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, readOnly: args.read_only === true,
+    grants: auth.grants, mode: auth.mode, onboarding: auth.onboarding, submissions: auth.submissions, requestOrigin });
+  return json({ jsonrpc: "2.0", id, result });
+});
+
 const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: AgentToken, id: RpcId, params: Record<string, unknown>, requestOrigin: string): Steps<Response> {
   const name = str(params.name);
   const args = isRecord(params.arguments) ? params.arguments : {};
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
   if (name === "search_tools") {
-    const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
-    const visible = tools.filter(t => !t.write || auth.scope === "write");
+    const visible = yield* visibleTools(env, auth);
     try { return ok(catalogPage([...visible, feedbackTool, playbookTool], args)); }
     catch (error) {
       if (error instanceof OpError) return rpcError(id, -32602, error.message);
       throw error;
     }
   }
-  if (name === "execute") {
-    return ok(yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode, onboarding: auth.onboarding, submissions: auth.submissions, requestOrigin }));
-  }
+  if (name === "execute") return yield* execute(env, ctx, auth, id, args, requestOrigin);
   const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
   const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
   if (!tool) return unavailable(auth, id, name);
@@ -160,14 +165,12 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
   });
 });
 
-function simpleResult(body: RpcBody, { scope, mode, onboarding, submissions }: AgentToken): unknown {
+function simpleResult(body: RpcBody, { scope, mode }: AgentToken): unknown {
   const instructions = INSTRUCTIONS + (scope === "write"
     ? " This connection has read and write access to its permitted tools. Use search_tools to discover available write operations."
     : " This connection has read-only access to its permitted webmaster tools.") +
-    (onboarding ? " One website with setup enabled for " + Object.keys(onboarding).join(", ") + ". Start with sites.readiness and the site_onboarding playbook. Paid calls are unavailable." :
-      mode === "site" ? " This agent uses one pinned website and its site reports. Direct connector tools and paid calls are unavailable." :
-      mode === "review" ? " Direct provider writes, property remapping and paid calls are unavailable." : "") +
-    (submissions ? " Use sites.submit_action to send operations listed in sites.readiness.can_submit. sites.propose_action always requests owner review." : "");
+    (mode === "site" ? " Use sites.list_sites for assigned websites. Check sites.readiness per host before setup or sending. For multiple websites, provide site_url with ga4.create_property. Use sites.submit_action only for can_submit operations. Direct provider tools and paid calls are unavailable." :
+      mode === "review" ? " Direct provider writes, property remapping and paid calls are unavailable." : "");
   switch (body.method) {
     case "initialize": {
       const asked = typeof body.params.protocolVersion === "string" ? body.params.protocolVersion : "";
@@ -254,4 +257,3 @@ export const handleMcp = operation(function* (req: Request, env: Env, ctx: Execu
   if (result !== undefined) return json({ jsonrpc: "2.0", id, result });
   return rpcError(id, -32601, `Method not found: ${body.method}`);
 });
-

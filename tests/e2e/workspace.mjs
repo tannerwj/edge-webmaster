@@ -107,6 +107,8 @@ try {
   await page.goBack();
   await page.getByText("More qualified demo requests", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Collect reports" }).click();
+  await page.getByRole("button", { name: "Check GA4 Realtime" }).click();
+  await page.getByText(/No matching GA4 web stream/).waitFor();
   await page.getByRole("checkbox", { name: "Mobile speed" }).check();
   await page.getByRole("button", { name: /Refresh selected/ }).click();
   await page.getByText(/Saved .* reports/).first().waitFor();
@@ -132,6 +134,9 @@ try {
   await page.getByRole("combobox", { name: "Alert metric" }).selectOption("clicks");
   await page.getByLabel("Threshold", { exact: true }).fill("2000");
   await page.getByRole("button", { name: "Add monitor" }).click();
+  await page.getByText("Alert", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Add recommended/ }).click();
+  await page.getByText(/Existing monitors and alerts are unchanged/).waitFor();
   await page.getByText("Alert", { exact: true }).waitFor();
   await inspect("monitoring");
   await page.getByRole("link", { name: "← All sites" }).click();

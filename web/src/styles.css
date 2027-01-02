@@ -494,6 +494,13 @@ h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -0.04
 .token-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .token-list small { display: block; color: var(--muted); }
 .token-list button { margin: 0; }
+.token-list li { flex-wrap: wrap; align-items: flex-start; }
+.token-list li > div { flex: 1 1 28rem; min-width: 0; }
+.assigned { margin-top: 10px; }
+.assigned .row { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.assignment { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: 8px 0; padding: 10px 14px; gap: 4px; background: var(--surface-muted); border-radius: 8px; }
+.assigned form { margin-top: 14px; border-left: 3px solid var(--accent-text); padding-left: 14px; }
+.agent-page fieldset { min-width: 0; }
 @media (max-width: 760px) {
   .mobile-bar button, .agent-page button, .agent-page select { min-height: 44px; }
   .agent-page input, .agent-page select, .agent-page textarea { font-size: 16px; }

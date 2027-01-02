@@ -24,12 +24,14 @@ export const SOURCES = {
 } as const;
 
 export type Source = keyof typeof SOURCES;
+export const MONITOR_DAYS: Partial<Record<Source, number>> = { search: 1, analytics: 1, bing: 1, indexnow: 7, speed: 7 };
 export type Metrics = Record<string, number | null>;
 export type DetailRow = Record<string, string | number | null>;
 export const REVIEW_STATES = ["open", "planned", "in_progress", "done", "dismissed"] as const;
 export type ReviewState = typeof REVIEW_STATES[number];
 
 export interface ReportData {
+  reporting?: { start_date: string; end_date: string; status: "no_data" | "data"; anchor?: string; as_of?: string; included_on?: string };
   period: string;
   coverage: string;
   metrics: Metrics;
@@ -39,7 +41,7 @@ export interface ReportData {
   findings?: Finding[];
 }
 
-export interface Summary extends Pick<ReportData, "period" | "coverage" | "metrics" | "previous"> {
+export interface Summary extends Pick<ReportData, "reporting" | "period" | "coverage" | "metrics" | "previous"> {
   id: string;
   source: Source;
   captured_at: number;

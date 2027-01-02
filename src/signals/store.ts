@@ -35,7 +35,7 @@ export function permitted(ctx: ToolCtx, site: Pick<Site, "site_url" | "propertie
     const ns = SOURCES[source].provider;
     if (ns === "sites") out[source] = site.site_url;
     else if (ns === "pagespeed") {
-      if (!ctx.grants || ctx.grants.pagespeed) out[source] = site.site_url;
+      if (!ctx.grants || (ctx.websiteAccess?.get(site.site_url)?.grants ?? ctx.grants).pagespeed) out[source] = site.site_url;
     } else if (site.properties[ns]) out[source] = site.properties[ns];
   }
   return out;

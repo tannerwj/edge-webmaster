@@ -3,7 +3,7 @@ import { operation, fail, type Steps } from "../effects/program";
 import { googleReport, withGoogleReads } from "../google";
 import { obj, type ToolDef, type ToolCtx } from "../registry";
 import { clampInt, isRecord, OpError, str } from "../util";
-import { dates } from "./period";
+import { dates, dayOffset, REPORT_DELAY_DAYS, REPORT_ZONE } from "./period";
 import type { ReportData, DetailRow } from "./model";
 
 const referrers = [
@@ -16,42 +16,44 @@ export function aiSource(value: string) {
   return referrers.some(domain => source === domain || source.endsWith("." + domain));
 }
 
-const malformed = () => new OpError("Google Analytics returned an invalid report. Try again later.");
+const malformed = (part: string) => new OpError("Google Analytics returned an invalid report (" + part + "). Check the report format before retrying.");
 const metrics = ["sessions", "keyEvents"];
 
 function checkHeaders(headers: unknown, names: string[]) {
   if (headers === undefined) return;
   if (!Array.isArray(headers) || headers.length !== names.length ||
-    !headers.every((h, i) => isRecord(h) && h.name === names[i])) throw malformed();
+    !headers.every((h, i) => isRecord(h) && h.name === names[i])) throw malformed("column headers");
 }
 
-function unpackRow(row: unknown, names: string[]) {
-  if (!isRecord(row) || !Array.isArray(row.metricValues)) throw malformed();
+function unpackRow(row: unknown, names: string[], measures: string[]) {
+  if (!isRecord(row) || !Array.isArray(row.metricValues)) throw malformed("missing metrics");
   const values = row.metricValues.map(m =>
     isRecord(m) && (typeof m.value === "number" || str(m.value).trim()) ? Number(m.value) : NaN);
   const fields = row.dimensionValues === undefined ? [] : row.dimensionValues;
-  if (!values.every(Number.isFinite) || values.length !== metrics.length ||
-    !Array.isArray(fields) || fields.length !== names.length) throw malformed();
-  const item: DetailRow = { sessions: values[0]!, key_events: values[1]! };
+  if (!values.every(n => Number.isFinite(n) && n >= 0) || values.length !== measures.length ||
+    !Array.isArray(fields) || fields.length !== names.length) throw malformed("row values");
+  const item: DetailRow = {};
+  measures.forEach((key, i) => { item[key.replace(/[A-Z]/g, c => "_" + c.toLowerCase())] = values[i]!; });
   for (const [index, name] of names.entries()) {
     const field: unknown = fields[index];
-    if (!isRecord(field) || typeof field.value !== "string") throw malformed();
+    if (!isRecord(field) || typeof field.value !== "string") throw malformed("dimensions");
     item[name] = field.value;
   }
   return item;
 }
 
-function unpack(data: Record<string, unknown>, names: string[], limit: number) {
-  const { rows, rowCount, metricHeaders, dimensionHeaders } = data;
-  checkHeaders(metricHeaders, metrics);
+export function analyticsTable(data: Record<string, unknown>, names: string[], limit: number, measures = metrics) {
+  const { rows, rowCount, metricHeaders, dimensionHeaders, metadata } = data;
+  checkHeaders(metricHeaders, measures);
   checkHeaders(dimensionHeaders, names);
   if (rowCount !== undefined && (typeof rowCount !== "number" || !Number.isSafeInteger(rowCount) || rowCount < 0))
-    throw malformed();
-  if (rows === undefined && (rowCount === 0 || (rowCount === undefined && metricHeaders !== undefined)))
+    throw malformed("row count");
+  const empty = isRecord(metadata) && !!str(metadata.emptyReason).trim();
+  if (rows === undefined && (rowCount === 0 || (rowCount === undefined && (metricHeaders !== undefined || empty))))
     return { rows: [], capped: false };
-  if (!Array.isArray(rows) || rows.length > limit ||
-    (rowCount !== undefined && (rows.length > rowCount || (!rows.length && rowCount > 0)))) throw malformed();
-  return { rows: rows.map(row => unpackRow(row, names)), capped: rowCount !== undefined && rowCount > limit };
+  if (!Array.isArray(rows) || rows.length > limit || (empty && rows.length) ||
+    (rowCount !== undefined && (rows.length > rowCount || (!rows.length && rowCount > 0)))) throw malformed("rows and count");
+  return { rows: rows.map(row => unpackRow(row, names, measures)), capped: rowCount !== undefined && rowCount > limit };
 }
 
 type Window = { start_date: string; end_date: string };
@@ -69,7 +71,7 @@ export const analyticsRows = operation(function* (ctx: ToolCtx, property: string
   };
   const data = yield* googleReport(ctx.env, `https://analyticsdata.googleapis.com/v1beta/properties/${property}:runReport`,
     request);
-  return unpack(data, dimensions, limit);
+  return analyticsTable(data, dimensions, limit);
 });
 
 const acquisition = operation(function* (ctx: ToolCtx, args: Record<string, unknown>): Steps<ReportData> {
@@ -89,9 +91,17 @@ const acquisition = operation(function* (ctx: ToolCtx, args: Record<string, unkn
     key_events: typeof row?.key_events === "number" ? row.key_events : null,
   });
   const known = (key: string) => sources.rows.length ? subset.reduce((sum, r) => sum + Number(r[key]), 0) : null;
+  const empty = !totals.rows.length && !sources.rows.length && !landings.rows.length;
+  const end = range.current.end_date;
+  const window = args.end_date === undefined ? {
+    anchor: REPORT_ZONE, as_of: dayOffset(end, REPORT_DELAY_DAYS), included_on: dayOffset(end, REPORT_DELAY_DAYS * 2),
+  } : undefined;
+  const cutoff = window ? ` The default window ends three days back. Visits dated ${window.as_of} enter it on ${window.included_on} Pacific time.` : "";
+  const notice = empty ? " No data in this window. GA4 processing can take 24–48 hours. Check recent activity with sites.realtime." : "";
   return {
+    reporting: { ...range.current, status: empty ? "no_data" : "data", ...window },
     period: range.current.start_date + " – " + range.current.end_date,
-    coverage: `GA4 for ${host}. AI traffic uses identifiable referral domains${sources.capped ? " in the top 1,000 session sources" : ""}. Direct and unattributed visits may be missing. Key events reflect property settings.`,
+    coverage: `GA4 for ${host} through ${end}.${notice}${cutoff} AI traffic uses identifiable referral domains${sources.capped ? " in the top 1,000 session sources" : ""}. Direct and unattributed visits may be missing. Key events reflect property settings.`,
     metrics: { ...summary(totals.rows[0]), ai_sessions: known("sessions"), ai_key_events: known("key_events") },
     previous: summary(previous.rows[0]),
     tables: { "AI sources": subset, "Session sources": sources.rows.slice(0, 30), "Landing pages": landings.rows },

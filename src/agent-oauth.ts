@@ -8,7 +8,9 @@ import { handleMcp } from "./mcp";
 import { resolveIdentity } from "./prefs";
 import type { Env } from "./registry";
 import { isRecord, json, OpError, randomToken, str } from "./util";
-import { permissionFor, storedPermission } from "./policy";
+import { storedPermission } from "./policy";
+import { assignmentStatements, assignments, connectionPlan, editWebsites } from "./agent-websites";
+import { readObject } from "./read-json";
 
 const endpoint = "/mcp";
 const legacyEndpoint = "/mcp/connect";
@@ -42,11 +44,14 @@ const submitConsent = operation(function* (req: Request, api: OAuthHelpers, user
   if (form.get("decision") !== "approve" || (scope !== "read" && scope !== "write")) {
     return consentPage("<h1>Choose a permission</h1><p>Go back and choose Read only or Read and write.</p>", undefined, 400);
   }
-  const permission = yield* permissionFor(env, settings);
+  const plan = yield* connectionPlan(env, settings);
+  const permission = plan.primary;
   const actor = randomToken("oauth:");
   const { request, headers } = yield* platform(() => api.approveConsent(req, handle, { scope: [scope] }));
   const client = yield* platform(() => api.describeConsent(request));
   const name = client.clientName.slice(0, 100);
+  const updates = assignmentStatements(env, actor, plan);
+  if (updates.length) yield* database(() => env.DB.batch(updates));
   const { redirectTo } = yield* platform(() => api.completeAuthorization({
     request, userId, scope: [scope],
     metadata: { name, actor, redirectHost: client.redirectHost, mode: permission.mode, grants: permission.grants ?? undefined, onboarding: permission.onboarding, submissions: permission.submissions },
@@ -56,19 +61,32 @@ const submitConsent = operation(function* (req: Request, api: OAuthHelpers, user
   return new Response(null, { status: 303, headers });
 });
 
+const listConnections = operation(function* (req: Request, api: OAuthHelpers, userId: string, env: Env) {
+  const cursor = new URL(req.url).searchParams.get("cursor") ?? undefined;
+  const page = yield* platform(() => api.listUserGrants(userId, { cursor }));
+  const actor = (metadata: unknown) => isRecord(metadata) ? str(metadata.actor) : "";
+  const updates = yield* assignments(env, page.items.map(g => actor(g.metadata)));
+  const items = page.items.map(g => ({ ...g, assignment: updates.get(actor(g.metadata)) }));
+  return json({ ...page, items: items.filter(g => g.assignment?.websites.length !== 0) });
+});
+
 const agentConnections = operation(function* (req: Request, api: OAuthHelpers, userId: string, env: Env) {
-  if (req.method === "GET") {
-    const cursor = new URL(req.url).searchParams.get("cursor") ?? undefined;
-    return json(yield* platform(() => api.listUserGrants(userId, { cursor })));
-  }
-  if (req.method === "DELETE") {
+  if (req.method === "GET") return yield* listConnections(req, api, userId, env);
+  if (req.method === "DELETE" || req.method === "PATCH") {
     const id = new URL(req.url).searchParams.get("id");
     if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) return json({ error: "Invalid connection." }, 400);
     const grant = yield* locateGrant(api, userId, g => g.id === id);
+    if (req.method === "PATCH") {
+      if (!grant || !isRecord(grant.metadata) || (grant.expiresAt && grant.expiresAt <= Math.floor(Date.now()/1000)))
+        return json({ error: "Connection unavailable or expired. Refresh Agent access." }, 404);
+      const original = { ...grant.metadata, scope: grant.scope.includes("write") ? "write" : "read" };
+      return json(yield* editWebsites(env, str(grant.metadata.actor), original, yield* readObject(req)));
+    }
     yield* platform(() => api.revokeGrant(id, userId));
     if (isRecord(grant?.metadata) && typeof grant.metadata.actor === "string") {
       const actor = grant.metadata.actor;
       yield* database(() => env.DB.batch([
+        env.DB.prepare("INSERT INTO agent_websites(actor,version,websites,updated_at) VALUES (?1,1,'[]',unixepoch()) ON CONFLICT(actor) DO UPDATE SET version=version+1,websites='[]',updated_at=unixepoch()").bind(actor),
         env.DB.prepare("UPDATE site_actions SET status='withdrawn',updated_at=unixepoch(),decision='Connection revoked.' WHERE actor=?1 AND status='pending'").bind(actor),
         env.DB.prepare("DELETE FROM site_provisioning WHERE actor=?1 AND state='prepared'").bind(actor),
       ]));
@@ -92,6 +110,7 @@ const manageOAuth = operation(function* (req: Request, env: Env, api: OAuthHelpe
     if (isConsent && (error instanceof AuthorizationError || error instanceof OpError)) {
       return consentPage(`<h1>Could not connect this agent</h1><p>${escape(error.message)}</p>`, undefined, 400);
     }
+    if (error instanceof OpError) return json({ error: error.message }, 400);
     console.warn("Agent OAuth request failed", { method: req.method, isConsent, kind: error instanceof Error ? error.name : "unknown" });
     return isConsent
       ? consentPage("<h1>Could not connect this agent</h1><p>Start a new connection from your client.</p>", undefined, 400)

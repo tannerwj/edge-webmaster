@@ -21,13 +21,14 @@ const insert = operation(function* (ctx: ToolCtx, p: Proposal, version: string, 
        target_hash,credential_hash,digest,created_at,updated_at,expires_at,status,decision)
      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?16,?16+86400,?17,?18
      WHERE EXISTS (SELECT 1 FROM sites WHERE site_url=?2 AND revision=?3)
+       AND coalesce((SELECT version FROM agent_websites WHERE actor=?10),0)=?19
        AND NOT EXISTS (SELECT 1 FROM site_actions WHERE site_url=?2 AND target_hash=?13 AND status IN ('succeeded','confirmed') AND updated_at>?16-86400)
        AND (SELECT count(*) FROM site_actions WHERE site_url=?2 AND status='pending')<100
        AND (substr(?10,1,4)!='tok_' OR EXISTS (SELECT 1 FROM agent_tokens WHERE id=?10 AND (expires_at IS NULL OR expires_at>?16)))
      ON CONFLICT DO NOTHING RETURNING id`,
   ).bind(crypto.randomUUID(), p.site_url, p.site_revision, p.provider, p.property, p.operation, JSON.stringify(p.urls), p.reason,
     p.change_id, ctx.tokenId, name, p.external_id, target, version, signature, now, send ? "sending" : "pending",
-    send ? "Delegated by the owner for this website." : "");
+    send ? "Delegated by the owner for this website." : "", ctx.websiteVersion ?? 0);
   const [, result] = yield* database(() => db.batch<{ id: string }>([expire, statement]));
   return result?.results[0]?.id ?? null;
 });
