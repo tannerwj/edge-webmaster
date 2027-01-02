@@ -1,15 +1,16 @@
+import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { HttpStatusError } from "../effects/http";
 import * as Cause from "effect/Cause";
 import { planBingUrls } from "../packs/bing";
-import { operation, database, fail, withReceipt } from "../effects/program";
+import { operation, database, fail, withReceipt, type Program } from "../effects/program";
 import type { ToolCtx } from "../registry";
 import type { Site } from "../sites/model";
 import { getSite, type Args } from "../sites/store";
 import { choice, textField } from "../sites/validate";
 import { isRecord, nowSec, OpError } from "../util";
 import { checkActor, connection } from "./connections";
-import type { Action } from "./model";
+import type { Action, Target } from "./model";
 import { getAction, readAction } from "./store";
 import { checkChange, digest, providerInputs, target } from "./validate";
 
@@ -67,21 +68,27 @@ export const sendAction = operation(function* (ctx: ToolCtx, args: Args) {
   const expected = yield* digest({ ...action, ...p }, actor, service.version);
   if (expected !== action.digest || service.version !== credential_hash)
     return yield* fail("The connection or payload changed. Reject this request and prepare a new proposal.");
+  yield* deliver(ctx, p, service, reserve(ctx, action, textField(args.note, "Approval note", 500)));
+  return yield* getAction(ctx, args);
+});
+
+type Connection = Effect.Success<ReturnType<typeof connection>>;
+
+export const deliver = operation(function* (ctx: ToolCtx, p: Target, service: Connection, claim: Program<string | null>) {
   const inputs = providerInputs(p);
   const send = p.operation === "bing_submit_urls" ? yield* planBingUrls(service.bindings, inputs) :
     () => service.tool.handler({ env: service.bindings, tokenId: "dashboard", scope: "write" }, inputs);
-  const done = yield* withReceipt(
-    reserve(ctx, action, textField(args.note, "Approval note", 500)),
+  return yield* withReceipt(
+    claim,
     send,
     (id, outcome) => {
       const { status, receipt } = deliveryReceipt(outcome);
-      return database(() => ctx.env.DB.prepare(
+      return Effect.flatMap(database(() => ctx.env.DB.prepare(
         "UPDATE site_actions SET status=?1,receipt=?2,updated_at=?3 WHERE id=?4 AND status='sending' RETURNING id",
-      ).bind(status, receipt, nowSec(), id).first());
+      ).bind(status, receipt, nowSec(), id).first<{ id: string }>()),
+      row => row ? Effect.succeed(row.id) : fail("Could not save the receipt. Check the action history before retrying."));
     },
   );
-  if (!done) return yield* fail("Check delivery at the provider. The receipt could not be saved.");
-  return yield* getAction(ctx, args);
 });
 
 export const rejectAction = operation(function* (ctx: ToolCtx, args: Args) {

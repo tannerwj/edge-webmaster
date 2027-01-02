@@ -1,3 +1,7 @@
+export interface AnalyticsChoices { accounts: { id: string; name: string }[]; notice?: string }
+
+export const SUBMISSION_LEVELS = ["sitemaps", "all"] as const;
+export type SubmissionAccess = typeof SUBMISSION_LEVELS[number];
 export type AccessMode = "site" | "review" | "direct";
 export const PROVIDERS = ["gsc", "ga4", "bing", "cloudflare", "indexnow", "clarity"] as const;
 export type Provider = typeof PROVIDERS[number];

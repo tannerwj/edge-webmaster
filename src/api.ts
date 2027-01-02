@@ -9,6 +9,7 @@ import { submitFeedback } from "./feedback";
 import { configureIndexNow, disconnectIndexNow, submitIndexNow } from "./packs/indexnow";
 import { liveToolsFor } from "./runtime";
 import { workspaceRequest } from "./sites/api";
+import { analyticsChoices } from "./agent-accounts";
 import { permissionFor } from "./policy";
 import { deleteCredential, getCredential, putCredential } from "./creds";
 import {
@@ -163,6 +164,7 @@ const runReport = operation(function* (req: Request, env: Env, name: string): St
 });
 
 const routeGoogleAdmin = operation(function* (req: Request, env: Env, ctx: ExecutionContext, path: string, url: URL): Steps<Response | null> {
+  if (path === "/api/google/analytics-accounts" && req.method === "GET") return json(yield* analyticsChoices(env), 200, { "cache-control": "no-store" });
   if (path === "/api/google/oauth-url" && req.method === "GET") return url.searchParams.has("preview") ? json({ redirect_uri: googleRedirectUri(env, url.origin) }) : yield* oauthUrl(env, url);
   if (path === "/api/google/oauth-client" && req.method === "DELETE") {
     yield* deleteCredential(env, "google_oauth_client");

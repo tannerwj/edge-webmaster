@@ -9,11 +9,11 @@ For several websites, use the [portfolio import guide](start.md#start-with-a-bri
 1. Connect providers under **Connections** and test them.
 2. Open **Sites** and add a site. Confirm the actual hostname and brand name, including whether the live site uses `www`. Save known aliases, competitor names, customer needs, topics and supported facts. Enter a measurable goal.
 3. Link the exact Search Console property, GA4 ID, Bing property, IndexNow root and Cloudflare zone you have verified. Leave unknown properties blank. A domain property or parent zone may span several hosts. Site reports use the selected hostname where the provider supports it. Direct provider grants cover the full granted property.
-4. From a site's overview, select **Grant an agent access**. Choose **One website**, tick the reports it needs, and start with read access. For OAuth, open the MCP URL in the client and select the hostname during sign-in. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
+4. From a site's overview, select **Grant an agent access**. Choose **One website**. Keep **Manage this site** for automatic setup and submissions or choose **Manage with submission review**, **Read only** or **Custom access**. For OAuth, open the MCP URL in the client and select the hostname during sign-in. Keep private credentials out of profiles, changes, URLs, prompts and evidence.
 
 | Access | Reads | Additional capabilities for a writer |
 | --- | --- | --- |
-| One website | A saved site's workspace, including inventory, research, changes and permitted reports. No raw provider reads. | Update this site's data, collect reports and propose submissions. Optional setup for missing properties. No manual remapping, direct submissions or paid runs. |
+| One website | A saved site's workspace, including inventory, research, changes and permitted reports. No raw provider reads. | Update this site's data and collect reports. Managed access includes setup for missing services and sends for permitted links. No manual remapping or paid runs. |
 | Workspace and provider reads | Permitted sites plus raw provider reads. A shared domain property can include other hosts. | Update workspace data and collect reports. No property changes, direct submissions or paid runs. |
 | Direct tools | Permitted workspace data and provider reads. | Use connected provider writes and delegated paid runs within the grant. Only an unrestricted writer can set links manually. |
 
@@ -21,7 +21,9 @@ One website pins the current property IDs at consent. Changing the profile to an
 
 For a token created through the administrator API, send `mode: "site"` with `site_url`, the current `revision` and an optional `providers` array. Omit `grants` in this mode. Use `mode: "review"` for workspace access with raw provider reads. Legacy connections and token creation requests without a mode retain direct access within their existing scopes and grants.
 
-For [property setup](../DEPLOY.md#onboard-a-website-from-an-agent), add the optional `onboarding` object when issuing a one-website write token. For example, to grant setup for all four services on a site without links, send the current site revision and replace the parent Analytics account ID with your own.
+For the new website default, send `scope: "write"`, `preset: "managed"` and the numeric parent account as a string in `analytics_account` if GA4 is wanted. `preset: "review"` retains setup but queues submissions. Both presets pin the current links. The authenticated dashboard endpoint `GET /api/google/analytics-accounts` lists available account names and IDs. A missing or blank account skips GA4.
+
+For custom access omit the preset. Set `submissions` to `"all"` or `"sitemaps"` to delegate sends. Omitting it preserves review. For [property setup](../DEPLOY.md#onboard-a-website-from-an-agent), add the optional `onboarding` object when issuing a one-website write token. For example, to grant setup for all four services on a site without links, send the current site revision and replace the parent Analytics account ID with your own.
 
 ```json
 {
@@ -34,7 +36,7 @@ For [property setup](../DEPLOY.md#onboard-a-website-from-an-agent), add the opti
 }
 ```
 
-Omit services that are already linked. For Search Console, `"prefix"` uses a file, `"domain"` gives the agent a TXT record and `"domain_cloudflare"` permits adding that TXT to the matching Cloudflare zone. Other grants do not acquire the new report access. Check `can_setup` for automatic links and `can_link` for manual changes. Use a fresh grant if the owner changes a mapping.
+Setup choices for already linked services are ignored. Explicit report restrictions still apply. For Search Console, `"prefix"` uses a file, `"domain"` gives the agent a TXT record and `"domain_cloudflare"` permits adding that TXT to the matching Cloudflare zone. Other grants do not acquire the new report access. Check `can_setup` for automatic links and `can_link` for manual changes. Use a fresh grant if the owner changes a mapping.
 
 **Find sites** checks selected providers on demand. Results distinguish exact origins, domain properties, parent zones, URL prefixes and GA4 web stream defaults. Confirm live hostnames and tags separately. Broad or ambiguous matches are left unselected. Each selected row needs a brand name. Up to twenty sites can be added per page. Existing sites are never overwritten and a failed row can be retried separately.
 
@@ -88,7 +90,7 @@ See Google's guidance on [HTTP status codes](https://developers.google.com/searc
 
 ## Review a submission
 
-After a deployment, link a submission to the recorded change. Use a website or review writer. Direct writers with provider grants can still submit outside the queue. Keep those grants for operators who need them.
+After a deployment, link a submission to the recorded change. Check existing receipts before sending. A website writer with delegated permission can use `sites.submit_action`. Use `sites.propose_action` to request review even when sending is allowed. Direct writers with provider grants can still submit outside the queue. Keep those grants for operators who need them.
 
 ```js
 const site_url = "https://studio.example.com/"
@@ -96,23 +98,27 @@ const urls = [site_url + "plans"]
 const { change } = await sites.record_change({
   site_url, urls, kind: "deployment", title: "Published updated plans", external_id: "release-18"
 })
-return await sites.propose_action({
+const { can_submit } = await sites.readiness({ site_url })
+const request = {
   site_url, urls, change_id: change.id, operation: "indexnow_submit_urls",
   external_id: "release-18:indexnow", reason: "The public plans page changed."
-})
+}
+return can_submit?.includes(request.operation)
+  ? await sites.submit_action(request)
+  : await sites.propose_action(request)
 ```
 
 Use `indexnow_submit_urls` or `bing_submit_urls` for up to 50 changed HTTPS URLs on the exact site. Use `gsc_submit_sitemap` or `bing_submit_sitemap` for one sitemap. Exclude preview URLs, personal information, tracking codes and secrets. When a change is linked, every submitted URL must appear in its change record. The selected operation and saved property determine the exact provider payload.
 
-- Return the `review_path` to the owner. `sites.list_actions` and `sites.get_action` include status and receipts. Only the proposer can use `sites.withdraw_action` while pending. Reuse the external ID after an interrupted proposal. A pending or uncertain identical target blocks duplicates. Accepted targets have a 24-hour cooldown.
+- For a pending proposal return `review_url` to the owner. Resolve a relative `review_path` against the dashboard origin. `sites.list_actions` and `sites.get_action` include status and receipts. Only the proposer can use `sites.withdraw_action` while pending. Reuse the external ID after an interrupted proposal. A pending or uncertain identical target blocks duplicates. Accepted targets have a 24-hour cooldown.
 - From **Submissions**, review the destination, URLs and reason. The website host must be typed to send. Only a signed-in dashboard administrator can act, and OAuth proposals require the administrator who connected the agent. Reconnect older OAuth clients to prepare approvable requests. A site edit cancels pending requests, token revocation withdraws them and a changed provider key blocks sending. Unapproved requests expire after 24 hours.
-- Each approval reserves one send. Revocation cannot recall a request already in flight. Check uncertain delivery directly with the provider before resolving it. A send without a receipt becomes reviewable after ten minutes. Recording an outcome sends nothing. Provider acceptance does not prove indexing. Check a later inspection for updated evidence.
+- Each approval or delegated submission reserves one send. Reusing the ID of a pending proposal never sends it. Revocation cannot recall a request already in flight. Check uncertain delivery directly with the provider before resolving it. A send without a receipt becomes reviewable after ten minutes. Recording an outcome sends nothing. Provider acceptance does not prove indexing. Check a later inspection for updated evidence.
 
 ## Resume a session
 
 Call `sites.check_in({site_url})` for a compact summary of the current goal, linked reports, freshness, latest activity, monitor failures, open work and pending decisions. This reads local state only. Store `next_since` per site and pass it as `since` next time. The default is the past day. The boundary is inclusive so changes recorded in the same second can repeat. Deduplicate by ID. The five newest recorded changes are shown. Open `sites.list_changes` for the full recent history by occurrence time. Change recording time can differ from release time.
 
-The startup catalog shows required arguments and the effect of each method. Use `search_tools` with `{"query":"sites.check_in"}` for a full schema, including optional fields and accepted values. Use `{"namespace":"sites","access":"read","detail":"summary","limit":20}` to browse. Pass `structuredContent.next` as `offset` until null. The text result remains a JSON array. The structured response also includes the result count. In `execute`, return small projections under 32,768 serialized characters. If a result was omitted, check state and receipts before repeating any writes.
+The startup catalog shows required arguments and the effect of each method. Use `search_tools` with `{"query":"sites.check_in"}` for a full schema, including optional fields and accepted values. Use `{"namespace":"sites","access":"read","detail":"summary","limit":20}` to browse. Pass `structuredContent.next` as `offset` until null. The first text result remains a JSON array. The structured response includes the result count. Check `unavailable` for missing setup or submission permissions when searching a namespace or exact method. In `execute`, return small projections under 32,768 serialized characters. If a result was omitted, check state and receipts before repeating any writes.
 
 ## Coordinate work across sessions
 

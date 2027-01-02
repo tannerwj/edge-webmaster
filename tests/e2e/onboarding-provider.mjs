@@ -1,6 +1,8 @@
 // Only imported by the isolated test Worker. All other traffic stays in the existing fixture.
 let registered = false;
 let txtRecord;
+const diagnostics = ["cache","present","mismatch","redirect"].map(name=>"https://"+name+".example.com/");
+const proofs = diagnostics.map(Url=>({Url, AuthenticationCode:"B".repeat(32)}));
 const host = "setup.example.com";
 const root = "https://" + host + "/";
 const google = "/webmasters/v3/sites/sc-domain:" + host;
@@ -11,7 +13,18 @@ export function onboardingResponse(url, init) {
   const path = decodeURIComponent(url.pathname);
   const ok = () => new Response(null, { status: 204 });
   const error = (reason, status) => Response.json({error: {message: "private diagnostic", errors:[{reason}]}}, {status});
+  if (diagnostics.includes(url.href)) {
+    if (init.redirect!=="manual" || new Headers(init.headers).has("authorization")) return error("blocked",403);
+    if (url.hostname.startsWith("redirect.")) return Response.redirect("https://example.com/");
+    const tag = '<meta name="MSVALIDATE.01" content="' + (url.hostname.startsWith("present.")?"B":"C").repeat(32) + '">';
+    return new Response("<html><head>"+(url.hostname.startsWith("cache.")?"":tag)+"</head><body>private diagnostic"+tag+"</body></html>",
+      {headers:{"content-type":"text/html","cf-cache-status":"HIT","age":"421"}});
+  }
+  if (url.hostname === "api.indexnow.org" && body.host === host && body.urlList?.[0] === root+"fresh" && /^[a-zA-Z0-9-]{43}$/.test(body.key))
+    return new Response(null, {status:202});
   if (url.hostname === "www.googleapis.com") {
+    if (method === "PUT" && path === google + "/sitemaps/" + root + "delegated.xml") return ok();
+    if (method === "PUT" && path === google + "/sitemaps/" + root + "unconfirmed.xml") return error("unavailable",503);
     const site = body.site?.identifier;
     if (path === "/siteVerification/v1/token") {
       if (["prefix", "auth"].includes(site?.split("://")[1]?.split(".")[0]) && body.verificationMethod === "FILE")
@@ -60,12 +73,13 @@ export function onboardingResponse(url, init) {
     }
   }
   if (url.hostname === "ssl.bing.com" && url.searchParams.get("apikey") === "bing-setup") {
-    if (path.endsWith("/GetUserSites")) return Response.json({d:registered ? [{Url:root,AuthenticationCode:"A".repeat(32)}] : []});
+    if (path.endsWith("/GetUserSites")) return Response.json({d:registered ? [...proofs,{Url:root,AuthenticationCode:"A".repeat(32)}] : proofs});
+    if (diagnostics.includes(body.siteUrl) && path.endsWith("/VerifySite")) return Response.json({d:false});
     if (body.siteUrl === root) {
       if (path.endsWith("/AddSite")) { registered = true; return Response.json({d:null}); }
       if (path.endsWith("/VerifySite")) return Response.json({d:true});
-      if (path.endsWith("/SubmitFeed") && body.feedUrl === root+"sitemap.xml") return Response.json({d:null});
-      if (path.endsWith("/SubmitUrlBatch") && body.urlList?.[0] === root+"article") return Response.json({d:null});
+      if (path.endsWith("/SubmitFeed") && ["sitemap.xml","delegated.xml"].some(file=>body.feedUrl===root+file)) return Response.json({d:null});
+      if (path.endsWith("/SubmitUrlBatch") && ["article","fresh"].some(file=>body.urlList?.[0]===root+file)) return Response.json({d:null});
     }
     if (url.searchParams.get("siteUrl") === root) {
       if (path.endsWith("/GetUrlSubmissionQuota")) return Response.json({d:{DailyQuota:1,MonthlyQuota:20}});

@@ -4,7 +4,7 @@ Playbooks are starting points for agents working on a site. An agent can pick a 
 
 ## Delegate from a website
 
-In **Sites**, open a website and find **Delegate a task**. Select a playbook and choose a scope. The preview shows the exact brief to paste into an MCP client. The default reviews saved evidence. The other option allows collection and relevant workspace updates within existing grants. Neither brief permits provider writes or spending. A prompt describes a task. Actual authority comes from the agent's connection and the owner's instructions.
+In **Sites**, open a website and find **Delegate a task**. Select a playbook and choose a scope. The preview shows the exact brief to paste into an MCP client. Website onboarding defaults to setting up missing services and sending verified sitemaps under the site grant. Choose a review-only brief to inspect saved evidence. Other playbooks default to saved evidence with an option to allow collection and relevant workspace updates. None of these briefs permits paid runs. A prompt describes a task. Actual authority comes from the agent's connection and the owner's instructions.
 
 | Playbook | What the agent should bring back |
 | --- | --- |

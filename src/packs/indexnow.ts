@@ -41,9 +41,12 @@ export function indexKey(value: unknown) {
   return key;
 }
 
+export const indexWarning = "Check the deployment for an existing IndexNow key first. A differently named key file cannot be discovered from the site root. Reuse a known key via api_key before preparing a new one.";
+
 export function keyFile(site: string, value?: unknown) {
   const key = indexKey(value ?? randomToken("").replaceAll("_", "-"));
-  return { site_url: site, key, file_name: key + ".txt", file_contents: key };
+  return { site_url: site, key, file_name: key + ".txt", file_contents: key,
+    ...(value == null ? { warning: indexWarning } : {}) };
 }
 
 export const configureIndexNow = operation(function* (env: Env, args: Record<string, unknown>) {
@@ -96,7 +99,7 @@ export const indexNowPack: ConnectorPack = {
   tools: [
     {
       name: "indexnow_prepare_site", namespace: "indexnow", setup: true, write: true,
-      description: "Prepare an IndexNow verification file. Publish it at the site's HTTPS root, then call indexnow.verify_site with the same key.",
+      description: indexWarning + " Prepare an IndexNow verification file. Publish it at the site's HTTPS root, then call indexnow.verify_site with the same key.",
       inputSchema: obj({ site_url: siteField, api_key: { type: "string", description: "Optional existing key to publish." } }, ["site_url"]),
       handler: operation(function* ({ env }, args) {
         const site = siteRoot(args.site_url);

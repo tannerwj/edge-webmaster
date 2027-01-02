@@ -12,14 +12,14 @@ import { getPlaybook, playbookCatalog, playbookTool } from "./playbooks";
 import { SEARCH_TOOL, catalogPage } from "./catalog";
 import { PACKS } from "./packs";
 import { liveToolsFor } from "./runtime";
-import { setupHint } from "./provisioning/tools";
+import { setupHint } from "./provisioning/access";
 import { toolDeclarations, type Env, type ToolDef } from "./registry";
 import { EXECUTE_WALL_SECONDS, runExecute } from "./sandbox";
 import { accessEmail } from "./access";
 import { authenticateAgentToken, touchToken, trackCall, type AgentToken } from "./store";
 import { json, isRecord, OpError, str } from "./util";
 
-export const VERSION = "0.21.0";
+export const VERSION = "0.22.0";
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MODERN_VERSION = "2026-07-28";
 const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: VERSION };
@@ -118,7 +118,7 @@ function unavailable(auth: AgentToken, id: RpcId, name: string) {
   } });
 }
 
-const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: AgentToken, id: RpcId, params: Record<string, unknown>): Steps<Response> {
+const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: AgentToken, id: RpcId, params: Record<string, unknown>, requestOrigin: string): Steps<Response> {
   const name = str(params.name);
   const args = isRecord(params.arguments) ? params.arguments : {};
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
@@ -132,7 +132,7 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
     }
   }
   if (name === "execute") {
-    return ok(yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode, onboarding: auth.onboarding }));
+    return ok(yield* runExecute(env, ctx, str(args.code), { tokenId: auth.id, agentName: auth.name, scope: auth.scope, grants: auth.grants, mode: auth.mode, onboarding: auth.onboarding, submissions: auth.submissions, requestOrigin }));
   }
   const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
   const tool = [feedbackTool, playbookTool, ...tools].find((t) => t.name === name);
@@ -146,7 +146,7 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
   }
   const started = Date.now();
   const outcome = yield* Effect.exit(Effect.suspend(() =>
-    tool.handler({ env, tokenId: auth.id, agentName: auth.name, scope: auth.scope }, args)));
+    tool.handler({ env, tokenId: auth.id, agentName: auth.name, scope: auth.scope, requestOrigin }, args)));
   if (Exit.isFailure(outcome)) {
     const msg = publicMessage(Cause.squash(outcome.cause), "The tool could not complete the request.");
     yield* trackCall(ctx, env, name, started, msg.slice(0, 200), auth.id);
@@ -160,13 +160,14 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
   });
 });
 
-function simpleResult(body: RpcBody, { scope, mode, onboarding }: AgentToken): unknown {
+function simpleResult(body: RpcBody, { scope, mode, onboarding, submissions }: AgentToken): unknown {
   const instructions = INSTRUCTIONS + (scope === "write"
     ? " This connection has read and write access to its permitted tools. Use search_tools to discover available write operations."
     : " This connection has read-only access to its permitted webmaster tools.") +
-    (onboarding ? " One website with setup enabled for " + Object.keys(onboarding).join(", ") + ". Start with sites.readiness and the site_onboarding playbook. Use sites.propose_action for owner review after all links are complete. Direct submissions and paid calls are unavailable." :
+    (onboarding ? " One website with setup enabled for " + Object.keys(onboarding).join(", ") + ". Start with sites.readiness and the site_onboarding playbook. Paid calls are unavailable." :
       mode === "site" ? " This agent uses one pinned website and its site reports. Direct connector tools and paid calls are unavailable." :
-      mode === "review" ? " Direct provider writes, property remapping and paid calls are unavailable." : "");
+      mode === "review" ? " Direct provider writes, property remapping and paid calls are unavailable." : "") +
+    (submissions ? " Use sites.submit_action to send operations listed in sites.readiness.can_submit. sites.propose_action always requests owner review." : "");
   switch (body.method) {
     case "initialize": {
       const asked = typeof body.params.protocolVersion === "string" ? body.params.protocolVersion : "";
@@ -234,7 +235,7 @@ export const handleMcp = operation(function* (req: Request, env: Env, ctx: Execu
   if (protocolError) return protocolError;
   if (body.id === undefined && body.method.startsWith("notifications/")) return new Response(null, { status: 202 });
   const id = body.id ?? null;
-  if (body.method === "tools/call") return yield* callTool(env, ctx, auth, id, body.params);
+  if (body.method === "tools/call") return yield* callTool(env, ctx, auth, id, body.params, new URL(req.url).origin);
   if (body.method === "tools/list") return json({ jsonrpc: "2.0", id, result: yield* toolsList(env, auth) });
   if (body.method === "prompts/get") {
     try {

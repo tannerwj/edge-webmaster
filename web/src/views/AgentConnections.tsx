@@ -7,7 +7,7 @@ interface Connection {
   id: string;
   clientId: string;
   scope: string[];
-  metadata: { mode?: keyof typeof accessLabels; name: string; grants?: Record<string, string[]>; redirectHost: string; onboarding?: WebsiteGrant["onboarding"] };
+  metadata: { mode?: keyof typeof accessLabels; name: string; grants?: Record<string, string[]>; redirectHost: string; onboarding?: WebsiteGrant["onboarding"]; submissions?: WebsiteGrant["submissions"] };
 }
 
 export function AgentConnections({ connectors }: { connectors: Connector[] }) {
@@ -31,7 +31,7 @@ export function AgentConnections({ connectors }: { connectors: Connector[] }) {
   return <>
     <section className="card">
       <h2>Connect an agent</h2>
-      <p>Add this URL as a remote MCP server in your client. When the browser opens, choose what the agent can access.</p>
+      <p>Add this URL as a remote MCP server in your client. Choose a website and keep Manage this site for automatic setup and submissions. Reconnect to change an existing grant.</p>
       <div className="agent-endpoint"><code>{endpoint}</code><CopyButton value={endpoint} label="Copy URL" /></div>
     </section>
     <section className="card">
@@ -44,7 +44,7 @@ export function AgentConnections({ connectors }: { connectors: Connector[] }) {
             <small>{metadata.grants ? Object.entries(metadata.grants).map(([ns, sites]) => {
               const name = connectors.find(connector => connector.namespace === ns)?.name ?? ns;
               return sites.length ? `${name} (${sites.join(", ")})` : name;
-            }).join(" · ") : "All connected tools"}</small><SetupSummary setup={metadata.onboarding} /></div>
+            }).join(" · ") : "All connected tools"}</small><SetupSummary setup={metadata.onboarding} submissions={metadata.submissions} /></div>
           <button type="button" className="danger" onClick={() => void revoke(id).catch(showError)}>Revoke</button>
         </li>)}
       </ul>

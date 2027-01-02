@@ -4,16 +4,24 @@ import { TokenGrants, type Selections } from "../components/TokenGrants";
 import { useCallback, useEffect, useState } from "react";
 import { api, errText, fmtDate, type AgentToken, type Connector } from "../api";
 import { CopyButton } from "../components/CopyButton";
+function websiteSettings({ site_url, revision, analytics_account, ...choices }: WebsiteGrant, level: string) {
+  if (level === "managed" || level === "review") return { site_url, revision, analytics_account, preset: level };
+  return { site_url, revision, ...choices };
+}
+
 export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connectors: Connector[] }) {
   const initial = new URLSearchParams(location.search).get("site") ?? "";
-  const [mode, setMode] = useState(initial ? "site" : "review");
+  const [mode, setMode] = useState("site");
   const [website, setWebsite] = useState<WebsiteGrant | null>(null);
   const [days, setDays] = useState(90);
   const [creating, setCreating] = useState(false);
   const [tokens, setTokens] = useState<AgentToken[]>([]);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Selections | null>(null);
-  const [scope, setScope] = useState("read");
+  const [level, setLevel] = useState("managed");
+  const managed = level === "managed" || level === "review";
+  const scope = level === "read" ? "read" : "write";
+  const incomplete = mode === "site" && (!website || (managed && (website.analytics_account === undefined || website.analytics_account === "choose")));
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,9 +36,9 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
   }, [load]);
 
   const create = async () => {
-    if (creating || (mode === "site" && !website)) return;
+    if (creating || incomplete) return;
     setRawToken(null);
-    const access = mode === "site" ? website : {
+    const access = mode === "site" ? website && websiteSettings(website, level) : {
       grants: selected && Object.fromEntries(Object.entries(selected).map(([ns, text]) => [ns, text.split(/\n/).map(s => s.trim()).filter(Boolean)])),
     };
     setCreating(true);
@@ -77,28 +85,28 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
           <form onSubmit={e => { e.preventDefault(); void create(); }}>
             <div className="setup-controls">
               <label>Token name<input placeholder="e.g. Search assistant" value={name} onChange={e => setName(e.target.value)} /></label>
-              <label>Permissions<select value={scope} onChange={e => {
-                setScope(e.target.value);
-                if (website) setWebsite({ ...website, onboarding: undefined });
+              <label>Permissions<select value={level} onChange={e => {
+                setLevel(e.target.value);
+                if (website) setWebsite({ ...website, onboarding: undefined, submissions: undefined });
               }}>
-                <option value="read">Read reports</option><option value="write">Read and write</option>
+                {mode === "site" && <><option value="managed">Manage this site</option>
+                  <option value="review">Manage with submission review</option></>}
+                <option value="read">Read only</option><option value="write">{mode === "site" ? "Custom access" : "Read and write"}</option>
               </select></label>
               <label>Expires in<select value={days} onChange={e => setDays(Number(e.target.value))}>
                 {[1, 7, 30, 90, 180, 365].map(day => <option key={day} value={day}>{day} {day === 1 ? "day" : "days"}</option>)}
               </select></label>
             </div>
-            <label>Agent access<select value={mode} onChange={e => { setWebsite(null); setMode(e.target.value); }}>
+            <label>Agent access<select value={mode} onChange={e => { setWebsite(null); setMode(e.target.value); setLevel(e.target.value === "site" ? "managed" : "read"); }}>
               {Object.entries(accessLabels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
             </select></label>
-            <p className="small muted">{mode === "site"
-              ? "This website's workspace and any setup you select below. No direct submissions or paid runs."
-              : "Connector reads can include every host in a shared property. Choose One website for a single host."}</p>
-            {scope === "write" && <p className="small">{mode === "direct"
+            {mode !== "site" && <p className="small muted">Connector reads can include every host in a shared property. Choose One website for a single host.</p>}
+            {mode !== "site" && scope === "write" && <p className="small">{mode === "direct"
               ? "Direct writers can change connected services, submit URLs and use delegated budgets within their grants."
               : "Writers can update workspace data, collect reports and queue submissions for review."}</p>}
-            {mode === "site" ? <WebsiteAccess initial={initial} value={website} change={setWebsite} write={scope === "write"} /> :
+            {mode === "site" ? <WebsiteAccess initial={initial} value={website} change={setWebsite} level={level} /> :
               <TokenGrants connectors={connectors} selected={selected} change={setSelected} />}
-            <button disabled={creating || (mode === "site" ? !website : selected !== null && !Object.keys(selected).length)}>{creating ? "Creating…" : "Create token"}</button>
+            <button disabled={creating || incomplete || (mode !== "site" && selected !== null && !Object.keys(selected).length)}>{creating ? "Creating…" : "Create token"}</button>
           </form>
           {error && <div className="result result-bad">{error}</div>}
           {rawToken && (
@@ -122,7 +130,7 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
               {tokens.map(t => <li key={t.id}>
                 <div><strong>{t.name}</strong><small>{accessLabels[t.mode ?? "direct"]} · {t.scope === "write" ? "Read and write" : "Read reports"} · {t.expires_at ? `${t.expires_at * 1000 <= Date.now() ? "Expired" : "Expires"} ${fmtDate(t.expires_at)}` : "No expiry (existing token)"}</small>
                   <small>{t.grants ? Object.entries(t.grants).map(([ns, sites]) => ns + " · " + (sites.join(", ") || (t.mode === "site" ? "website only" : "all properties"))).join(" / ") : "All connectors"}</small>
-                  <SetupSummary setup={t.onboarding} />
+                  <SetupSummary setup={t.onboarding} submissions={t.submissions} />
                 </div>
                 <button type="button" className="danger" aria-label={`Revoke ${t.name}`} onClick={() => void revoke(t.id)}>Revoke</button>
               </li>)}

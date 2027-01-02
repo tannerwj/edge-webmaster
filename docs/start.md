@@ -47,7 +47,7 @@ Optional `properties` keys are `gsc`, `ga4`, `bing`, `cloudflare` and `indexnow`
 
 ## Delegate a first check
 
-From the site overview choose **Grant an agent access → One website**. Start with read access. Confirm the host and selected provider properties. Reconnect if you change which properties the agent should see. Keep workspace-wide access for a trusted coordinator. [Understand access modes](sites.md#set-up-access).
+From the site overview choose **Grant an agent access → One website**. Use **Read only** for this first check. **Manage this site** is the default for a new grant and allows setup and automatic submissions. Confirm the host and selected provider properties. Reconnect if you change which properties the agent should see. Keep workspace-wide access for a trusted coordinator. [Understand access modes](sites.md#set-up-access).
 
 Give the connected agent this prompt.
 

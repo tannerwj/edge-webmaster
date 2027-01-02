@@ -21,16 +21,23 @@ const registration = await fetch(server.registration_endpoint, {
 });
 assert.equal(registration.status, 201);
 const { client_id } = await registration.json();
-const site_url = "https://raw.example.com/";
+const root = "https://raw.example.com/";
+const managed = "https://managed.example.com/";
+const saved = await fetch(base+"/api/workspace/save_site", {method:"POST",
+  headers:{ cookie:session, "content-type":"application/json" },
+  body:JSON.stringify({site_url:managed,name:"Managed",profile:{},properties:{gsc:"sc-domain:example.com"}})});
+assert.equal(saved.status,200);
 for (const [scope, resource, access, setup, invalid] of [
   ["read", endpoint, "direct"], ["write", endpoint, "direct"], ["write", compatibilityEndpoint, "direct"],
-  ["write", endpoint, "review"], ["write", endpoint, "2|" + site_url], ["read", endpoint, "2|" + site_url],
-  ["read", endpoint, "", {}, true], ["write", endpoint, "1|" + site_url, {}, true],
+  ["write", endpoint, "review"], ["write", endpoint, "2|" + root], ["read", endpoint, "2|" + root],
+  ["read", endpoint, "", {}, true], ["write", endpoint, "1|" + root, {}, true],
   ["write", endpoint, "review", { bing: "on" }, true],
-  ["read", endpoint, "2|" + site_url, { indexnow: "on" }, true],
-  ["write", endpoint, "2|" + site_url, { gsc: "domain" }, true],
-  ["write", endpoint, "2|" + site_url, { bing: "on", indexnow: "on" }],
+  ["read", endpoint, "2|" + root, { indexnow: "on" }, true],
+  ["write", endpoint, "1|" + managed, { level:"managed", parent:"choose" }, true],
+  ["write", endpoint, "1|" + managed, { level:"managed", parent:"15" }],
+  ["write", endpoint, "2|" + root, { level:"custom", gsc:"domain", bing: "on", indexnow: "on", submissions:"sitemaps" }],
 ]) {
+  const site_url = access.split("|")[1] || root;
   const pinned = access.includes("|");
   const direct = access === "direct";
   const verifier = randomBytes(32).toString("base64url");
@@ -45,9 +52,11 @@ for (const [scope, resource, access, setup, invalid] of [
   assert.doesNotMatch(html, /name="connector"/);
   const handle = html.match(/name="handle" value="([^"]+)"/)[1];
   const binding = consent.headers.getSetCookie().map(cookie => cookie.split(";")[0]).join("; ");
-  assert.ok(html.includes('value="2|' + site_url + '"'));
+  assert.ok(html.includes('value="2|' + root + '"'));
   assert.match(html, /Property setup/);
   assert.match(html, /domain_cloudflare/);
+  assert.match(html, /value="managed">Manage this site/);
+  assert.match(html, /value="15">Catalog · 15/);
   const form = { handle, decision: "approve", scope, access, ...setup };
   const approved = await fetch(server.authorization_endpoint, {
     method: "POST", redirect: "manual", headers: { cookie: session + "; " + binding },
@@ -102,6 +111,11 @@ for (const [scope, resource, access, setup, invalid] of [
   if (setup) {
     assert.ok(tools.includes("bing_verify_site") && tools.includes("indexnow_prepare_site"));
     assert.ok(!tools.includes("gsc_verify_site") && !tools.includes("bing_submit_urls"));
+    assert.ok(tools.includes("sites_submit_action"));
+    assert.equal(tools.includes("ga4_create_property"),setup.level==="managed");
+    const send = { site_url, operation:"gsc_submit_sitemap", external_id:"auto-"+setup.level, reason:"New index", urls:[site_url+setup.level+".xml"] };
+    const sent = await call("tools/call", { name: "execute", arguments: { code: "return sites.submit_action("+JSON.stringify(send)+")" } }).then(r=>r.json());
+    assert.equal(sent.result.structuredContent?.value.action.status,"succeeded",sent.result.content[0].text.slice(0,150));
     preparedKey = await prepare();
     assert.ok(preparedKey);
   } else if (pinned && scope === "write") {
@@ -125,7 +139,9 @@ for (const [scope, resource, access, setup, invalid] of [
   const { items } = await fetch(inbox, { headers: { cookie: session } }).then(r => r.json());
   assert.deepEqual(items[0].scope, [scope]);
   assert.equal(items[0].metadata.mode, pinned ? "site" : access);
-  assert.deepEqual(items[0].metadata.onboarding, setup ? { bing:true, indexnow:true } : undefined);
+  const expected = setup && { bing:true, indexnow:true, ...(setup.parent && {ga4:setup.parent}) };
+  assert.deepEqual(items[0].metadata.onboarding,expected);
+  assert.equal(items[0].metadata.submissions,setup?.level==="managed" ? "all" : setup?.submissions);
   if (pinned) assert.deepEqual(items[0].metadata.grants.sites, [site_url]);
   else assert.equal(items[0].metadata.grants, undefined);
   assert.equal((await fetch(inbox + "?id=" + items[0].id, { method: "DELETE", headers: { cookie: session } })).status, 200);

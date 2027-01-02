@@ -13,7 +13,7 @@ export const WORKFLOWS = {
   },
   site_onboarding: {
     title: "Set up a website",
-    description: "Check permissions, verify and link approved services, queue submissions and collect the first reports.",
+    description: "Check permissions, verify and link approved services, send or propose submissions and collect the first reports.",
   },
   url_investigation: {
     title: "Investigate a page",

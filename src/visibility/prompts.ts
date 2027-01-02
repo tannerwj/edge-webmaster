@@ -77,22 +77,30 @@ function aboutTitle(topic: string, market: string) {
 }
 
 function mediaIdeas(topics: string[], titles: string[], market: string, year: number) {
-  const plural = /\b(adaptations|films|movies|shows|series|novels|books|releases|remakes|dramas|thrillers|documentaries|comics|games)\b(?!\s+and\b)/i;
-  const categories = topics.filter(t => !titles.includes(t) && (titles.length || plural.test(t)));
-  const individual = titles.length ? titles : topics.filter(t => !categories.includes(t));
-  return [...individual.flatMap(t => aboutTitle(t, market)), ...categories.flatMap(topic => {
-    const group = plural.test(topic) ? topic : topic + " releases";
-    return [
-      { topic, intent: 2, question: `What ${group} are coming out in ${year}${market}?` },
-      { topic, intent: 3, question: `Where can I find the latest ${group}${market}?` },
-      { topic, intent: 1, question: `Which books inspired the latest ${group}?` },
-    ];
-  })];
+  const category = /\b(adaptations|films|movies|shows|series|novels|books|releases|remakes|dramas|thrillers|documentaries|comics|games)\b/i;
+  const search = /^(?:where|when|how|what|which|who|why)\b|\b(?:calendar|schedule|guide|dates?)\b/i;
+  const groups = topics.filter(t => !titles.includes(t) && category.test(t) && !search.test(t));
+  const names = titles.length ? titles : topics.filter(t => !groups.includes(t) && !search.test(t));
+  const ideas = names.slice(0, 8).map((title, index) => aboutTitle(title, market)[index % 4]!);
+  for (const topic of groups.slice(0, 3)) {
+    const group = topic.replace(/^(?:upcoming|new|latest)\s+/i, "");
+    const question = `What ${group} are coming out in ${year}?`;
+    if (!ideas.some(item => item.question === question)) ideas.push({ topic, intent: 2, question });
+  }
+  if (names.length === 1) ideas.push(...aboutTitle(names[0]!, market).slice(1));
+  if (!ideas.length) ideas.push({ topic: topics[0]!, intent: 2, question: `What new releases can I watch in ${year}${market}?` });
+  return ideas.slice(0, 10);
+}
+
+function locationPhrase(market: string) {
+  const place = market.replace(/,\s*(?:English|French|Spanish|German|Italian|Portuguese|Japanese|Chinese)(?:\s*\([^)]*\))?$/i, "").trim().slice(0, 90);
+  if (!place) return "";
+  return (/^(?:United States(?: of America)?|United Kingdom|US|USA|UK|Netherlands|Philippines)$/i.test(place) ? " in the " : " in ") + place;
 }
 
 export function suggestions(p: Profile, name: string, args: Args) {
   const style = choice(args.question_style ?? p.question_style ?? "commerce", QUESTION_STYLES);
-  const market = p.market ? " in " + p.market.slice(0, 90) : "";
+  const market = style === "commerce" && p.market ? " in " + p.market.slice(0, 90) : locationPhrase(p.market);
   const topics = p.topics.length ? p.topics.slice(0, 12) : [p.offering.slice(0, 90) || name];
   const year = integer(args.year ?? new Date().getUTCFullYear(), 1900, 2200, "Release year");
   const titles = listField(args.titles, "Titles", 12);

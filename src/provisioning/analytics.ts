@@ -16,7 +16,7 @@ function output(row: Receipt, stream: boolean, created: boolean) {
   const property_id = row.property;
   return { property: { name: "properties/" + property_id }, property_id, created, linked: row.state === "linked",
     ...(stream ? { measurement_id: row.measurement_id,
-      next_step: "Install the measurement ID with the site's consent settings. Check a test visit in GA4 Realtime." } : {}) };
+      next_step: "Return the measurement ID. Install tracking only with separate site authorization and the intended consent settings, then verify a visit in Realtime." } : {}) };
 }
 
 function confirmed(data: Args, stream: boolean, t: Target, property: string | null) {

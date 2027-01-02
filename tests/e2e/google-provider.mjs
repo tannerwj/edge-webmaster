@@ -153,6 +153,13 @@ globalThis.fetch = async (input, init) => {
       : kind === "landingPage" ? [row("/pricing", 125, 12), row("/calendar", 81, 6)] : [row("", 326, 32)] });
   }
   if (url.hostname === "analyticsadmin.googleapis.com" && url.pathname.endsWith("/accountSummaries")) {
+    const actor = new Headers(init?.headers).get("authorization");
+    if (actor === "Bearer multiple") {
+      if (url.searchParams.get("pageToken")==="next") return Response.json({accountSummaries:[{account:"accounts/19",displayName:"Studio & Main"}]});
+      return Response.json({accountSummaries:[{account:"accounts/15",displayName:"Catalog <Main>"}],nextPageToken:"next"});
+    }
+    if (actor === "Bearer partial") return url.searchParams.get("pageToken")
+      ? new Response(null,{status:403}) : Response.json({accountSummaries:[{account:"accounts/15"}],nextPageToken:"next"});
     if (url.searchParams.get("pageSize") === "200") return Response.json({ accountSummaries: [{ propertySummaries: [
       { property: "properties/321", displayName: "Unrelated site name" },
       { property: "properties/322", displayName: "new.example.com" },

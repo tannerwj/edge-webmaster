@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { operation, type Failure, type Program, type Steps } from "./effects/program";
-import type { AccessMode, Onboarding } from "./sites/model";
+import type { AccessMode, Onboarding, SubmissionAccess } from "./sites/model";
 import type { CredEnv } from "./creds";
 import { isRecord } from "./util";
 
@@ -22,6 +22,8 @@ export interface ToolCtx {
   agentName?: string;
   mode?: AccessMode;
   onboarding?: Onboarding;
+  submissions?: SubmissionAccess;
+  requestOrigin?: string;
   grants?: Record<string, string[]> | null;
   env: Env;
   tokenId: string;

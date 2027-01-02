@@ -62,11 +62,11 @@ function Inbox({ site_url }: { site_url: string }) {
   const [status, select] = useState("");
   const { data, error, reload } = useData<Queue>("list_actions", { site_url, offset, status, limit: 15 });
   const path = rootPath(site_url, "actions");
-  const task = `For ${site_url}, check sites.list_changes and sites.list_actions. Verify what changed and which URLs are public. For a justified submission use sites.propose_action with the exact URLs, reason, change_id if applicable, and a stable external_id per provider and release. Return the review_path. Never call provider writes directly or retry uncertain delivery.`;
+  const task = `For ${site_url}, check sites.list_changes and sites.list_actions. Verify what changed and which URLs are public. For a justified submission check sites.readiness.can_submit. If allowed, use sites.submit_action to send. Otherwise use sites.propose_action and return review_url. Use exact URLs, reason, change_id if applicable and a stable external_id per provider and release. Check receipts and never retry uncertain delivery.`;
   return <>
     <section className="card">
       <div className="card-head"><h2>Submission queue</h2><Link className="btn-link" href={path + "/new"}>Prepare submission</Link></div>
-      <p className="muted">Review requests from your agents before sending URLs to Google, Bing or IndexNow. Requests expire after 24 hours.</p>
+      <p className="muted">Track automatic sends and review pending requests. Pending requests expire after 24 hours.</p>
       <div className="card-head">
         <select aria-label="Submission status" className="compact-select" value={status} onChange={e => { select(e.target.value); go(0); }}>
           <option value="">All statuses</option>{STATES.map(s => <option key={s} value={s}>{s}</option>)}

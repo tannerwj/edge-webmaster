@@ -81,6 +81,7 @@ export interface StatusBody {
 
 export interface AgentToken {
   onboarding?: import("../../src/sites/model").Onboarding;
+  submissions?: import("../../src/sites/model").SubmissionAccess;
   mode?: "direct" | "review" | "site";
   expires_at?: number | null;
   id: string;

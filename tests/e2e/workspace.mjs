@@ -64,6 +64,9 @@ try {
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.getByText("Added calendar sync comparison", { exact: true }).waitFor();
   const book = page.getByRole("combobox", { name: "Playbook" });
+  await book.selectOption("site_onboarding");
+  assert.equal(await page.getByLabel("Task scope").inputValue(),"write");
+  await page.getByText(/Submissions can go out immediately/).waitFor();
   await book.selectOption("url_investigation");
   const copy = page.getByRole("button", { name: "Copy playbook task" });
   assert.equal(await copy.isEnabled(), false);
@@ -81,11 +84,14 @@ try {
   await inspect("site-overview");
   await actionsUI(page, inspect);
   await page.getByRole("link", { name: "Grant an agent access" }).click();
+  const permissions = page.getByRole("combobox",{ name:"Permissions", exact:true });
+  assert.equal(await permissions.inputValue(),"managed");
+  await page.getByText(/Send sitemaps and changed URLs without further approval/).waitFor();
+  await permissions.selectOption("write");
   await page.getByRole("checkbox", { name: /GA4 · 321/ }).uncheck();
   assert.equal(await page.getByLabel("Website", { exact: true }).inputValue(), "https://studio.example.com/");
-  assert.equal(await page.getByText("Property setup · optional").count(), 0);
+  await page.getByRole("combobox", {name:"Submissions",exact:true}).selectOption("sitemaps");
   await page.getByLabel("Token name").fill("Northwind operator");
-  await page.getByRole("combobox", { name: "Permissions", exact: true }).selectOption("write");
   const setup = page.getByRole("group", { name: "Property setup · optional" });
   await setup.getByRole("checkbox", { name: "IndexNow" }).check();
   assert.equal(await setup.getByRole("combobox").count(), 0);
@@ -94,6 +100,7 @@ try {
   await issued.getByText(/One website · Read and write/).waitFor();
   assert.doesNotMatch(await issued.textContent(), /321/);
   await issued.getByText("Property setup · IndexNow").waitFor();
+  await issued.getByText("Automatic submissions · Sitemaps",{exact:true}).waitFor();
   await issued.getByRole("button", { name: /Revoke/ }).click();
   await issued.waitFor({ state: "detached" });
   await inspect("website-access");
@@ -226,6 +233,11 @@ try {
   await page.getByText("Automation tokens", { exact: true }).click();
   await page.setViewportSize({ width: 320, height: 720 });
   await page.getByLabel("Token name").fill("mobile check");
+  await page.getByLabel("Website", {exact:true}).selectOption("https://managed.example.com/");
+  const parent = page.getByRole("combobox",{name:/Google Analytics account/});
+  assert.equal(await parent.inputValue(),"15");
+  await parent.selectOption("");
+  assert.equal(await parent.inputValue(),"");
   await page.getByLabel("Expires in").selectOption("7");
   await page.getByRole("button", { name: "Create token", exact: true }).click();
   await page.getByRole("button", { name: "Revoke mobile check" }).waitFor();

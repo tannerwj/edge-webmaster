@@ -1,3 +1,4 @@
+import type { Operation } from "../actions/model";
 import type { Provider } from "./model";
 
 export interface Guidance {
@@ -56,7 +57,9 @@ export interface Integration {
 
 export interface Readiness {
   can_setup?: string[];
-  owner_setup?: Partial<Record<"cloudflare" | "clarity", Guidance>>;
+  can_submit?: Operation[];
+  scope_note?: string;
+  owner_setup?: Partial<Record<Provider, Guidance>>;
   site_url: string;
   missing_context: string[];
   coverage: { pages: number; prompts: number; answers: number; unreviewed: number; changes: number };

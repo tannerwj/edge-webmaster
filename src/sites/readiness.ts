@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { permittedSubmissions } from "../actions/model";
 import { withGoogleSession } from "../google";
 import { operation, database, type Steps } from "../effects/program";
 import { brandKey, brandList } from "../visibility/brands";
@@ -81,11 +82,14 @@ export const setupFor = operation(function* (ctx: ToolCtx, site: Site): Steps<Re
   const rows = ctx.onboarding ? yield* progress(ctx.env, ctx.tokenId, site.site_url) : [];
   for (const item of integrations) item.setup = guidance(ctx, site.site_url, item, rows);
   const fields = ["goal", "offering", "audience", "market"] as const;
-  const view = { site_url: site.site_url, can_setup: Object.keys(ctx.onboarding ?? {}), missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
+  const view = { site_url: site.site_url,
+    can_submit: ctx.mode === "site" && ctx.scope === "write" ? permittedSubmissions(ctx.submissions, site.properties) : [],
+    scope_note: ctx.grants ? "Integrations show only this grant's report and setup permissions. Reconnecting can hide links without removing them. Check owner_setup for providers outside this grant." : undefined,
+    can_setup: Object.keys(ctx.onboarding ?? {}), missing_context: fields.filter(k => !site.profile[k]), coverage: counts,
     can_link: ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"), can_collect: ctx.scope === "write", integrations };
   return { ...view, owner_setup: ctx.mode === "site" ? otherConnections(integrations) : undefined, next: tasks(view) };
 });
 
 export const readinessTool = siteTool("readiness",
-  "Read setup permissions and next steps per integration. can_link covers manual remapping. can_setup providers auto-link after verification or stream creation. Uses stored state only.",
+  "Read setup permissions and next steps per integration. can_link covers manual remapping. can_setup providers auto-link after verification or stream creation. can_submit lists immediate sites.submit_action operations. Other submissions require owner review via sites.propose_action. Uses stored state only.",
   readiness);

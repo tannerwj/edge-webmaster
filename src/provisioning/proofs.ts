@@ -1,6 +1,6 @@
 import { openSecret, sealSecret } from "../creds";
 import { fail, operation, sha256Hex } from "../effects/program";
-import { indexKey, keyFile, verifyFile } from "../packs/indexnow";
+import { indexKey, indexWarning, keyFile, verifyFile } from "../packs/indexnow";
 import type { ToolCtx, ToolDef } from "../registry";
 import type { Args } from "../sites/store";
 import { textField } from "../sites/validate";
@@ -24,7 +24,7 @@ const prepareIndex = operation(function* (ctx: ToolCtx, t: Target, row: Receipt 
   const saved = yield* prepare(ctx, t, row, args, sealed);
   const key = indexKey(JSON.parse(yield* openSecret(ctx.env, saved.sealed_key!)));
   if (args.api_key !== undefined && args.api_key !== key) return yield* fail("This setup already has a different key. Omit api_key to retrieve the prepared file.");
-  return keyFile(t.site, key);
+  return { ...keyFile(t.site, key), ...(args.api_key == null ? { warning: indexWarning } : {}) };
 });
 
 const verifyIndex = operation(function* (ctx: ToolCtx, t: Target, row: Receipt, args: Args) {

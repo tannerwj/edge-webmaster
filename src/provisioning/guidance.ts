@@ -1,3 +1,6 @@
+import type { Provider } from "../sites/model";
+import { indexWarning } from "../packs/indexnow";
+import { setupInstructions } from "./access";
 import type { ToolCtx } from "../registry";
 import type { Guidance, Integration } from "../sites/discovery-model";
 import type { Progress, Service } from "./state";
@@ -29,7 +32,7 @@ function next(site: string, provider: Service, ctx: ToolCtx, row?: Progress): Gu
     if (row?.state === "creating" || row?.state === "streaming")
       return { ...common, instructions: "Creation is in progress or interrupted. Recheck readiness, then have the owner check Analytics Admin if unchanged." };
     if (row?.property) return { ...common, account_id, property_id: row.property, method: "ga4.create_web_stream",
-      instructions: "Use this property's ID and the exact site root. Install the returned measurement ID with the site's consent settings." };
+      instructions: "Use this property's ID and the exact site root. Return the measurement ID. Tracking requires separate site authorization." };
     return { ...common, account_id, method: "ga4.create_property", instructions: "Use the approved account, display name, IANA time zone, currency code and a stable external_id." };
   }
   const domain = provider === "gsc" && ctx.onboarding?.gsc !== "prefix";
@@ -37,16 +40,20 @@ function next(site: string, provider: Service, ctx: ToolCtx, row?: Progress): Gu
     return { ...common, site_url: "sc-domain:" + new URL(site).hostname, scopes: ["Zone Read", "DNS Write"],
       method: row ? "gsc.verify_site" : "gsc.publish_verification_txt",
       instructions: "Publish Google's TXT via gsc.publish_verification_txt, then verify. If Cloudflare lacks access, use gsc.get_verification_proof with separate authorized DNS access." };
-  const proof = provider === "bing" ? "Bing homepage meta tag" : domain ? "DNS TXT record" : "public verification file";
+  const proof = { bing: "Bing homepage meta tag", gsc: domain ? "DNS TXT record" : "public verification file", indexnow: "IndexNow key file" }[provider];
   const prepare = { gsc: "gsc.get_verification_proof", bing: "bing.add_site", indexnow: "indexnow.prepare_site" }[provider];
   return { ...common, site_url: domain ? "sc-domain:" + new URL(site).hostname : site,
     method: row ? provider + ".verify_site" : prepare,
-    instructions: "Use " + prepare + " for the " + proof + ". Publish it through authorized DNS or deployment tools before verification. Keep proof values out of logs." };
+    instructions: (provider === "indexnow" ? indexWarning + " " : "") + "Use " + prepare + " for the " + proof + ". Publish it through authorized DNS or deployment tools before verification. Keep proof values out of logs." };
 }
 
 // Give site grants instructions without revealing other account connections.
 export function otherConnections(integrations: Integration[]) {
-  const steps: Partial<Record<"cloudflare" | "clarity", Guidance>> = {};
+  const steps: Partial<Record<Provider, Guidance>> = {};
+  for (const provider of ["gsc", "ga4", "bing", "indexnow"] as const) {
+    if (!integrations.some(item => item.provider === provider))
+      steps[provider] = owner("outside_grant", setupInstructions(provider), provider === "ga4" ? "/connections/google-analytics" : "/tokens");
+  }
   for (const provider of ["cloudflare", "clarity"] as const) {
     if (integrations.some(item => item.provider === provider)) continue;
     const connection = provider === "cloudflare" ? "cloudflare-ai-crawl" : "microsoft-clarity";
@@ -70,7 +77,7 @@ export function guidance(ctx: ToolCtx, site: string, item: Integration, rows: Pr
   if (item.state === "connect" && ns !== "indexnow") return connect(item);
   if (item.property && item.state !== "connect") {
     if (row?.measurement_id) return { owner_action_required: false, reason: "linked", measurement_id: row.measurement_id,
-      instructions: "Install the measurement ID and verify a test visit in Realtime." };
+      instructions: "Return the measurement ID. Only install tracking with site authorization and the intended consent settings, then check Realtime." };
     return;
   }
   if (ns === "indexnow" && (item.state === "link" || item.property)) return missingIndexNow(site, item);
@@ -78,5 +85,5 @@ export function guidance(ctx: ToolCtx, site: string, item: Integration, rows: Pr
   if (ctx.onboarding?.[ns]) return next(site, ns, ctx, row);
   if (ctx.scope === "write" && !ctx.grants && (!ctx.mode || ctx.mode === "direct"))
     return { owner_action_required: false, reason: "direct", instructions: "Check sites.discover before setup. Confirm the exact link in sites.save_site, preserving all other mappings." };
-  return owner("setup_grant_required", "Reconnect with One website, Read and write, and the required Property setup options. For existing properties the owner must confirm the link first.", "/tokens");
+  return owner("setup_grant_required", setupInstructions(ns), "/tokens");
 }

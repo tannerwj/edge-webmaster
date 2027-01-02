@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 — 2027-01-01
+
+- New one-website connections default to **Manage this site**. Set up missing services and send sitemaps and changed URLs without a second approval. Choose submission review, read-only or custom access instead when needed. Existing grants keep their permissions.
+- Select a GA4 parent account by name and ID. Reconnecting preserves linked properties and skips their setup. A single available account is selected automatically.
+- Check `sites.readiness.can_submit` and use `sites.submit_action` to send. Proposals still wait for review. Both paths keep receipts, quota checks and duplicate protection.
+- See missing setup permissions in discovery and readiness, full review URLs, Bing homepage verification diagnostics, IndexNow key reuse guidance and safer instructions for interrupted batches.
+- Get a shorter selection of media questions based on real titles and release topics.
+
 ## 0.21.0 — 2027-01-01
 
 - Give a one-website writer permission to set up selected Search Console, Bing, GA4 and IndexNow properties. Existing grants keep their current scope. New links become available to the connection that verified or created them.

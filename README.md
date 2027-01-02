@@ -23,9 +23,9 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 [Take a visual tour](docs/tour.md) or [start with your first site and agent](docs/start.md). Use **Sites → Import sites** to give your website agents a draft template and review up to 20 briefs, property mappings, page lists and sets of buyer questions together. Existing websites are skipped.
 
-Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Choose **Grant an agent access** from the overview and select **One website** to keep an agent on that host. A website writer can collect reports and prepare submissions. Use **Submissions** to review the exact provider, property and URLs before sending.
+Use **Sites → Find sites** to review existing properties or add each HTTPS hostname manually. Confirm the actual brand, audience, goal, competitors and verified facts. Ask an agent for a setup check using `sites.readiness`. Collect a baseline in **Reports**. Choose **Grant an agent access** from the overview and select **One website** to keep an agent on that host. New website grants default to **Manage this site**. The agent can set up missing services, collect reports and send sitemaps and changed URLs. Use **Manage with submission review** to approve each send, **Read only** for reporting or **Custom access** for individual permissions.
 
-For a site with missing properties, choose **Read and write → Property setup** and select the services to authorize. Ask the agent to follow the [site onboarding playbook](DEPLOY.md#onboard-a-website-from-an-agent). Search Console, Bing and IndexNow link after verification. GA4 links after the new web stream returns a measurement ID. Review sitemap submissions in the dashboard.
+For GA4, select the parent Analytics account by name and ID. A single account is preselected. The [site onboarding playbook](DEPLOY.md#onboard-a-website-from-an-agent) preserves existing links. Search Console, Bing and IndexNow link after verification. GA4 links when its web stream returns a measurement ID. Tracking installation is a separate decision. Reconnect an existing agent to grant new permissions.
 
 Choose **Question style** in the site profile to tailor visibility questions for commerce, a catalog, media or an informational site. Try `sites.suggest_prompts({site_url, question_style: "media", titles: ["Great Expectations"], year: 2027})` to preview ideas without changing the site.
 
@@ -69,7 +69,7 @@ Use **Releases** to compare build or crawler observations with your page invento
 
 ## Connect an agent
 
-Open **Agent access**, copy the MCP URL and add it to an OAuth-capable client. When your browser opens, choose a website or portfolio access, then read or write. For a portfolio agent, provider reads with workspace writes let it maintain local evidence and queue submissions. Direct access also allows provider writes with a write scope. Review or revoke each approval under **Your connected agents**.
+Open **Agent access**, copy the MCP URL and add it to an OAuth-capable client. Choose a website and review its permissions, or select portfolio access. For a portfolio agent, provider reads with workspace writes let it maintain local evidence and queue submissions. Direct access also allows provider writes with a write scope. Review or revoke each approval under **Your connected agents**.
 
 Existing installations can enable the consent flow by adding the OAuth storage binding and checking their Access routes. For scheduled jobs, open **Automation tokens** to choose a lifetime, permissions, connectors, and optional site restrictions. Both OAuth clients and automation tokens use `/mcp`. [Enable agent sign-in](DEPLOY.md#enable-agent-sign-in)
 

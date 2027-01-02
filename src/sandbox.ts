@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Result from "effect/Result";
+import { executionError } from "./execution-error";
 import { publicMessage, runRequest } from "./effects/worker";
 import { operation, platform, fail, type Steps } from "./effects/program";
 import type { Grants } from "./grants";
@@ -8,14 +9,16 @@ import { PACKS } from "./packs";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { toolForProxy } from "./registry";
 import type { AccessMode, Env } from "./registry";
-import type { Onboarding } from "./sites/model";
+import type { Onboarding, SubmissionAccess } from "./sites/model";
 import { liveToolsFor } from "./runtime";
-import { setupHint } from "./provisioning/tools";
+import { setupHint } from "./provisioning/access";
 import { tokenStillActive, trackCall } from "./store";
 import { isRecord } from "./util";
 
 interface SandboxProps {
   onboarding?: Onboarding;
+  submissions?: SubmissionAccess;
+  requestOrigin?: string;
   agentName?: string;
   mode?: AccessMode;
   tokenId: string;
@@ -41,7 +44,7 @@ const dispatch = operation(function* (env: Env, props: SandboxProps, namespace: 
   const active = props.tokenId.startsWith("access:")
     ? { id: props.tokenId, scope: "read" as const, grants: null, mode: "direct" as const }
     : props.tokenId.startsWith("oauth:")
-      ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode, onboarding: props.onboarding }
+      ? { id: props.tokenId, scope: props.scope, grants: props.grants, mode: props.mode, onboarding: props.onboarding, submissions: props.submissions }
       : yield* tokenStillActive(env, props.tokenId);
   if (!active) return yield* fail("credential rejected");
   const tools = yield* liveToolsFor(env, active.grants, active.mode, active);
@@ -49,7 +52,7 @@ const dispatch = operation(function* (env: Env, props: SandboxProps, namespace: 
   if (!tool) return yield* fail("Unknown or unconfigured tool: " + namespace + "." + method + ". " +
     (setupHint(namespace + "_" + method) || "Check this grant and the connector in setup."));
   if (tool.write && active.scope !== "write") return yield* fail(tool.name + " requires write access. This connection is read-only.");
-  return yield* tool.handler({ env, tokenId: active.id, agentName: props.agentName, scope: active.scope }, args ?? {});
+  return yield* tool.handler({ env, tokenId: active.id, agentName: props.agentName, scope: active.scope, requestOrigin: props.requestOrigin }, args ?? {});
 });
 
 const BOOTSTRAP = `
@@ -151,6 +154,12 @@ export const runExecute = operation(function* (env: Env, ctx: WaitCtx, code: str
     yield* trackCall(ctx, env, "execute", started, text.slice(0, 200), auth.tokenId);
     return { content: [{ type: "text", text }], isError: true };
   });
+  const interrupted = operation(function* (cause: unknown, starting: boolean = false) {
+    const response = executionError(cause, starting);
+    const { code, reference } = response.structuredContent;
+    yield* trackCall(ctx, env, "execute", started, code + " " + reference, auth.tokenId);
+    return response;
+  });
   if (!code.trim()) return yield* failed("Error: code is required.");
   if (code.length > 200_000) return yield* failed("Error: code exceeds 200KB.");
   if (!env.LOADER) return yield* failed("Error: the code-execution sandbox is not configured on this worker.");
@@ -171,7 +180,7 @@ export const runExecute = operation(function* (env: Env, ctx: WaitCtx, code: str
       globalOutbound: null,
     });
   } catch (e) {
-    return yield* failed(`Error: failed to start sandbox: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+    return yield* interrupted(e, true);
   }
   const run = platform(() => {
     const entry = worker.getEntrypoint("Agent", { limits: { cpuMs: 1000, subRequests: 50 } });
@@ -181,7 +190,7 @@ export const runExecute = operation(function* (env: Env, ctx: WaitCtx, code: str
     duration: EXECUTE_WALL_SECONDS * 1000,
     orElse: () => fail("execution timed out after " + EXECUTE_WALL_SECONDS + "s"),
   }));
-  if (Result.isFailure(result)) return yield* failed("Error: " + publicMessage(result.failure, "Sandbox execution failed."));
+  if (Result.isFailure(result)) return yield* interrupted(result.failure);
   const r = parseOutcome(result.success);
   return yield* finishExecution(env, ctx, r, auth, started);
 });

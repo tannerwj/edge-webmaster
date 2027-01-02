@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { submissionTool } from "../src/actions/tools";
 import { catalogPage } from "../src/catalog";
 import { PACKS } from "../src/packs";
 import { siteTools } from "../src/sites/tools";
@@ -43,7 +44,7 @@ describe("compact catalog", () => {
 
 describe("agent handoffs", () => {
   it("ensures site methods in playbooks exist and stay within the workspace", () => {
-    const methods = new Set(siteTools.map(t => t.name));
+    const methods = new Set([...siteTools, submissionTool("all")].map(t => t.name));
     const catalog = playbookCatalog();
     for (const name of Object.keys(WORKFLOWS)) {
       expect(catalog.some(p => p.name === name)).toBe(true);

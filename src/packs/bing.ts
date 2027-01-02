@@ -1,3 +1,4 @@
+import { homepageProof } from "./bing-proof";
 import { deadline, HttpStatusError, request, readText } from "../effects/http";
 import * as Effect from "effect/Effect";
 import { operation, fail, program, validate } from "../effects/program";
@@ -109,12 +110,20 @@ function bingWrite(name: string, method: string, description: string): Connector
   return {
     name, namespace: "bing", description, write: true,
     inputSchema: sitemap ? obj({ site_url: SITE_URL, sitemap_url: SITE_URL }, ["site_url", "sitemap_url"]) : obj({ site_url: SITE_URL }, ["site_url"]),
-    handler: operation(function* ({ env }, args) {
+    handler: operation(function* (ctx, args) {
+      const { env } = ctx;
       const siteUrl = bingUrl(args.site_url);
       if (method === "AddSite") return yield* addBingSite(env, siteUrl);
       const body: Record<string, string> = sitemap ? { siteUrl, feedUrl: bingUrl(args.sitemap_url) } : { siteUrl };
       const result = yield* bingCall(env, method, undefined, body);
-      if (method === "VerifySite") return { site_url: siteUrl, verified: result === true, state: result === true ? "verified" : "pending_proof" };
+      if (method === "VerifySite") {
+        if (result === true) return { site_url: siteUrl, verified: true, state: "verified" };
+        const pending = { site_url: siteUrl, verified: false, state: "pending_proof" };
+        if (ctx.mode !== "site" || ctx.grants?.sites?.[0] !== siteUrl) return pending;
+        const sites = yield* Effect.orElseSucceed(bingSites(env), () => []);
+        const code = str(sites.find(s => URL.parse(str(s.Url))?.href === siteUrl)?.AuthenticationCode);
+        return { ...pending, diagnostic: yield* homepageProof(siteUrl, /^[a-f0-9]{32}$/i.test(code) ? code : "") };
+      }
       return { site_url: siteUrl, submitted: body.feedUrl };
     }),
   };

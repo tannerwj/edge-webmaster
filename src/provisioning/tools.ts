@@ -9,19 +9,7 @@ import { isRecord } from "../util";
 import { analytics } from "./analytics";
 import { proofStep } from "./proofs";
 import { receipt, type Service } from "./state";
-
-const steps = new Set([
-  "gsc_add_site", "gsc_get_verification_proof", "gsc_verify_site", "bing_add_site", "bing_verify_site",
-  "ga4_create_property", "ga4_create_web_stream", "indexnow_prepare_site", "indexnow_verify_site",
-]);
-
-export function setupHint(name: string) {
-  if (name === "gsc_publish_verification_txt") return "The owner must explicitly authorize Domain with Cloudflare TXT for this site. Otherwise use the proof with separate DNS access.";
-  if (steps.has(name)) return "Property setup requires a one-website write grant with this provider enabled for setup. Check sites.readiness or reconnect with owner consent.";
-  if (["gsc_submit_sitemap", "bing_submit_sitemap", "bing_submit_urls", "indexnow_submit_urls"].includes(name))
-    return "Use sites.propose_action on a permitted linked property for owner review.";
-  return "";
-}
+import { setupHint, steps } from "./access";
 
 const available = operation(function* (ctx: ToolCtx, site: string, provider: Service) {
   const row = yield* receipt(ctx, site, provider);
