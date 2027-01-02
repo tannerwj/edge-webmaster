@@ -97,6 +97,7 @@ export interface AgentToken {
   name: string;
   scope: string;
   created_at: number;
+  last_used_at?: number | null;
   grants?: Record<string, string[]> | null;
 }
 

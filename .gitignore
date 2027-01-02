@@ -5,5 +5,8 @@ node_modules/
 dist/
 *.log
 web/dist/
+web/static/
+src/frontend.gen.ts
+.cloudflare/
 web/node_modules/
 !.dev.vars.example

@@ -1,10 +1,12 @@
+import { version } from "../package.json";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
 import { BodyTooLarge } from "./effects/http";
 import { publicMessage } from "./effects/worker";
-import { operation, type Steps } from "./effects/program";
+import { operation, validate, type Steps } from "./effects/program";
+import { connectionCode, sessionStarted } from "./agent-activity";
 import { restricted } from "./policy";
 import { readJson } from "./read-json";
 import { feedbackTool } from "./feedback";
@@ -19,7 +21,7 @@ import { accessEmail } from "./access";
 import { authenticateAgentToken, touchToken, trackCall, type AgentToken } from "./store";
 import { json, isRecord, OpError, str } from "./util";
 
-export const VERSION = "0.23.1";
+export const VERSION = version;
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MODERN_VERSION = "2026-07-28";
 const SERVER_INFO = { name: "edge-webmaster", title: "Edge Webmaster", version: VERSION };
@@ -132,11 +134,11 @@ const callTool = operation(function* (env: Env, ctx: ExecutionContext, auth: Age
   const ok = (result: unknown) => json({ jsonrpc: "2.0", id, result });
   if (name === "search_tools") {
     const visible = yield* visibleTools(env, auth);
-    try { return ok(catalogPage([...visible, feedbackTool, playbookTool], args)); }
-    catch (error) {
-      if (error instanceof OpError) return rpcError(id, -32602, error.message);
-      throw error;
-    }
+    const code = connectionCode(auth.id);
+    const page = yield* Effect.result(validate(() => catalogPage([...visible, feedbackTool, playbookTool], args, code)));
+    if (Result.isFailure(page)) return rpcError(id, -32602, page.failure.message);
+    if (code) yield* trackCall(ctx, env, name, Date.now(), null, auth.id);
+    return ok(page.success);
   }
   if (name === "execute") return yield* execute(env, ctx, auth, id, args, requestOrigin);
   const tools = yield* liveToolsFor(env, auth.grants, auth.mode, auth);
@@ -216,6 +218,20 @@ function fromConsent(auth: AgentToken): AgentToken | null {
   return permission ? { id: auth.id, name: auth.name, ...permission } : null;
 }
 
+function readPrompt(body: RpcBody, id: RpcId) {
+  try {
+    const args = isRecord(body.params.arguments) ? body.params.arguments : {};
+    const playbook = getPlaybook(str(body.params.name), args);
+    return json({ jsonrpc: "2.0", id, result: {
+      description: playbook.description,
+      messages: [{ role: "user", content: { type: "text", text: playbook.instructions } }],
+    } });
+  } catch (error) {
+    if (!(error instanceof OpError)) throw error;
+    return rpcError(id, -32602, error.message);
+  }
+}
+
 export const handleMcp = operation(function* (req: Request, env: Env, ctx: ExecutionContext, approved?: AgentToken): Steps<Response> {
   if (req.method !== "POST") {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Use POST." } }, 405, { allow: "POST" });
@@ -240,19 +256,8 @@ export const handleMcp = operation(function* (req: Request, env: Env, ctx: Execu
   const id = body.id ?? null;
   if (body.method === "tools/call") return yield* callTool(env, ctx, auth, id, body.params, new URL(req.url).origin);
   if (body.method === "tools/list") return json({ jsonrpc: "2.0", id, result: yield* toolsList(env, auth) });
-  if (body.method === "prompts/get") {
-    try {
-      const args = isRecord(body.params.arguments) ? body.params.arguments : {};
-      const playbook = getPlaybook(str(body.params.name), args);
-      return json({ jsonrpc: "2.0", id, result: {
-        description: playbook.description,
-        messages: [{ role: "user", content: { type: "text", text: playbook.instructions } }],
-      } });
-    } catch (error) {
-      if (!(error instanceof OpError)) throw error;
-      return rpcError(id, -32602, error.message);
-    }
-  }
+  if (body.method === "prompts/get") return readPrompt(body, id);
+  if (approved && body.method === "initialize") yield* sessionStarted(ctx, env, auth.id);
   const result = simpleResult(body, auth);
   if (result !== undefined) return json({ jsonrpc: "2.0", id, result });
   return rpcError(id, -32601, `Method not found: ${body.method}`);

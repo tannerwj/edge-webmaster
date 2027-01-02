@@ -60,7 +60,7 @@ export function AssignedWebsites({ url, writable, original, assignment, update, 
   }
   if (!websites.length) return <small>Connection unavailable.</small>;
   return <div className="assigned">
-    {websites.map(site => <div key={rootOf(site)} className="assignment">
+    {canLabel && !open ? <small>{websites.map(s => host(s) + " · " + (s.scope === "read" ? "Read only" : s.submissions ? "Automatic submissions" : "Submission review")).join(" / ")}</small> : websites.map(site => <div key={rootOf(site)} className="assignment">
       <div><strong>{host(site)}</strong> · {site.scope === "read" ? "Read only" : "Read and write"}
         <small>{Object.keys(site.grants).filter(key => key !== "sites").map(key =>
           key === "pagespeed" ? "PageSpeed" : labels[key as Provider]).join(" · ") || "Workspace only"}</small>

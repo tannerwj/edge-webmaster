@@ -57,7 +57,7 @@ for (const [scope, resource, access, setup, invalid] of [
   assert.match(html, /domain_cloudflare/);
   assert.match(html, /value="managed">Manage this site/);
   assert.match(html, /value="15">Catalog · 15/);
-  const form = { handle, decision: "approve", scope, access, ...setup };
+  const form = { handle, decision: "approve", scope, access, ...setup, ...(!pinned && { label: "  Muse reporting " }) };
   const approved = await fetch(server.authorization_endpoint, {
     method: "POST", redirect: "manual", headers: { cookie: session + "; " + binding },
     body: new URLSearchParams(form),
@@ -138,6 +138,23 @@ for (const [scope, resource, access, setup, invalid] of [
   const inbox = base + "/api/agent-connections";
   assert.equal((await fetch(inbox)).status, 401);
   const { items } = await fetch(inbox, { headers: { cookie: session } }).then(r => r.json());
+  const item = items[0];
+  assert.ok(item.createdAt > 0 && item.lastConnectedAt >= item.createdAt && item.lastUsedAt >= item.createdAt);
+  assert.equal(item.connectionCode, discovered.result.structuredContent.connection_code);
+  assert.match(item.connectionCode, /^[a-zA-Z0-9_-]{10}$/);
+  assert.ok(item.lastTool && typeof item.lastSuccess === "boolean");
+  assert.equal(item.metadata.actor, undefined);
+  assert.equal(item.redirectUri, undefined);
+  if (!pinned) {
+    assert.equal(item.label, "Muse reporting");
+    const edit = body => fetch(inbox+"?id="+item.id, {method:"PATCH", headers:{cookie:session,"content-type":"application/json"}, body:JSON.stringify(body)});
+    assert.equal((await edit({label:"No",websites:[]})).status,400);
+    assert.equal((await edit({label:"a".repeat(81)})).status,400);
+    assert.equal((await edit({label:"Studio"})).status,200);
+    const again = await fetch(inbox,{headers:{cookie:session}}).then(r=>r.json());
+    assert.equal(again.items[0].label,"Studio");
+    assert.equal(again.items[0].lastConnectedAt,item.lastConnectedAt);
+  }
   assert.deepEqual(items[0].scope, [scope]);
   assert.equal(items[0].metadata.mode, pinned ? "site" : access);
   const expected = setup && { bing:true, indexnow:true, ...(setup.parent && {ga4:setup.parent}) };

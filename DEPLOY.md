@@ -28,7 +28,9 @@ Test a signed-out `/mcp` request for a Worker OAuth challenge, then approve a re
 
 ## Give an agent access
 
-For browser OAuth, copy the URL from **Agent access** into your agent and choose **Read only** or **Read and write** on the consent screen. You can revoke that connection in **Your connected agents**.
+For browser OAuth, copy the URL from **Agent access** into your agent and choose **Read only** or **Read and write** on the consent screen. Give the agent an optional label during sign-in. **Your connected agents** shows the original approval, latest session start and most recent recorded tool call, including failures. Session dates and discovery calls start with 0.24.0. Older calls are matched using the connection identity when available. Missing history alone cannot establish inactivity.
+
+When several grants share a name, ask each agent to call `search_tools` and return only its `connection_code`. Search for that code, name or domain. Use **Manage websites** for website labels or **Rename** for workspace labels. **Revoke** shows the exact connection for confirmation and withdraws its pending submissions. Each grant is independent.
 
 For an unattended client, open **Automation tokens**, choose the lifetime and permissions, and limit the connectors or sites the client needs. Tokens default to 90 days, with lifetimes from 1 to 365 days. Existing tokens keep their original expiration. Copy the new token once and use it with the same `/mcp` URL. Clients that ask for HTTP headers use `Authorization` and the value from **Copy header value**. Use exact property IDs, such as a full Search Console property, a verified Bing URL, or a numeric GA4 property ID.
 
@@ -150,9 +152,21 @@ Use `bing.find_ai_performance` for the dashboard location. The AI Performance re
 
 ## Updates and rollback
 
-The `ASSETS` binding serves the five generated dashboard scripts from `web/static/`. Keep `assets.run_worker_first` enabled and apply Access to the full dashboard including `/assets/*`. The build also generates `src/frontend.gen.ts`. Deploy the scripts and shell together with Wrangler. See [dashboard delivery](docs/dashboard.md) for verification and cache behavior.
+The `ASSETS` binding serves the five generated dashboard scripts from `web/static/`. Keep `assets.run_worker_first` enabled and apply Access to the full dashboard including `/assets/*`. The build also generates `src/frontend.gen.ts`. Deploy the scripts and shell together. See [dashboard delivery](docs/dashboard.md) for verification and cache behavior.
 
-The top-level configuration belongs to new installations. The named `staging` and `production` environments retain the maintainer deployment bindings. The named scripts `npm run deploy:staging` and `npm run deploy:prod` rebuild the UI, apply that environment’s remote D1 migrations and deploy with existing variables preserved. Confirm the selected account, database IDs and custom domain before running either. Staging uses its own D1 and Access gate. Staging intentionally omits the production OAuth KV namespace. Configure Access variables on the right environment before upgrading. Existing tokens keep their original access.
+The top-level configuration belongs to new installations. The named staging and production environments are for the maintainer. For these environments, sign in to the `cf` CLI with the correct profile (`CF_PROFILE`, default `personal`). Check both names, origins and database IDs in `wrangler.jsonc` before the first release.
+
+```sh
+npm run ship -- access --dry-run
+git push origin master
+npm run ship -- access
+```
+
+Choose the same suite as [local verification](CONTRIBUTING.md#verification). Use `--staging-only` to stop after staging. Live releases require a clean checkout at the pushed master commit. If D1 reports pending migrations, review the SQL and pass `--migrate` for compatible additions. Keep incompatible migrations separate.
+
+The command builds and verifies locally, uploads with `cf workers versions create --prebuilt`, checks bindings against the active version and deploys staging. A disposable Worker checks the exact revision and asset hashes through a service binding. It only returns a status code, expires after three minutes and is deleted after the check. Access policies stay in place. Staging uses its own D1 and has no production OAuth KV. Test grant flows with the disposable OAuth fixture in the access suite. The command promotes the same bundle to production and verifies the revision at `/health`. Keep the previous version IDs from its output for rollback. The full CI suite runs on each push.
+
+Apply `0026_agent_activity.sql` before 0.24.0. It indexes existing tool history and stores session starts and workspace labels. Earlier releases ignore these additions.
 
 Apply migration `0025_agent_websites.sql` before deploying 0.23.0. It adds per-connection assignments. Existing grants remain unchanged until edited. **Before rolling back below 0.23.0**, revoke edited or multi-site website connections and tokens. Older releases read only the original grant, which may include a website the owner later removed. Deploy a compatible fix forward when possible.
 

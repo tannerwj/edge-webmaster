@@ -23,7 +23,7 @@ For manual installation, provider credentials, upgrades and rollback, see the [d
 
 [Take a visual tour](docs/tour.md) or [start with your first site and agent](docs/start.md). Use **Sites → Import sites** to give your website agents a draft template and review up to 20 briefs, property mappings, page lists and sets of buyer questions together. Existing websites are skipped.
 
-When connecting an agent, choose a saved website, **New website** to enter a domain, or **Multiple websites** to combine saved hosts and new domains. Approval saves new sites. For an agent managing several websites, assign each exact host. New sites added later stay private until assigned. Use **Agent access → Manage websites** to label a connection and add, remove or edit one website at a time.
+When connecting an agent, choose a saved website, **New website** to enter a domain, or **Multiple websites** to combine saved hosts and new domains. Approval saves new sites. For an agent managing several websites, assign each exact host. New sites added later stay private until assigned. In **Agent access**, search for a domain, label or connection code and sort by activity or approval date. Ask the agent for `connection_code` from `search_tools` to identify a particular connection. Use **Manage websites** to label a connection and add, remove or edit one website at a time.
 
 New website grants default to **Manage this site**. The agent can set up missing services, collect reports and send sitemaps and changed URLs. Choose **Manage with submission review** to approve each send, **Read only** for reporting or **Custom access** for individual permissions. An existing read-only connection needs a new authorization for writes. **Sites → Find sites** can help match existing properties. Have the agent confirm the brand, audience, goal and verified facts with you before filling in the profile.
 
@@ -89,20 +89,12 @@ Use Node.js 24. Run the following commands from the repository root. On npm 12, 
 
 ```sh
 npm ci
-npm run build
 npx wrangler d1 migrations apply DB --local --env=""
 npm run dev -- --local --env="" --var SETUP_TOKEN:local-development-only
 ```
 
 Open the localhost URL printed by Wrangler and unlock it with `local-development-only`. After changing the dashboard, run `npm run build` to regenerate the [application shell and scripts](docs/dashboard.md) served by the Worker.
 
-```sh
-npm run typecheck
-npm test
-npm run gates -- --with-size
-npm run test:e2e
-```
-
-The end-to-end suite creates a disposable local Worker and D1 database. Set `CHROME_BIN` to your Chrome executable to include desktop and mobile browser checks.
+Run `npm run verify` for a quick build, all unit tests, quality checks and a local Worker smoke test. Use `npm run verify -- access` for consent and grants, `npm run verify -- onboarding` for property setup, or `npm run verify -- full` for the complete suite used in CI. The browser checks detect Chrome automatically. Set `CHROME_BIN` to override the executable. All fixtures use disposable local storage.
 
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

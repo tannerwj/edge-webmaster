@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 — 2027-01-01
+
+- Match same-name OAuth connections by code, approval time, session start, latest tool result and assigned websites. Search, sort, rename and confirm the exact connection before revocation. Agents can report their own code using `search_tools`.
+- Apply `0026_agent_activity.sql` to index prior usage and track new sessions. Existing grants keep their permissions.
+- Build the dashboard locally and in CI. Select focused checks and deploy the same verified bundle to staging and production with `npm run ship`.
+
 ## 0.23.1 — 2027-01-01
 
 - Recognize empty GA4 totals when Google returns only the report type, currency and time zone. The saved report records the date range and leaves metrics unknown. A missing row paired with a positive row count still fails validation.

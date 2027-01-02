@@ -20,12 +20,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - name: Check that the committed dashboard matches its sources
-        run: git diff --exit-code --stat -- src/frontend.gen.ts web/static/
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run gates -- --with-size
-      - run: npm run test:e2e
+      - run: npm run verify -- full
         env:
           CHROME_BIN: google-chrome

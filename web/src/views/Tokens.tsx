@@ -135,6 +135,7 @@ export function Tokens({ agentOAuth, connectors }: { agentOAuth: boolean; connec
               {tokens.map(t => <li key={t.id}>
                 <div><strong>{t.name}</strong><small>{t.assignment ? t.assignment.websites.length + " assigned" :
                     accessLabels[t.mode ?? "direct"] + (t.scope === "write" ? " · Read and write" : " · Read reports")} · {t.expires_at ? `${t.expires_at * 1000 <= Date.now() ? "Expired" : "Expires"} ${fmtDate(t.expires_at)}` : "No expiry (existing token)"}</small>
+                  <small>Created {fmtDate(t.created_at)} · {t.last_used_at ? "Last used " + fmtDate(t.last_used_at) : "No recorded use"}</small>
                   {t.mode === "site" ? <AssignedWebsites url={"/api/tokens/" + t.id} writable={t.scope === "write"} original={t}
                     expired={!!t.expires_at && t.expires_at * 1000 <= Date.now()} assignment={t.assignment}
                     update={next => setTokens(list => list.map(token => token.id === t.id ? { ...token, assignment: next } : token))} /> :

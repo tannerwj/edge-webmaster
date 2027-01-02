@@ -4,7 +4,7 @@ import { choice, integer, textField } from "./sites/validate";
 
 export const SEARCH_TOOL = {
   name: "search_tools",
-  description: "Discover permitted methods by keyword, full raw name or exact namespace.method. Full results include schemas. Use detail=summary to browse, optionally filter by namespace or access. Use structuredContent.next as offset until null. Empty query lists available methods. Check unavailable for site alternatives and required permissions when searching by namespace or exact name.",
+  description: "Discover permitted methods by keyword, full raw name or exact namespace.method. Full results include schemas. Use detail=summary to browse, optionally filter by namespace or access. Use structuredContent.next as offset until null. Empty query lists available methods. OAuth clients can match connection_code to Agent access. Check unavailable for site alternatives and required permissions when searching by namespace or exact name.",
   inputSchema: obj({
     query: { type: "string", maxLength: 250 },
     namespace: { type: "string", description: "Optional, e.g. sites or gsc." },
@@ -26,7 +26,7 @@ function entry(t: ToolDef, full: boolean) {
   };
 }
 
-export function catalogPage(tools: ToolDef[], args: Record<string, unknown>) {
+export function catalogPage(tools: ToolDef[], args: Record<string, unknown>, connection_code?: string) {
   const query = textField(args.query, "Query", 250);
   const namespace = textField(args.namespace, "Namespace", 40);
   const access = choice(args.access ?? "all", ["read", "write", "all"] as const);
@@ -40,9 +40,9 @@ export function catalogPage(tools: ToolDef[], args: Record<string, unknown>) {
   const next = offset + limit < found.length ? offset + limit : null;
   const unavailable = offset ? [] : unavailableMethods(tools, query, namespace, access);
   const content = [{ type: "text", text: JSON.stringify(items) }];
-  if (unavailable.length) content.push({ type: "text", text: JSON.stringify({ unavailable }) });
+  if (unavailable.length || connection_code) content.push({ type: "text", text: JSON.stringify({ ...(unavailable.length && { unavailable }), connection_code }) });
   return {
     content,
-    structuredContent: { tools: items, total: found.length, next, offset, unavailable },
+    structuredContent: { tools: items, total: found.length, next, offset, unavailable, connection_code },
   };
 }

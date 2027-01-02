@@ -11,6 +11,9 @@ import { publicInfo } from "../web/public-info";
 
 export { WebmasterCodeSandbox } from "./sandbox";
 
+declare const __REVISION__: string;
+const revision = typeof __REVISION__ === "string" ? __REVISION__ : undefined;
+
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
@@ -56,7 +59,7 @@ const routeRequest = operation(function* (req: Request, env: Env, ctx: Execution
   } else if (path.startsWith("/api/")) {
     res = yield* handleApi(req, env, ctx, path);
   } else if (path === "/health") {
-    res = new Response(JSON.stringify({ ok: true, name: "edge-webmaster", version: VERSION }), {
+    res = new Response(JSON.stringify({ ok: true, name: "edge-webmaster", version: VERSION, revision }), {
       headers: { "content-type": "application/json" },
     });
   } else if (path === "/.well-known/oauth-protected-resource/mcp") {

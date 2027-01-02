@@ -5,7 +5,8 @@ import type { Grants } from "./grants";
 import type { Onboarding } from "./sites/model";
 import type { Env } from "./registry";
 import type { Args } from "./sites/store";
-import { integer, profileFor, siteRoot, textField } from "./sites/validate";
+import { connectionLabel } from "./agent-activity";
+import { integer, profileFor, siteRoot } from "./sites/validate";
 import { isRecord, OpError } from "./util";
 
 export type Assignment = { label?: string; version: number; websites: Permission[] };
@@ -118,7 +119,7 @@ export const editWebsites = operation(function* (env: Env, actor: string, origin
   const base = restricted(original);
   if (base?.mode !== "site" || !actor) return yield* fail("Choose a website connection to edit its domains.");
   const { version, websites, label: current } = (yield* assignments(env, [actor])).get(actor) ?? { version: 0, websites: [base] };
-  const label = body.label === undefined ? current : textField(body.label, "Connection label", 80).replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, "").trim();
+  const label = body.label === undefined ? current : connectionLabel(body.label);
   if (!websites.length || version !== integer(body.version, 0, 1e9, "Access version")) return yield* fail(stale);
   if (!Array.isArray(body.websites)) return yield* fail("Supply the list of websites.");
   const plan = yield* connectionPlan(env, { mode: "site", scope: base.scope, websites: body.websites }, websites);

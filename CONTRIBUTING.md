@@ -6,7 +6,7 @@ welcome — especially new connector packs.
 ## Ground rules
 
 - `master` is the only long-lived branch. Commit messages describe the change.
-- `npm run check` (Abacus) and `npm test` must pass. New routes and tools ship
+- Run `npm run verify` for a small change. This builds once and runs Abacus, unit tests and Worker checks concurrently. New routes and tools ship
   with tests in the same commit: unit tests for pure logic, mocked-upstream
   tests for pack handlers, and probe coverage for HTTP/MCP behavior.
 - Credentials are never logged, returned, or committed. Upstream secrets are
@@ -46,8 +46,17 @@ can finish after the response.
   outside retries. Use `withReceipt` for a reserved send that needs a
   durable outcome even if the caller disconnects.
 
-`npm run typecheck` covers the Worker, dashboard and TypeScript tests.
-For tests, provide a fake `HttpClient` and use Effect's `TestClock` to
-exercise timeouts and retries. `tests/effects.test.ts` has examples.
-`npm run test:e2e` exercises the local Worker with disposable D1 state and
-fixture providers in both MCP modes.
+The checks include TypeScript for the Worker, dashboard and tests. Use a fake
+`HttpClient` and Effect's `TestClock` to exercise timeouts and retries.
+`tests/effects.test.ts` has examples.
+
+## Verification
+
+| Change | Command |
+| --- | --- |
+| Small change | `npm run verify` |
+| Sign-in, grants, permission or revocation | `npm run verify -- access` |
+| Search, Bing, Analytics or IndexNow setup | `npm run verify -- onboarding` |
+| Shared runtime, migrations, cross-cutting or CI | `npm run verify -- full` |
+
+Use a browser for UI changes. The full run exercises both MCP modes. Each command builds its own dashboard. Keep generated scripts and the shell out of commits. See [the release instructions](DEPLOY.md#updates-and-rollback) for the named deployment environments.
